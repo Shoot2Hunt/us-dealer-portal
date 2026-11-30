@@ -3,7 +3,6 @@ import { requireUser } from "@/lib/auth/session";
 import { getPromotions, type Promotion } from "@/sanity/content";
 import { isCurrent } from "@/lib/pricing";
 import { categoryLabel } from "../inventory/filters";
-import { CopyCode } from "./copy-code";
 
 export const metadata = { title: "Promotions" };
 
@@ -49,7 +48,7 @@ export default async function PromotionsPage() {
         <h1 className="flex items-center gap-2 text-3xl font-bold">
           <span className="icon-[lucide--badge-percent] h-8 w-8 text-accent" aria-hidden="true" /> Promotions
         </h1>
-        <p className="mt-1 text-sm text-muted">Current deals for dealers. Sale prices apply automatically; discount codes go in at checkout.</p>
+        <p className="mt-1 text-sm text-muted">Current deals for dealers. Sale prices apply automatically.</p>
       </div>
 
       {running.length === 0 && (
@@ -125,15 +124,6 @@ function PromoCard({ promo: p, timingLabel, urgent, index, upcoming }: { promo: 
         {covers.length > 0 && (
           <div className="flex flex-wrap gap-1.5">
             {covers.map((c) => <span key={c} className="badge bg-panel text-ink">{c}</span>)}
-          </div>
-        )}
-        {p.code && (
-          // Above the stretched card link, so the copy button stays clickable on its own.
-          <div className="relative z-10 cursor-auto rounded-lg bg-panel p-3 text-sm">
-            <p className="mb-2 text-muted">
-              Use code at checkout{p.code.description ? `: ${p.code.description}` : ` for ${p.code.type === "amount" ? `$${p.code.value} off` : `${p.code.value}% off`}`}
-            </p>
-            <CopyCode code={p.code.code} />
           </div>
         )}
         {!upcoming && (

@@ -78,13 +78,6 @@ export const promotion = defineType({
       validation: (r) => r.min(1).max(90),
     }),
     ...scopeFields("promotion"),
-    defineField({
-      name: "discountCode",
-      title: "Feature a discount code",
-      description: "Optional. Shown on the promotion so dealers can copy it.",
-      type: "reference",
-      to: [{ type: "discountCode" }],
-    }),
     defineField({ name: "sortOrder", type: "number", initialValue: 0 }),
   ],
   orderings: [{ title: "Sort order", name: "sort", by: [{ field: "sortOrder", direction: "asc" }] }],
@@ -102,6 +95,7 @@ export const discountCode = defineType({
   name: "discountCode",
   title: "Discount code",
   type: "document",
+  description: "Private: codes are never shown anywhere in the portal. They only work for dealers you give them to.",
   fieldsets: [
     { name: "dates", title: "When it works", options: { columns: 2 } },
     { name: "limits", title: "Limits", options: { columns: 2 } },

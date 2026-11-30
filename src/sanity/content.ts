@@ -34,6 +34,9 @@ async function q<T>(query: string, params: Record<string, unknown> = {}): Promis
   }
 }
 
+/** A Studio link picker (menuLink), with the picked Page's slug looked up. */
+const LINK_PROJECTION = `kind, path, url, "pageSlug": page->slug.current`;
+
 /**
  * Every settings document in one request (shared by all getters below and de-duplicated
  * per page render), so frequent refreshes cost one Sanity API call, not seven.
@@ -51,7 +54,16 @@ const settings = cache(async () =>
     "site": *[_id == "siteSettings"][0]{portalName, "logoUrl": logo.asset->url, loginMessage, requestAccessIntro, welcomeMessage, supportEmail, supportPhone},
     "payment": *[_id == "paymentSettings"][0],
     "theme": *[_id == "themeSettings"][0]{preset, customAccent, customInk, customGold, headingFont, bodyFont, corners},
-    "header": *[_id == "headerSettings"][0]{showLogo, sticky, links[]{label, href, icon}, showPages, showContact},
+    "header": *[_id == "headerSettings"][0]{
+      showLogo, sticky, style, menuAlign, links[]{label, href, icon}, showPages, showContact,
+      menu[]{label, icon, description, nested, link{${LINK_PROJECTION}}},
+      sections[]{
+        _type, _key, enabled, position, color, startsAt, endsAt,
+        message, linkLabel, dismissible, heading, text, buttonLabel, "imageUrl": image.asset->url,
+        phone, email, note, links[]{label, link{${LINK_PROJECTION}}},
+        link{${LINK_PROJECTION}}
+      }
+    },
     "footer": *[_id == "footerSettings"][0]{tagline, showBrands, brandsHeading, columns[]{title, links[]{label, href}}, showPolicies, showContact, social[]{platform, url}, copyright},
     "security": *[_id == "securitySettings"][0],
     "plugins": *[_id == "pluginSettings"][0]{analytics, cookieConsent, maintenance}
@@ -117,7 +129,17 @@ export type ProductOverride = {
 };
 
 export type Announcement = { _id: string; title: string; body?: string };
-export type Page = { title: string; slug: string; body?: unknown[] };
+export type Page = {
+  id: string;
+  title: string;
+  slug: string;
+  /** "html" = written with HTML & CSS; anything else = the text editor (body). */
+  format?: string;
+  body?: unknown[];
+  html?: string;
+  css?: string;
+  showTitle?: boolean;
+};
 
 export async function getSiteSettings(): Promise<SiteSettings> {
   return (
@@ -170,7 +192,7 @@ export async function getNavPages(): Promise<{ title: string; slug: string }[]> 
 }
 
 export async function getPage(slug: string): Promise<Page | null> {
-  return q<Page | null>(`*[_type == "page" && slug.current == $slug][0]{title, "slug": slug.current, body}`, { slug });
+  return q<Page | null>(`*[_type == "page" && slug.current == $slug][0]{"id": _id, title, "slug": slug.current, format, body, html, css, showTitle}`, { slug });
 }
 
 export async function getFooterPages(): Promise<{ title: string; slug: string }[]> {
@@ -183,25 +205,118 @@ export async function getThemeSettings(): Promise<ThemeSettings> {
   return (await settings())?.theme ?? {};
 }
 
-export type NavLink = { label: string; href: string; icon?: string };
+export type NavLink = { label: string; href: string; icon?: string; description?: string; children?: NavLink[] };
+
+/** Built-in portal pages the Studio link picker offers (PORTAL_PAGES in schemaTypes/site.ts). */
+const PORTAL_PAGES = new Set(["/inventory", "/orders", "/promotions", "/billing", "/cart", "/account", "/contact"]);
+
+type RawLink = { kind?: string; path?: string; url?: string; pageSlug?: string } | null | undefined;
+
+/** Where a Studio link picker points, or undefined if it isn't filled in (or isn't safe). */
+export function resolveLink(l: RawLink): string | undefined {
+  if (!l) return undefined;
+  if (l.kind === "page") return l.pageSlug && /^[a-z0-9-]+$/i.test(l.pageSlug) ? `/p/${l.pageSlug}` : undefined;
+  if (l.kind === "url") {
+    const u = l.url?.trim();
+    // Same rule as the Studio validation; "//" would leave the site.
+    return u && ((u.startsWith("/") && !u.startsWith("//")) || /^https:\/\//.test(u) || u.startsWith("mailto:") || u.startsWith("tel:")) ? u : undefined;
+  }
+  return l.path && PORTAL_PAGES.has(l.path) ? l.path : undefined;
+}
+
+export type SectionColor = "accent" | "dark" | "gold" | "green" | "red" | "blue";
+
+export type HeaderSection = { key: string; position: "above" | "below"; color: SectionColor } & (
+  | { type: "announcement"; message: string; link?: { label: string; href: string }; dismissible: boolean }
+  | { type: "contact"; phone?: string; email?: string; note?: string; links: { label: string; href: string }[] }
+  | { type: "promo"; heading: string; text?: string; button?: { label: string; href: string }; imageUrl?: string }
+);
 
 export type HeaderSettings = {
   showLogo: boolean;
   sticky: boolean;
-  /** Empty means the built-in Inventory + Orders links. */
+  style: "gradient" | "solid" | "accent";
+  menuAlign: "left" | "center" | "right";
+  /** Empty means the built-in Inventory, Orders and Promotions links. */
   links: NavLink[];
   showPages: boolean;
   showContact: boolean;
+  /** Shown and in schedule right now, in Studio order. */
+  sections: HeaderSection[];
 };
 
+type RawSection = {
+  _type?: string; _key?: string; enabled?: boolean; position?: string; color?: string; startsAt?: string; endsAt?: string;
+  message?: string; linkLabel?: string; dismissible?: boolean; heading?: string; text?: string; buttonLabel?: string; imageUrl?: string;
+  phone?: string; email?: string; note?: string; links?: { label?: string; link?: RawLink }[]; link?: RawLink;
+};
+
+const COLORS = new Set<SectionColor>(["accent", "dark", "gold", "green", "red", "blue"]);
+
+function toSection(s: RawSection, now: number): HeaderSection | null {
+  if (!s?._key || s.enabled === false) return null;
+  if (s.startsAt && Date.parse(s.startsAt) > now) return null;
+  if (s.endsAt && Date.parse(s.endsAt) <= now) return null;
+  const color = COLORS.has(s.color as SectionColor) ? (s.color as SectionColor) : s._type === "announcementSection" ? "accent" : "dark";
+  const base = { key: s._key, color, position: (s.position === "below" || (!s.position && s._type === "promoSection") ? "below" : "above") as "above" | "below" };
+  const linked = (label?: string, link?: RawLink) => {
+    const href = resolveLink(link);
+    return label?.trim() && href ? { label: label.trim(), href } : undefined;
+  };
+  switch (s._type) {
+    case "announcementSection":
+      return s.message?.trim() ? { ...base, type: "announcement", message: s.message.trim(), link: linked(s.linkLabel, s.link), dismissible: s.dismissible === true } : null;
+    case "contactSection":
+      return {
+        ...base, type: "contact", phone: s.phone?.trim() || undefined, email: s.email?.trim() || undefined, note: s.note?.trim() || undefined,
+        links: (s.links ?? []).map((l) => linked(l?.label, l?.link)).filter((l): l is { label: string; href: string } => !!l),
+      };
+    case "promoSection":
+      return s.heading?.trim()
+        ? { ...base, type: "promo", heading: s.heading.trim(), text: s.text?.trim() || undefined, button: linked(s.buttonLabel, s.link), imageUrl: s.imageUrl?.startsWith("https://cdn.sanity.io/") ? s.imageUrl : undefined }
+        : null;
+    default:
+      return null;
+  }
+}
+
 export async function getHeaderSettings(): Promise<HeaderSettings> {
-  const h = (await settings())?.header;
+  const h = (await settings())?.header as
+    | (Partial<Omit<HeaderSettings, "links" | "sections">> & {
+        links?: NavLink[];
+        menu?: { label?: string; icon?: string; description?: string; nested?: boolean; link?: RawLink }[];
+        sections?: RawSection[];
+      })
+    | null
+    | undefined;
+  // Studio keeps the menu as one flat list: a "nested" row goes in the dropdown of the nearest
+  // top-level row above it (a nested first row has no parent, so it's shown top-level).
+  const tree: NavLink[] = [];
+  for (const m of h?.menu ?? []) {
+    const label = m?.label?.trim();
+    if (!label) continue;
+    const href = resolveLink(m.link);
+    const parent = tree.at(-1);
+    if (m.nested && parent) {
+      if (href) (parent.children ??= []).push({ label, href, description: m.description?.trim() || undefined });
+    } else {
+      tree.push({ label, href: href ?? "", icon: m.icon || undefined });
+    }
+  }
+  // An item needs somewhere to go: its own link or a dropdown.
+  const menu = tree.filter((m) => m.href || m.children?.length);
+  // Links from the old header editor still work until the new Menu has items.
+  const legacy = (h?.links ?? []).filter((l) => l?.label && l?.href);
+  const now = Date.now();
   return {
     showLogo: h?.showLogo ?? true,
     sticky: h?.sticky ?? true,
-    links: (h?.links ?? []).filter((l) => l?.label && l?.href),
+    style: h?.style === "solid" || h?.style === "accent" ? h.style : "gradient",
+    menuAlign: h?.menuAlign === "center" || h?.menuAlign === "right" ? h.menuAlign : "left",
+    links: menu.length ? menu : legacy,
     showPages: h?.showPages ?? true,
     showContact: h?.showContact ?? false,
+    sections: (h?.sections ?? []).map((s) => toSection(s, now)).filter((s): s is HeaderSection => !!s),
   };
 }
 
@@ -316,15 +431,16 @@ export type Promotion = {
   brands: string[];
   categories: string[];
   skus: string[];
-  code?: { code: string; description?: string; type: "percent" | "amount"; value: number };
 };
 
-/** Promotions that are on and haven't ended (including ones scheduled to start later). */
+/**
+ * Promotions that are on and haven't ended (including ones scheduled to start later).
+ * Never includes discount codes: codes are private and only work if an admin hands one out.
+ */
 export async function getPromotions(): Promise<Promotion[]> {
   const rows = await q<(Omit<Promotion, "percentOff" | "brands" | "categories" | "skus"> & Partial<Pick<Promotion, "percentOff" | "brands" | "categories" | "skus">>)[]>(
     `*[_type == "promotion" && active != false && (!defined(endsAt) || endsAt > now())] | order(sortOrder asc, _createdAt desc){
-      "id": _id, title, summary, "imageUrl": image.asset->url, startsAt, endsAt, percentOff, brands, categories, skus,
-      "code": select(discountCode->active != false => discountCode->{ "code": upper(code), description, type, value })
+      "id": _id, title, summary, "imageUrl": image.asset->url, startsAt, endsAt, percentOff, brands, categories, skus
     }`,
   );
   return (rows ?? []).map((r) => ({
@@ -333,7 +449,6 @@ export async function getPromotions(): Promise<Promotion[]> {
     brands: r.brands ?? [],
     categories: r.categories ?? [],
     skus: r.skus ?? [],
-    code: r.code?.code ? r.code : undefined,
   }));
 }
 

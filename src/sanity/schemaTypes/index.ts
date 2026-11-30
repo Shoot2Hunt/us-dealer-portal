@@ -1,8 +1,10 @@
 import { defineArrayMember, defineField, defineType } from "sanity";
-import { contactSubmission, footerSettings, headerSettings, pluginSettings, securitySettings, themeSettings } from "./site";
+import { contactSubmission, footerSettings, headerSettings, menuLink, pluginSettings, securitySettings, themeSettings } from "./site";
 import { discountCode, promotion } from "./promotions";
 import { customPlugin } from "./plugins";
 import { DealerPriceInput } from "../components/product-pricing";
+import { CodeInput } from "../components/code-input";
+import { PageFormInput } from "../components/page-preview";
 
 /** US state codes used for shipping restrictions. */
 const STATE_OPTIONS = "AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY"
@@ -227,6 +229,8 @@ export const page = defineType({
   name: "page",
   title: "Page",
   type: "document",
+  // HTML & CSS pages: fields on the left, live preview on the right.
+  components: { input: PageFormInput },
   description:
     "Terms, FAQ, shipping policy and other pages dealers can read at /p/<slug>. The footer's policy links use the slugs terms-and-conditions, privacy-policy and return-policy; those three are also public at /legal/<slug>.",
   fields: [
@@ -235,8 +239,56 @@ export const page = defineType({
     defineField({ name: "showInNav", title: "Link in the portal menu", type: "boolean", initialValue: false }),
     defineField({ name: "showInFooter", title: "Link in the footer", type: "boolean", initialValue: false }),
     defineField({ name: "description", title: "Search/preview description", type: "string", validation: (r) => r.max(160) }),
-    defineField({ name: "body", type: "array", of: [defineArrayMember({ type: "block" })] }),
+    defineField({
+      name: "format",
+      title: "Write the page with",
+      type: "string",
+      initialValue: "richText",
+      options: {
+        list: [
+          { title: "Text editor", value: "richText" },
+          { title: "HTML & CSS", value: "html" },
+        ],
+        layout: "radio",
+        direction: "horizontal",
+      },
+    }),
+    defineField({ name: "body", type: "array", of: [defineArrayMember({ type: "block" })], hidden: ({ parent }) => parent?.format === "html" }),
+    defineField({
+      name: "showTitle",
+      title: "Show the page title above the content",
+      description: "Turn off if your HTML has its own heading.",
+      type: "boolean",
+      initialValue: true,
+      hidden: ({ parent }) => parent?.format !== "html",
+    }),
+    defineField({
+      name: "html",
+      title: "HTML",
+      description:
+        "The page's content. Layout tags, classes, inline styles, images, video and YouTube/Vimeo/Google Maps embeds work. <script> tags and on…= handlers are removed: use Custom plugins for scripts.",
+      type: "text",
+      rows: 20,
+      components: { input: CodeInput },
+      hidden: ({ parent }) => parent?.format !== "html",
+      validation: (r) => r.max(200_000),
+    }),
+    defineField({
+      name: "css",
+      title: "CSS",
+      description:
+        "Only styles this page, never the portal header or footer. The portal's colors are available as variables, e.g. var(--color-accent), var(--color-ink), var(--color-muted).",
+      type: "text",
+      rows: 14,
+      components: { input: CodeInput },
+      hidden: ({ parent }) => parent?.format !== "html",
+      validation: (r) => r.max(100_000),
+    }),
   ],
+  preview: {
+    select: { title: "title", slug: "slug.current", format: "format" },
+    prepare: ({ title, slug, format }) => ({ title, subtitle: `/p/${slug ?? ""}${format === "html" ? " · HTML & CSS" : ""}` }),
+  },
 });
 
 export const schemaTypes = [
@@ -244,6 +296,7 @@ export const schemaTypes = [
   paymentSettings,
   themeSettings,
   headerSettings,
+  menuLink,
   footerSettings,
   securitySettings,
   pluginSettings,

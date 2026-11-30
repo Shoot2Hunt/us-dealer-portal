@@ -127,7 +127,7 @@ export async function verifyLogin(_: FormState, form: FormData): Promise<FormSta
 
 export async function logout() {
   await endSession();
-  redirect("/login");
+  redirect("/login?signedOut=1");
 }
 
 const expiryField = (kind: LicenseKind) =>

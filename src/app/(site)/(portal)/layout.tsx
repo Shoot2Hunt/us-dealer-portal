@@ -8,6 +8,7 @@ import { NavLink } from "@/components/nav-link";
 import { PageTransition } from "@/components/page-transition";
 import { SiteFooter } from "@/components/site-footer";
 import { UserMenu } from "@/components/user-menu";
+import { HeaderSections } from "@/components/header-sections";
 import { PluginScripts, visibleApps } from "@/components/plugin-slots";
 import { getCustomPlugins } from "@/sanity/content";
 import { getInvoices } from "@/lib/invoices";
@@ -35,14 +36,24 @@ const DEFAULT_LINKS: NavItem[] = [
 ];
 const BILLING_LINK: NavItem = { label: "Billing", href: "/billing", icon: "wallet" };
 
+const HEADER_STYLE = {
+  gradient: "border-accent bg-linear-to-r from-ink via-ink-soft to-header-end",
+  solid: "border-accent bg-ink",
+  accent: "border-accent-dark bg-accent",
+} as const;
+const MENU_ALIGN = { left: "", center: "justify-center", right: "justify-end" } as const;
+
+const isExternal = (href: string) => /^https?:\/\//.test(href);
+
 function HeaderLink({ link }: { link: NavItem }) {
+  if (link.children?.length) return <HeaderDropdown link={link} />;
   const icon = link.icon && NAV_ICON_CLASS[link.icon];
   const content = (
     <>
       {icon && <span className={`${icon} h-4 w-4`} aria-hidden="true" />} {link.label}
     </>
   );
-  if (/^https?:\/\//.test(link.href)) {
+  if (isExternal(link.href)) {
     return (
       <a href={link.href} target="_blank" rel="noopener noreferrer" className="nav-link">
         {content}
@@ -50,7 +61,59 @@ function HeaderLink({ link }: { link: NavItem }) {
       </a>
     );
   }
+  if (!link.href.startsWith("/")) return <a href={link.href} className="nav-link">{content}</a>;
   return <NavLink href={link.href}>{content}</NavLink>;
+}
+
+/**
+ * A menu item with dropdown links (Studio → Header → Menu). Hover, or Tab to focus, opens it.
+ * Pure CSS like the user menu, so it works before JS loads.
+ */
+function HeaderDropdown({ link }: { link: NavItem }) {
+  const icon = link.icon && NAV_ICON_CLASS[link.icon];
+  const trigger = (
+    <>
+      {icon && <span className={`${icon} h-4 w-4`} aria-hidden="true" />} {link.label}
+      <span className="icon-[lucide--chevron-down] h-3.5 w-3.5 opacity-60 transition-transform duration-200 group-focus-within:rotate-180 group-hover:rotate-180" aria-hidden="true" />
+    </>
+  );
+  const item = "flex flex-col px-4 py-2 transition-colors hover:bg-accent-soft hover:text-accent-dark focus:bg-accent-soft focus:outline-none";
+  return (
+    <div className="group relative">
+      {link.href ? (
+        isExternal(link.href) ? (
+          <a href={link.href} target="_blank" rel="noopener noreferrer" className="nav-link" aria-haspopup="menu">{trigger}</a>
+        ) : (
+          <NavLink href={link.href}>{trigger}</NavLink>
+        )
+      ) : (
+        <button type="button" className="nav-link" aria-haspopup="menu">{trigger}</button>
+      )}
+      {/* pt-2 bridges the gap so the menu doesn't close as the pointer moves onto it */}
+      <div className="invisible absolute left-0 top-full z-50 min-w-56 origin-top-left translate-y-1 scale-95 pt-2 text-ink opacity-0 transition duration-150 ease-out group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:scale-100 group-focus-within:opacity-100 group-hover:visible group-hover:translate-y-0 group-hover:scale-100 group-hover:opacity-100">
+        <div role="menu" className="overflow-hidden rounded-lg border border-line bg-white py-1 text-sm shadow-lg">
+          {link.children!.map((c) => {
+            const body = (
+              <>
+                <span className="inline-flex items-center gap-1 font-medium">
+                  {c.label}
+                  {isExternal(c.href) && <span className="icon-[lucide--arrow-up-right] h-3 w-3 opacity-60" aria-hidden="true" />}
+                </span>
+                {c.description && <span className="text-xs text-muted">{c.description}</span>}
+              </>
+            );
+            return isExternal(c.href) ? (
+              <a key={`${c.href}-${c.label}`} href={c.href} target="_blank" rel="noopener noreferrer" role="menuitem" className={item}>{body}</a>
+            ) : c.href.startsWith("/") ? (
+              <Link key={`${c.href}-${c.label}`} href={c.href} role="menuitem" className={item}>{body}</Link>
+            ) : (
+              <a key={`${c.href}-${c.label}`} href={c.href} role="menuitem" className={item}>{body}</a>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export default async function PortalLayout({ children }: { children: React.ReactNode }) {
@@ -77,11 +140,14 @@ export default async function PortalLayout({ children }: { children: React.React
     ...(header.showContact ? [{ label: "Contact", href: "/contact", icon: "mail" }] : []),
   ];
 
+  const sectionProps = { sections: blocked ? [] : header.sections, fallbackPhone: s.supportPhone, fallbackEmail: s.supportEmail };
+
   return (
     <CartProvider userId={user.id}>
+      <HeaderSections {...sectionProps} position="above" />
       <header
         style={{ viewTransitionName: "site-header" }}
-        className={`${header.sticky ? "sticky top-0" : "relative"} z-40 border-b-2 border-accent bg-linear-to-r from-ink via-ink-soft to-header-end text-white shadow-md shadow-ink/10`}
+        className={`${header.sticky ? "sticky top-0" : "relative"} z-40 border-b-2 ${HEADER_STYLE[header.style]} text-white shadow-md shadow-ink/10`}
       >
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-8 gap-y-2 px-4 py-3">
           <Link href="/" className="group flex items-center gap-2.5 font-display text-lg font-bold tracking-tight">
@@ -96,7 +162,7 @@ export default async function PortalLayout({ children }: { children: React.React
               ))}
             <span className="transition-colors group-hover:text-accent-light">{s.portalName ?? "Dealer Portal"}</span>
           </Link>
-          <nav className="flex flex-1 flex-wrap items-center gap-5 text-sm">
+          <nav className={`flex flex-1 flex-wrap items-center gap-5 text-sm ${MENU_ALIGN[header.menuAlign]}`}>
             {!blocked &&
               links.map((l) =>
                 l.href === BILLING_LINK.href && billing && billing.pastDue > 0 ? (
@@ -125,6 +191,7 @@ export default async function PortalLayout({ children }: { children: React.React
           </div>
         </div>
       </header>
+      <HeaderSections {...sectionProps} position="below" />
 
       {maintenance.enabled && admin && (
         <div className="flex items-center justify-center gap-2 bg-amber-100 px-4 py-2 text-center text-sm text-amber-900">

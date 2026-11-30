@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { PortableText, type PortableTextBlock } from "next-sanity";
+import { PageContent, preparePage } from "@/components/page-content";
 import { getPage, getSiteSettings } from "@/sanity/content";
 import { LEGAL_PAGES, legalPage } from "@/lib/legal";
 import { SiteFooter } from "@/components/site-footer";
@@ -21,6 +21,7 @@ export default async function LegalPage({ params }: PageProps<"/legal/[slug]">) 
   const meta = legalPage(slug);
   if (!meta) notFound();
   const [page, s] = await Promise.all([getPage(slug), getSiteSettings()]);
+  const prepared = page ? preparePage(page) : null;
 
   return (
     <>
@@ -52,11 +53,9 @@ export default async function LegalPage({ params }: PageProps<"/legal/[slug]">) 
 
           <PageTransition>
             <article className="max-w-3xl space-y-4">
-              <h1 className="text-3xl font-bold tracking-tight">{page?.title ?? meta.title}</h1>
-              {page?.body?.length ? (
-                <div className="space-y-3 leading-relaxed [&_a]:text-accent [&_a]:underline [&_h2]:mt-6 [&_h2]:text-xl [&_h2]:font-semibold [&_ol]:list-decimal [&_ol]:pl-6 [&_ul]:list-disc [&_ul]:pl-6">
-                  <PortableText value={page.body as PortableTextBlock[]} />
-                </div>
+              {(!prepared?.filled || prepared.showTitle) && <h1 className="text-3xl font-bold tracking-tight">{page?.title ?? meta.title}</h1>}
+              {prepared?.filled ? (
+                <PageContent page={prepared} />
               ) : (
                 <p className="rounded-md bg-panel px-4 py-3 text-muted">
                   This policy hasn&apos;t been published yet.

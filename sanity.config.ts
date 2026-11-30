@@ -39,15 +39,15 @@ const singleton = (S: StructureBuilder, type: string, title: string, icon?: Reac
  * pane, with a "Create" button in the list header unless `canCreate` is false.
  */
 function docList(S: StructureBuilder, id: string, title: string, options: DocumentListOptions, icon?: React.ComponentType, canCreate = true) {
+  const pane = S.component(DocumentListPane).id(id).title(title).options(options);
   return S.listItem()
     .id(id)
     .title(title)
     .icon(icon ?? S.documentTypeListItem(options.type).getIcon())
     .child(
-      S.component(DocumentListPane)
-        .id(id)
-        .title(title)
-        .options(options)
+      // The Pages list opens 320px wide, leaving the page editor (and its live preview) more room.
+      // It can still be dragged wider.
+      (id === "page" ? pane.minWidth(320).currentMaxWidth(320) : pane)
         .menuItems(
           canCreate
             ? [S.menuItem().title(`New ${title.replace(/s$/, "").toLowerCase()}`).icon(AddIcon).intent({ type: "create", params: { type: options.type } }).showAsAction(true)]

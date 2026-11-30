@@ -54,6 +54,55 @@ export function descriptionExcerpt(html: string | null, max = 320): string | nul
   return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), max - 40)).replace(/[\s,;:.–-]+$/, "")}…`;
 }
 
+/** Caps for Studio → Pages → HTML & CSS, matching the Studio validation. */
+export const PAGE_HTML_MAX = 200_000;
+export const PAGE_CSS_MAX = 100_000;
+
+/**
+ * HTML an admin wrote for a custom page (Studio → Pages → HTML & CSS). Layout and styling are
+ * kept (class, id, style, data-*, aria-*), but nothing that runs: no <script>, no on* handlers,
+ * no javascript: links. Scripts belong in Custom plugins, which have their own safeguards.
+ */
+export function sanitizePageHtml(html: string | null | undefined): string {
+  if (!html) return "";
+  return sanitizeHtml(html.slice(0, PAGE_HTML_MAX), {
+    allowedTags: [
+      ...sanitizeHtml.defaults.allowedTags,
+      "img", "picture", "source", "video", "audio", "track", "iframe",
+      "section", "header", "footer", "article", "aside", "main", "nav", "figure", "figcaption",
+      "details", "summary", "span", "div", "small", "mark", "sub", "sup", "hr", "br",
+    ],
+    allowedAttributes: {
+      "*": ["class", "id", "style", "title", "role", "lang", "dir", "hidden", "data-*", "aria-*"],
+      a: ["href", "target", "rel", "download"],
+      img: ["src", "srcset", "sizes", "alt", "width", "height", "loading"],
+      source: ["src", "srcset", "sizes", "type", "media"],
+      video: ["src", "poster", "controls", "autoplay", "muted", "loop", "playsinline", "width", "height", "preload"],
+      audio: ["src", "controls", "loop", "preload"],
+      track: ["src", "kind", "srclang", "label", "default"],
+      iframe: ["src", "title", "allow", "allowfullscreen", "width", "height", "loading"],
+      details: ["open"],
+      ol: ["start", "reversed", "type"],
+      th: ["colspan", "rowspan", "scope"],
+      td: ["colspan", "rowspan"],
+    },
+    allowedSchemes: ["http", "https", "mailto", "tel"],
+    allowedSchemesByTag: { img: ["https", "http", "data"] },
+    // Video players and maps.
+    allowedIframeHostnames: ["www.youtube.com", "www.youtube-nocookie.com", "player.vimeo.com", "www.google.com", "maps.google.com"],
+    exclusiveFilter: (frame) => frame.tag === "iframe" && !frame.attribs.src,
+    transformTags: {
+      // Links opening a new tab can't reach back into the portal tab.
+      a: (tagName, attribs) => ({ tagName, attribs: attribs.target === "_blank" ? { ...attribs, rel: "noopener noreferrer" } : attribs }),
+    },
+  }).trim();
+}
+
+/** CSS for a custom page. Applied as plain text inside the page's own shadow root, so it can't break out into HTML. */
+export function cleanPageCss(css: string | null | undefined): string {
+  return (css ?? "").slice(0, PAGE_CSS_MAX).trim();
+}
+
 export function sanitizeProductHtml(html: string | null | undefined): string | null {
   if (!html) return null;
   // WordPress page-builder shortcodes ([vc_row], [/et_pb_text] …) are noise outside WordPress.

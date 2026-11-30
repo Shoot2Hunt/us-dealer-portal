@@ -1,4 +1,8 @@
 import { defineArrayMember, defineField, defineType } from "sanity";
+import { BellIcon } from "@sanity/icons/Bell";
+import { EnvelopeIcon } from "@sanity/icons/Envelope";
+import { SparklesIcon } from "@sanity/icons/Sparkles";
+import { MenuItemRow } from "../components/menu-item-row";
 import { BODY_FONTS, CORNER_STYLES, HEADING_FONTS, THEME_PRESETS } from "../../lib/theme";
 import { CONTACT_TOPICS } from "../../lib/contact";
 
@@ -87,18 +91,274 @@ export const themeSettings = defineType({
   preview: { prepare: () => ({ title: "Theme" }) },
 });
 
+// ---------------------------------------------------------------- Header
+
+/** Built-in portal pages offered in the link picker. Keep in sync with PORTAL_PAGES in src/sanity/content.ts. */
+export const PORTAL_PAGES = [
+  { title: "Inventory", value: "/inventory" },
+  { title: "Orders", value: "/orders" },
+  { title: "Promotions", value: "/promotions" },
+  { title: "Billing", value: "/billing" },
+  { title: "Cart", value: "/cart" },
+  { title: "My account", value: "/account" },
+  { title: "Contact us", value: "/contact" },
+];
+
+/** Colors offered for header sections. Keys map to classes in src/components/header-sections.tsx. */
+const SECTION_COLORS = [
+  { title: "Accent", value: "accent" },
+  { title: "Dark", value: "dark" },
+  { title: "Gold", value: "gold" },
+  { title: "Green", value: "green" },
+  { title: "Red", value: "red" },
+  { title: "Blue", value: "blue" },
+];
+
+const isKind = (kind: string) => ({ parent }: { parent?: unknown }) => (parent as { kind?: string } | undefined)?.kind !== kind;
+
+/** Shopify-style link picker: one of your Pages, a built-in portal page, or any web address. */
+export const menuLink = defineType({
+  name: "menuLink",
+  title: "Link",
+  type: "object",
+  options: { collapsible: false },
+  fields: [
+    defineField({
+      name: "kind",
+      title: "Links to",
+      type: "string",
+      initialValue: "portal",
+      options: {
+        list: [
+          { title: "Portal page", value: "portal" },
+          { title: "One of your Pages", value: "page" },
+          { title: "Web address", value: "url" },
+        ],
+        layout: "radio",
+        direction: "horizontal",
+      },
+    }),
+    defineField({ name: "path", title: "Portal page", type: "string", options: { list: PORTAL_PAGES }, hidden: isKind("portal") }),
+    defineField({
+      name: "page",
+      title: "Page",
+      description: "Made in Content → Pages.",
+      type: "reference",
+      to: [{ type: "page" }],
+      hidden: isKind("page"),
+    }),
+    defineField({
+      name: "url",
+      title: "Web address",
+      description: "https://…, mailto:… or tel:…, or a portal path like /inventory?brand=shoot2hunt.",
+      type: "string",
+      hidden: isKind("url"),
+      validation: (r) =>
+        r.custom((v) => (!v || v.startsWith("/") || /^https:\/\//.test(v) || v.startsWith("mailto:") || v.startsWith("tel:") ? true : "Start with https://, mailto:, tel: or /")),
+    }),
+  ],
+});
+
+/** "Portal page: Inventory", "Page: FAQ", "https://…" for list previews. */
+const linkSummary = (kind?: string, path?: string, pageTitle?: string, url?: string) =>
+  kind === "page" ? (pageTitle ? `Page: ${pageTitle}` : "Page: (not picked)")
+  : kind === "url" ? url || "(no address)"
+  : PORTAL_PAGES.find((p) => p.value === path)?.title ?? "(no page picked)";
+
+const linkPreview = {
+  select: { title: "label", kind: "link.kind", path: "link.path", pageTitle: "link.page.title", url: "link.url" },
+  prepare: ({ title, kind, path, pageTitle, url }: Record<string, string | undefined>) => ({ title, subtitle: `→ ${linkSummary(kind, path, pageTitle, url)}` }),
+};
+
+type MenuRow = { _key?: string; nested?: boolean };
+
+/** Does the menu item at this field path have dropdown links (nested items right after it)? */
+function hasDropdown(ctx: { document?: unknown; path?: unknown[] }): boolean {
+  const key = (ctx.path?.[1] as { _key?: string } | undefined)?._key;
+  const menu = ((ctx.document as { menu?: MenuRow[] } | undefined)?.menu ?? []) as MenuRow[];
+  const i = menu.findIndex((m) => m._key === key);
+  return i >= 0 && menu[i + 1]?.nested === true;
+}
+
+/**
+ * One row of the header menu. The menu is a single flat list, so Studio's drag and drop can
+ * move any item anywhere; `nested` puts an item in the dropdown of the nearest top-level item
+ * above it (set by dragging the nesting handle, see components/menu-item-row.tsx).
+ */
+const menuItem = defineArrayMember({
+  type: "object",
+  name: "menuItem",
+  title: "Menu item",
+  components: { item: MenuItemRow },
+  fields: [
+    defineField({ name: "label", type: "string", validation: (r) => r.required().max(40) }),
+    defineField({
+      name: "link",
+      type: "menuLink",
+      description: "Optional for an item with dropdown links: it then just opens the dropdown.",
+      validation: (r) =>
+        r.custom((link, ctx) => {
+          const nested = (ctx.parent as MenuRow | undefined)?.nested === true;
+          if (link || (!nested && hasDropdown(ctx))) return true;
+          return nested ? "Pick where this dropdown link goes" : "Pick where it links to, or nest items under it to make a dropdown";
+        }),
+    }),
+    defineField({ name: "icon", type: "string", options: { list: NAV_ICONS }, hidden: ({ parent }) => (parent as MenuRow | undefined)?.nested === true }),
+    defineField({
+      name: "description",
+      title: "Small text under the label (optional)",
+      type: "string",
+      hidden: ({ parent }) => (parent as MenuRow | undefined)?.nested !== true,
+      validation: (r) => r.max(80),
+    }),
+    defineField({
+      name: "nested",
+      title: "Dropdown link",
+      description: "Shown in the dropdown of the menu item above it. You can also drag the handle on the left of the row.",
+      type: "boolean",
+      initialValue: false,
+    }),
+  ],
+  preview: {
+    select: { ...linkPreview.select, nested: "nested" },
+    prepare: ({ title, kind, path, pageTitle, url, nested }: Record<string, string | undefined> & { nested?: boolean }) => ({
+      title,
+      subtitle: `${nested ? "Dropdown link · " : ""}${kind ? `→ ${linkSummary(kind, path, pageTitle, url)}` : "Opens its dropdown"}`,
+    }),
+  },
+});
+
+// Fields every header section has.
+const sectionShown = defineField({ name: "enabled", title: "Shown", type: "boolean", initialValue: true });
+const sectionPosition = (initial: "above" | "below") =>
+  defineField({
+    name: "position",
+    type: "string",
+    initialValue: initial,
+    options: { list: [{ title: "Above the header", value: "above" }, { title: "Below the header", value: "below" }], layout: "radio", direction: "horizontal" },
+  });
+const sectionColor = (initial: string) =>
+  defineField({ name: "color", type: "string", initialValue: initial, options: { list: SECTION_COLORS, layout: "radio", direction: "horizontal" } });
+const sectionSchedule = [
+  defineField({ name: "startsAt", title: "Show from (optional)", type: "datetime", fieldset: "schedule" }),
+  defineField({ name: "endsAt", title: "Show until (optional)", type: "datetime", fieldset: "schedule" }),
+];
+const sectionFieldsets = [{ name: "schedule", title: "Schedule", options: { columns: 2, collapsible: true, collapsed: true } }];
+const offPrefix = (enabled?: boolean) => (enabled === false ? "(hidden) " : "");
+
+const announcementSection = defineArrayMember({
+  type: "object",
+  name: "announcementSection",
+  title: "Announcement bar",
+  icon: BellIcon,
+  fieldsets: sectionFieldsets,
+  fields: [
+    sectionShown,
+    defineField({ name: "message", type: "string", validation: (r) => r.required().max(140) }),
+    defineField({ name: "linkLabel", title: "Link text (optional)", description: "e.g. Shop now", type: "string", validation: (r) => r.max(30) }),
+    defineField({ name: "link", type: "menuLink", hidden: ({ parent }) => !(parent as { linkLabel?: string } | undefined)?.linkLabel }),
+    sectionColor("accent"),
+    defineField({ name: "dismissible", title: "Dealers can close it", type: "boolean", initialValue: false }),
+    sectionPosition("above"),
+    ...sectionSchedule,
+  ],
+  preview: {
+    select: { message: "message", enabled: "enabled", position: "position" },
+    prepare: ({ message, enabled, position }) => ({ title: `${offPrefix(enabled)}${message ?? "Announcement"}`, subtitle: `Announcement bar · ${position === "below" ? "below" : "above"} header`, media: BellIcon }),
+  },
+});
+
+const contactSection = defineArrayMember({
+  type: "object",
+  name: "contactSection",
+  title: "Contact bar",
+  icon: EnvelopeIcon,
+  fields: [
+    sectionShown,
+    defineField({ name: "phone", description: "Leave blank to use the support phone from Portal settings.", type: "string" }),
+    defineField({ name: "email", description: "Leave blank to use the support email from Portal settings.", type: "string" }),
+    defineField({ name: "note", title: "Extra text (optional)", description: "e.g. Mon–Fri 8am–5pm MT", type: "string", validation: (r) => r.max(80) }),
+    defineField({
+      name: "links",
+      title: "Small links on the right (optional)",
+      type: "array",
+      validation: (r) => r.max(4),
+      of: [
+        defineArrayMember({
+          type: "object",
+          name: "contactLink",
+          fields: [defineField({ name: "label", type: "string", validation: (r) => r.required().max(30) }), defineField({ name: "link", type: "menuLink", validation: (r) => r.required() })],
+          preview: linkPreview,
+        }),
+      ],
+    }),
+    sectionColor("dark"),
+    sectionPosition("above"),
+  ],
+  preview: {
+    select: { phone: "phone", email: "email", enabled: "enabled" },
+    prepare: ({ phone, email, enabled }) => ({ title: `${offPrefix(enabled)}Contact bar`, subtitle: [phone, email].filter(Boolean).join(" · ") || "Uses the support phone and email", media: EnvelopeIcon }),
+  },
+});
+
+const promoSection = defineArrayMember({
+  type: "object",
+  name: "promoSection",
+  title: "Promo banner",
+  icon: SparklesIcon,
+  fieldsets: sectionFieldsets,
+  fields: [
+    sectionShown,
+    defineField({ name: "heading", type: "string", validation: (r) => r.required().max(80) }),
+    defineField({ name: "text", type: "string", validation: (r) => r.max(200) }),
+    defineField({ name: "buttonLabel", title: "Button text (optional)", type: "string", validation: (r) => r.max(30) }),
+    defineField({ name: "link", title: "Button link", type: "menuLink", hidden: ({ parent }) => !(parent as { buttonLabel?: string } | undefined)?.buttonLabel }),
+    defineField({ name: "image", title: "Background image (optional)", type: "image", options: { hotspot: true } }),
+    sectionColor("dark"),
+    sectionPosition("below"),
+    ...sectionSchedule,
+  ],
+  preview: {
+    select: { heading: "heading", enabled: "enabled", media: "image" },
+    prepare: ({ heading, enabled, media }) => ({ title: `${offPrefix(enabled)}${heading ?? "Promo banner"}`, subtitle: "Promo banner", media: media ?? SparklesIcon }),
+  },
+});
+
 export const headerSettings = defineType({
   name: "headerSettings",
   title: "Header",
   type: "document",
+  groups: [
+    { name: "menu", title: "Menu", default: true },
+    { name: "sections", title: "Sections" },
+    { name: "look", title: "Look" },
+  ],
   fields: [
-    defineField({ name: "showLogo", title: "Show logo", type: "boolean", initialValue: true }),
-    defineField({ name: "sticky", title: "Keep header visible while scrolling", type: "boolean", initialValue: true }),
+    defineField({
+      name: "menu",
+      title: "Menu",
+      description:
+        "Drag rows up and down to reorder. Drag the arrow handle on the left of a row to the right to nest it in the dropdown of the item above, or to the left to take it back out. Leave empty for the default: Inventory, Orders, Promotions.",
+      type: "array",
+      group: "menu",
+      of: [menuItem],
+      validation: (r) =>
+        r.max(60).custom((items: MenuRow[] | undefined) => {
+          const top = (items ?? []).filter((m) => !m.nested).length;
+          if (top > 10) return "At most 10 top-level items";
+          return items?.[0]?.nested ? "The first item can't be a dropdown link: there's no item above it to nest under" : true;
+        }),
+    }),
+    defineField({ name: "showPages", title: "Also add Pages marked \"Link in the portal menu\"", type: "boolean", initialValue: true, group: "menu" }),
+    defineField({ name: "showContact", title: "Add a Contact link", type: "boolean", initialValue: false, group: "menu" }),
     defineField({
       name: "links",
-      title: "Menu links",
-      description: "Leave empty for the default: Inventory and Orders.",
+      title: "Old menu links",
+      description: "From the previous header editor and still shown in the portal until you add items to Menu above. Recreate them there, then remove them here.",
       type: "array",
+      group: "menu",
+      // Only shown while it still has links in it.
+      hidden: ({ value }) => !(Array.isArray(value) && value.length),
       of: [
         defineArrayMember({
           type: "object",
@@ -107,10 +367,42 @@ export const headerSettings = defineType({
           preview: { select: { title: "label", subtitle: "href" } },
         }),
       ],
+    }),
+    defineField({
+      name: "sections",
+      title: "Sections",
+      description: "Bars and banners around the header. Use \"Add item\" to add one, drag to reorder, and switch off \"Shown\" to hide one without deleting it.",
+      type: "array",
+      group: "sections",
+      of: [announcementSection, contactSection, promoSection],
+      options: { insertMenu: { filter: false, showIcons: true } },
       validation: (r) => r.max(8),
     }),
-    defineField({ name: "showPages", title: "Also show Pages marked \"Link in the portal menu\"", type: "boolean", initialValue: true }),
-    defineField({ name: "showContact", title: "Show a Contact link", type: "boolean", initialValue: false }),
+    defineField({
+      name: "style",
+      title: "Header background",
+      type: "string",
+      group: "look",
+      initialValue: "gradient",
+      options: {
+        list: [
+          { title: "Dark gradient", value: "gradient" },
+          { title: "Solid dark", value: "solid" },
+          { title: "Accent color", value: "accent" },
+        ],
+        layout: "radio",
+      },
+    }),
+    defineField({
+      name: "menuAlign",
+      title: "Menu position",
+      type: "string",
+      group: "look",
+      initialValue: "left",
+      options: { list: [{ title: "Next to the logo", value: "left" }, { title: "Centered", value: "center" }, { title: "Right", value: "right" }], layout: "radio", direction: "horizontal" },
+    }),
+    defineField({ name: "showLogo", title: "Show logo", type: "boolean", initialValue: true, group: "look" }),
+    defineField({ name: "sticky", title: "Keep header visible while scrolling", type: "boolean", initialValue: true, group: "look" }),
   ],
   preview: { prepare: () => ({ title: "Header" }) },
 });
