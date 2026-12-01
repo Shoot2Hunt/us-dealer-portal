@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { readSession, SESSION_COOKIE } from "@/lib/auth/token";
+import { isIdle, readSession, SESSION_COOKIE, SESSION_COOKIE_OPTIONS, signSession, type SessionPayload } from "@/lib/auth/token";
 
 /** Everything is behind sign-in except these. */
 const PUBLIC = [
@@ -31,24 +31,51 @@ function crossSiteWrite(req: NextRequest): boolean {
   }
 }
 
+/** How often the proxy re-issues the cookie to record activity (no need on every request). */
+const ACTIVITY_REFRESH_MS = 15_000;
+
+/**
+ * Inactivity timeout (IDLE_MINUTES in src/lib/auth/token.ts): page loads, navigations and form
+ * posts move the session's "last seen" forward. Background GETs to /api (the inventory poll,
+ * cart prices) don't, so a tab left open doesn't keep someone signed in forever.
+ */
+async function recordActivity(req: NextRequest, res: NextResponse, session: SessionPayload | null) {
+  if (!session || isIdle(session)) return res;
+  if (req.nextUrl.pathname.startsWith("/api/") && req.method === "GET") return res;
+  const now = Date.now();
+  if (now - (session.seen ?? 0) < ACTIVITY_REFRESH_MS) return res;
+  const maxAge = Math.floor((session.exp ?? 0) - now / 1000);
+  if (maxAge <= 0) return res;
+  res.cookies.set(SESSION_COOKIE, await signSession({ ...session, seen: now }), { ...SESSION_COOKIE_OPTIONS, maxAge });
+  return res;
+}
+
 export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
   if (pathname.startsWith("/api/") && !SIGNED_API.some((p) => pathname.startsWith(p)) && crossSiteWrite(req)) {
     return NextResponse.json({ error: "cross-site request blocked" }, { status: 403 });
   }
-  if (PUBLIC.some((p) => pathname === p || pathname.startsWith(`${p}/`))) return NextResponse.next();
+  const cookie = req.cookies.get(SESSION_COOKIE)?.value;
+  const session = cookie ? await readSession(cookie, { allowIdle: true }) : null;
+  if (PUBLIC.some((p) => pathname === p || pathname.startsWith(`${p}/`))) return recordActivity(req, NextResponse.next(), session);
 
-  const session = await readSession(req.cookies.get(SESSION_COOKIE)?.value);
-  if (!session) {
-    if (pathname.startsWith("/api/")) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-    const url = new URL("/login", req.url);
-    if (pathname !== "/") url.searchParams.set("next", pathname);
-    return NextResponse.redirect(url);
+  if (!session || isIdle(session)) {
+    const idle = !!session;
+    const res = pathname.startsWith("/api/")
+      ? NextResponse.json({ error: idle ? "signed out after inactivity" : "unauthorized" }, { status: 401 })
+      : (() => {
+          const url = new URL("/login", req.url);
+          if (pathname !== "/") url.searchParams.set("next", pathname);
+          if (idle) url.searchParams.set("reason", "idle");
+          return NextResponse.redirect(url);
+        })();
+    if (idle) res.cookies.delete(SESSION_COOKIE);
+    return res;
   }
   if (pathname.startsWith("/admin") && session.role === "dealer") {
     return NextResponse.redirect(new URL("/inventory", req.url));
   }
-  return NextResponse.next();
+  return recordActivity(req, NextResponse.next(), session);
 }
 
 export const config = {

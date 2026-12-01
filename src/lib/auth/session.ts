@@ -12,13 +12,14 @@ import {
   readSession,
   readTwoFactorTicket,
   SESSION_COOKIE,
+  SESSION_COOKIE_OPTIONS,
   signSession,
   signTwoFactorTicket,
   TWO_FACTOR_COOKIE,
   TWO_FACTOR_MINUTES,
 } from "./token";
 
-const cookieBase = { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/" } as const;
+const cookieBase = SESSION_COOKIE_OPTIONS;
 
 export async function startSession(user: User) {
   // Length comes from Sanity → Security (clamped to 1–30 days).

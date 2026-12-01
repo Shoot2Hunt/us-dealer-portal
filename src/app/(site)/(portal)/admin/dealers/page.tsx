@@ -89,6 +89,21 @@ export default async function DealersPage({ searchParams }: PageProps<"/admin/de
         {notice && <p role="status" className="rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-800">{notice}</p>}
         {error && <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
 
+        {manageAdmins && (
+          <form action={createAdmin} className="card grid gap-3 text-sm md:grid-cols-[1fr_1.2fr_1fr_1fr_auto] md:items-end">
+            <p className="font-medium md:col-span-5">Add an admin</p>
+            <label className="block">Name <input name="name" className="input mt-1" required minLength={2} /></label>
+            <label className="block">Email <input name="email" type="email" className="input mt-1" required /></label>
+            <RoleSelect />
+            <BrandSelect />
+            <button className="btn">Add admin</button>
+            <p className="text-xs text-muted md:col-span-5">
+              They get an email to set their password. Roles that can edit content are also invited to Sanity Studio, which has its own
+              sign-in ({" "}<a href={MANAGE_URL} target="_blank" rel="noreferrer" className="underline">Studio members</a>).
+            </p>
+          </form>
+        )}
+
         {/* One section per role, most powerful first. */}
         {ADMIN_ROLES.map((role) => {
           const people = admins.filter((a) => a.role === role);
@@ -123,21 +138,6 @@ export default async function DealersPage({ searchParams }: PageProps<"/admin/de
             </section>
           );
         })}
-
-        {manageAdmins && (
-          <form action={createAdmin} className="card grid gap-3 text-sm md:grid-cols-[1fr_1.2fr_1fr_1fr_auto] md:items-end">
-            <p className="font-medium md:col-span-5">Add an admin</p>
-            <label className="block">Name <input name="name" className="input mt-1" required minLength={2} /></label>
-            <label className="block">Email <input name="email" type="email" className="input mt-1" required /></label>
-            <RoleSelect />
-            <BrandSelect />
-            <button className="btn">Add admin</button>
-            <p className="text-xs text-muted md:col-span-5">
-              They get an email to set their password. Roles that can edit content are also invited to Sanity Studio, which has its own
-              sign-in ({" "}<a href={MANAGE_URL} target="_blank" rel="noreferrer" className="underline">Studio members</a>).
-            </p>
-          </form>
-        )}
 
         {admin.role === "super_admin" && <RolesTable />}
       </section>

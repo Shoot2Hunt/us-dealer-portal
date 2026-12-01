@@ -10,15 +10,16 @@ const noopSubscribe = () => () => {};
  * Portaled into <body>: the login card's wrappers animate with transforms, which would otherwise
  * make `position: fixed` stick to the card instead of the viewport.
  */
-export function SignedOutNotice() {
+export function SignedOutNotice({ message = "You have been signed out." }: { message?: string }) {
   const [visible, setVisible] = useState(true);
   // False on the server, true in the browser: the portal needs document.body.
   const mounted = useSyncExternalStore(noopSubscribe, () => true, () => false);
 
   useEffect(() => {
-    // Drop ?signedOut=1 so a refresh or bookmark doesn't show the banner again.
+    // Drop ?signedOut=1 / ?reason=idle so a refresh or bookmark doesn't show the banner again.
     const url = new URL(window.location.href);
     url.searchParams.delete("signedOut");
+    url.searchParams.delete("reason");
     window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
     const timer = setTimeout(() => setVisible(false), 5000);
     return () => clearTimeout(timer);
@@ -33,7 +34,7 @@ export function SignedOutNotice() {
     >
       <div className="flex items-center gap-2 rounded-lg bg-green-600 px-4 py-3 text-sm font-medium text-white shadow-lg">
         <span className="icon-[lucide--circle-check] h-5 w-5 shrink-0" aria-hidden="true" />
-        You have been signed out.
+        {message}
         <button
           type="button"
           onClick={() => setVisible(false)}

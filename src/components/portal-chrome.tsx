@@ -7,6 +7,8 @@ import { CartDrawer } from "@/components/cart-drawer";
 import { CartLink } from "@/components/cart-link";
 import { NavLink } from "@/components/nav-link";
 import { PageTransition } from "@/components/page-transition";
+import { IdleTimer } from "@/components/idle-timer";
+import { IDLE_MINUTES } from "@/lib/auth/token";
 import { SiteFooter } from "@/components/site-footer";
 import { UserMenu } from "@/components/user-menu";
 import { HeaderSections } from "@/components/header-sections";
@@ -214,6 +216,7 @@ export async function PortalChrome({ user, children, keepContentInMaintenance = 
       <SiteFooter />
       <PluginScripts scope="portal" />
       {!blocked && <CartDrawer />}
+      <IdleTimer idleMinutes={IDLE_MINUTES} />
     </CartProvider>
   );
 }
