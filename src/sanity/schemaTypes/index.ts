@@ -234,11 +234,6 @@ export const page = defineType({
   description:
     "Terms, FAQ, shipping policy and other pages dealers can read at /p/<slug>. The footer's policy links use the slugs terms-and-conditions, privacy-policy and return-policy; those three are also public at /legal/<slug>.",
   fields: [
-    defineField({ name: "title", type: "string", validation: (r) => r.required() }),
-    defineField({ name: "slug", type: "slug", options: { source: "title" }, validation: (r) => r.required() }),
-    defineField({ name: "showInNav", title: "Link in the portal menu", type: "boolean", initialValue: false }),
-    defineField({ name: "showInFooter", title: "Link in the footer", type: "boolean", initialValue: false }),
-    defineField({ name: "description", title: "Search/preview description", type: "string", validation: (r) => r.max(160) }),
     defineField({
       name: "format",
       title: "Write the page with",
@@ -253,6 +248,11 @@ export const page = defineType({
         direction: "horizontal",
       },
     }),
+    defineField({ name: "title", type: "string", validation: (r) => r.required() }),
+    defineField({ name: "slug", type: "slug", options: { source: "title" }, validation: (r) => r.required() }),
+    defineField({ name: "showInNav", title: "Link in the portal menu", type: "boolean", initialValue: false }),
+    defineField({ name: "showInFooter", title: "Link in the footer", type: "boolean", initialValue: false }),
+    defineField({ name: "description", title: "Search/preview description", type: "string", validation: (r) => r.max(160) }),
     defineField({ name: "body", type: "array", of: [defineArrayMember({ type: "block" })], hidden: ({ parent }) => parent?.format === "html" }),
     defineField({
       name: "showTitle",

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { HeaderSection, SectionColor } from "@/sanity/content";
+import type { Announcement, HeaderSection, SectionColor } from "@/sanity/content";
 import { DismissibleBar } from "./dismissible-bar";
 
 /** Section colors from Studio → Appearance → Header → Sections. Literal classes so Tailwind keeps them. */
@@ -33,6 +33,27 @@ function SmartLink({ href, className, children }: { href: string; className?: st
     <a href={href} className={className}>
       {children}
     </a>
+  );
+}
+
+/**
+ * Active announcements (Studio → Content → Announcements) as bars across the top of every portal
+ * page, newest first. Dealers can close one; it comes back if the announcement is edited.
+ */
+export function AnnouncementBars({ announcements }: { announcements: Announcement[] }) {
+  if (!announcements.length) return null;
+  return (
+    <div role="region" aria-label="Announcements">
+      {announcements.map((a) => (
+        <DismissibleBar key={a._id} id={`announcement:${a._id}:${a.title}:${a.body ?? ""}`}>
+          <div className={`${BAR.accent} border-b border-black/10 px-10 py-2 text-center text-sm`}>
+            <span className="icon-[lucide--megaphone] mr-2 inline-block h-4 w-4 align-[-3px]" aria-hidden="true" />
+            <strong className="font-semibold">{a.title}</strong>
+            {a.body && <span className="opacity-90"> — {a.body}</span>}
+          </div>
+        </DismissibleBar>
+      ))}
+    </div>
   );
 }
 

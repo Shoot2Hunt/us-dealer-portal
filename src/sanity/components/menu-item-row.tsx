@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Box, Flex, Text } from "@sanity/ui";
+import { useToast } from "@sanity/ui/toast";
 import { set, useFormValue, type ObjectItemProps } from "sanity";
 import { ChevronDownIcon } from "@sanity/icons/ChevronDown";
 import { EnterRightIcon } from "@sanity/icons/EnterRight";
@@ -11,7 +12,33 @@ import { TransferIcon } from "@sanity/icons/Transfer";
 const INDENT = 32;
 const THRESHOLD = 14;
 
-type Row = { _key?: string; nested?: boolean };
+type Row = { _key?: string; nested?: boolean; label?: string };
+
+/** Wait this long after the last keystroke before confirming a title change. */
+const SAVED_TOAST_DELAY = 800;
+
+/**
+ * "Saved" toast when a menu item's title is edited. Studio saves every edit to the draft by
+ * itself; this just confirms it once typing pauses, and reminds that Publish makes it live.
+ */
+function useTitleSavedToast(label: string | undefined, key: string | undefined) {
+  const toast = useToast();
+  const previous = useRef(label);
+  useEffect(() => {
+    if (label === previous.current) return;
+    const timer = setTimeout(() => {
+      previous.current = label;
+      toast.push({
+        id: `menu-title-saved-${key}`, // one toast per item, replaced as they keep editing
+        status: "success",
+        title: "Menu item title saved",
+        description: label?.trim() ? `"${label.trim()}" is saved as a draft. Publish to show it in the portal menu.` : "Saved as a draft. Add a title before publishing.",
+        closable: true,
+      });
+    }, SAVED_TOAST_DELAY);
+    return () => clearTimeout(timer);
+  }, [label, key, toast]);
+}
 
 /**
  * A header menu row in Studio (Appearance > Header > Menu). Rows are reordered with Studio's own
@@ -27,6 +54,7 @@ export function MenuItemRow(props: ObjectItemProps) {
   const canNest = index > 0;
   const isParent = !nested && menu[index + 1]?.nested === true;
   const disabled = Boolean(props.readOnly);
+  useTitleSavedToast(value.label, value._key);
 
   // Pointer x where the sideways drag started (null when not dragging), and how far it has moved.
   const [startX, setStartX] = useState<number | null>(null);

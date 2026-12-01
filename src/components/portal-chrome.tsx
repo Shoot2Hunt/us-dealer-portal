@@ -11,9 +11,9 @@ import { IdleTimer } from "@/components/idle-timer";
 import { IDLE_MINUTES } from "@/lib/auth/token";
 import { SiteFooter } from "@/components/site-footer";
 import { UserMenu } from "@/components/user-menu";
-import { HeaderSections } from "@/components/header-sections";
+import { AnnouncementBars, HeaderSections } from "@/components/header-sections";
 import { PluginScripts, visibleApps } from "@/components/plugin-slots";
-import { getCustomPlugins } from "@/sanity/content";
+import { getAnnouncements, getCustomPlugins } from "@/sanity/content";
 import { getInvoices } from "@/lib/invoices";
 
 /** Header link icons chosen in Sanity → Appearance → Header. Literal classes so Tailwind keeps them. */
@@ -128,9 +128,9 @@ function HeaderDropdown({ link }: { link: NavItem }) {
  * dealers (the contact form should still work then).
  */
 export async function PortalChrome({ user, children, keepContentInMaintenance = false }: { user: User; children: React.ReactNode; keepContentInMaintenance?: boolean }) {
-  const [s, pages, header, plugins, customPlugins, billing] = await Promise.all([
+  const [s, pages, header, plugins, customPlugins, billing, announcements] = await Promise.all([
     getSiteSettings(), getNavPages(), getHeaderSettings(), getPluginSettings(), getCustomPlugins(),
-    getInvoices(user.id).catch(() => null),
+    getInvoices(user.id).catch(() => null), getAnnouncements(),
   ]);
   // Custom apps with their own page and a menu label (Studio → Settings → Custom plugins).
   const appLinks = visibleApps(customPlugins, user)
@@ -154,6 +154,8 @@ export async function PortalChrome({ user, children, keepContentInMaintenance = 
 
   return (
     <CartProvider userId={user.id}>
+      {/* Studio → Content → Announcements, on every page at the very top. */}
+      {!blocked && <AnnouncementBars announcements={announcements} />}
       <HeaderSections {...sectionProps} position="above" />
       <header
         style={{ viewTransitionName: "site-header" }}

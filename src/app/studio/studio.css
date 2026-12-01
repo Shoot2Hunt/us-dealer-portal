@@ -1,0 +1,57 @@
+/*
+ * Review changes / history: Sanity colors every change by who made it (your user color).
+ * Instead, show added content in green and removed content in red, so a change reads at a
+ * glance. Removed text keeps its strikethrough, so it doesn't rely on color alone.
+ *
+ * Targets Sanity's diff cards (data-ui="diff-card"): a changed piece of text is a card
+ * wrapping <ins>/<del>; a whole old/new value (a link, a switch, a new item) is a card that
+ * is itself <ins>/<del>.
+ */
+:root {
+  --diff-added-bg: #dcfce7;
+  --diff-added-fg: #166534;
+  --diff-removed-bg: #fee2e2;
+  --diff-removed-fg: #991b1b;
+}
+[data-scheme="dark"] {
+  --diff-added-bg: rgb(34 197 94 / 0.2);
+  --diff-added-fg: #86efac;
+  --diff-removed-bg: rgb(239 68 68 / 0.2);
+  --diff-removed-fg: #fca5a5;
+}
+
+ins[data-ui="diff-card"],
+[data-ui="diff-card"]:has(> ins) {
+  background-color: var(--diff-added-bg) !important;
+  color: var(--diff-added-fg) !important;
+  text-decoration: none;
+}
+
+del[data-ui="diff-card"],
+[data-ui="diff-card"]:has(> del) {
+  background-color: var(--diff-removed-bg) !important;
+  color: var(--diff-removed-fg) !important;
+}
+
+/* The text inside takes the card's color, not Studio's default text color. */
+ins[data-ui="diff-card"] *,
+[data-ui="diff-card"]:has(> ins) *,
+del[data-ui="diff-card"] *,
+[data-ui="diff-card"]:has(> del) * {
+  color: inherit !important;
+  --card-fg-color: currentColor;
+  --card-muted-fg-color: currentColor;
+}
+
+/* Keep the strikethrough on removed values (Sanity only strikes through plain text). */
+del[data-ui="diff-card"],
+[data-ui="diff-card"]:has(> del) del {
+  text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
+}
+
+/* A little room around short changes like "promotions", so the color reads as a highlight. */
+[data-ui="diff-card"]:has(> ins),
+[data-ui="diff-card"]:has(> del) {
+  padding-inline: 2px;
+}
