@@ -84,27 +84,45 @@ export default async function DealersPage({ searchParams }: PageProps<"/admin/de
         ))}
       </section>
 
-      <section id="admins" className="scroll-mt-24 space-y-3">
+      <section id="admins" className="scroll-mt-24 space-y-5">
         <h2 className="text-xl font-semibold">Admins</h2>
         {notice && <p role="status" className="rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-800">{notice}</p>}
         {error && <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
 
-        <ul className="card divide-y divide-line text-sm">
-          {admins.map((a) =>
-            manageAdmins ? (
-              <AdminRow key={a.id} user={a} self={a.id === admin.id} canReset2fa={canReset2fa} />
-            ) : (
-              <li key={a.id} className="flex justify-between py-2">
-                <span>{a.name} · {a.email}</span>
-                <span className="flex items-center gap-2 text-muted">
-                  {a.totpEnabledAt && <span className="badge bg-green-100 text-green-800">2FA on</span>}
-                  {roleLabel(a.role)}{a.role === "brand_admin" && ` · ${storeName(a.brandSlug ?? "")}`}
-                  {a.status === "suspended" && <span className="badge bg-panel text-muted">Suspended</span>}
-                </span>
-              </li>
-            ),
-          )}
-        </ul>
+        {/* One section per role, most powerful first. */}
+        {ADMIN_ROLES.map((role) => {
+          const people = admins.filter((a) => a.role === role);
+          return (
+            <section key={role} aria-labelledby={`role-${role}`} className={`space-y-3 rounded-xl border p-4 md:p-5 ${ROLE_SECTION_STYLE[role]}`}>
+              <div>
+                <h3 id={`role-${role}`} className="text-lg font-semibold">
+                  {ROLE_INFO[role].label}s <span className="text-sm font-normal text-muted">({people.length})</span>
+                </h3>
+                <p className="text-sm text-muted">{ROLE_INFO[role].description}</p>
+              </div>
+              {people.length ? (
+                <ul className="card divide-y divide-line text-sm">
+                  {people.map((a) =>
+                    manageAdmins ? (
+                      <AdminRow key={a.id} user={a} self={a.id === admin.id} canReset2fa={canReset2fa} />
+                    ) : (
+                      <li key={a.id} className="flex justify-between py-2">
+                        <span>{a.name} · {a.email}</span>
+                        <span className="flex items-center gap-2 text-muted">
+                          {a.totpEnabledAt && <span className="badge bg-green-100 text-green-800">2FA on</span>}
+                          {roleLabel(a.role)}{a.role === "brand_admin" && ` · ${storeName(a.brandSlug ?? "")}`}
+                          {a.status === "suspended" && <span className="badge bg-panel text-muted">Suspended</span>}
+                        </span>
+                      </li>
+                    ),
+                  )}
+                </ul>
+              ) : (
+                <p className="card text-sm text-muted">No {ROLE_INFO[role].label.toLowerCase()}s yet.</p>
+              )}
+            </section>
+          );
+        })}
 
         {manageAdmins && (
           <form action={createAdmin} className="card grid gap-3 text-sm md:grid-cols-[1fr_1.2fr_1fr_1fr_auto] md:items-end">
@@ -126,6 +144,13 @@ export default async function DealersPage({ searchParams }: PageProps<"/admin/de
     </div>
   );
 }
+
+/** A tinted panel per role so the three sections read as separate groups. */
+const ROLE_SECTION_STYLE: Record<(typeof ADMIN_ROLES)[number], string> = {
+  super_admin: "border-accent/25 bg-accent-soft",
+  admin: "border-sky-200 bg-sky-50",
+  brand_admin: "border-line bg-panel",
+};
 
 function RoleSelect({ value = "admin" }: { value?: string }) {
   return (

@@ -182,8 +182,15 @@ export async function resendLoggedEmail(id: number): Promise<EmailResult> {
   return result.status === "failed" ? { ok: false, error: result.error ?? "Send failed" } : { ok: true, id: result.providerId };
 }
 
+/**
+ * Absolute link to the portal, for emails. APP_URL wins (set it in Vercel to your domain).
+ * Without it, production uses the project's production domain (your custom domain when one
+ * is assigned), never VERCEL_URL, which is the per-deployment *.vercel.app address.
+ */
 export function appUrl(path = "") {
-  const base = process.env.APP_URL ?? (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3000");
+  const vercelHost =
+    process.env.VERCEL_ENV === "production" ? (process.env.VERCEL_PROJECT_PRODUCTION_URL ?? process.env.VERCEL_URL) : process.env.VERCEL_URL;
+  const base = process.env.APP_URL?.trim() || (vercelHost ? `https://${vercelHost}` : "http://localhost:3000");
   return `${base.replace(/\/$/, "")}${path}`;
 }
 
