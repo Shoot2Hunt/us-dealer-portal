@@ -1,19 +1,25 @@
 "use client";
 
-import { useMemo, useState, ViewTransition } from "react";
+import { useMemo, useState, useTransition, ViewTransition } from "react";
 import type { ProductDetail, ProductVariant } from "@/lib/catalog";
 import { flyToCart, useCart } from "@/components/cart";
 import { usd } from "@/lib/money";
+import { toggleStockAlert } from "./actions";
 
 type Props = {
   product: Omit<ProductDetail, "description" | "shortDescription"> & { shortDescriptionHtml: string | null; hasDescription: boolean; descriptionExcerpt: string | null };
   initialVariantId: number;
+  /** Variation ids (0 = simple product) with a pending "Notify me" alert. */
+  alertVariationIds: number[];
 };
 
 /** Gallery, variant picker, dealer pricing and add-to-cart for one product. */
-export function ProductView({ product, initialVariantId }: Props) {
+export function ProductView({ product, initialVariantId, alertVariationIds }: Props) {
   const { variants } = product;
   const [selectedId, setSelectedId] = useState(initialVariantId);
+  const [alerts, setAlerts] = useState(alertVariationIds);
+  const setAlert = (variationId: number, on: boolean) =>
+    setAlerts((cur) => (on ? [...new Set([...cur, variationId])] : cur.filter((v) => v !== variationId)));
   const variant = variants.find((v) => v.id === selectedId) ?? variants[0]!;
 
   const images = useMemo(
@@ -79,7 +85,7 @@ export function ProductView({ product, initialVariantId }: Props) {
           </p>
         )}
 
-        <AddToCart variant={variant} qty={qty} setQty={setQty} />
+        <AddToCart image={variant.imageUrl ?? images[0] ?? null} variant={variant} qty={qty} setQty={setQty} alertOn={alerts.includes(variant.variationId)} onAlertChange={(on) => setAlert(variant.variationId, on)} />
 
         {product.shortDescriptionHtml && (
           <div className="prose-content border-t border-line pt-5" dangerouslySetInnerHTML={{ __html: product.shortDescriptionHtml }} />
@@ -332,7 +338,7 @@ function VariantPicker({ variants, selected, onSelect }: { variants: ProductVari
   );
 }
 
-function AddToCart({ variant, qty, setQty }: { variant: ProductVariant; qty: number; setQty: (n: number) => void }) {
+function AddToCart({ variant, qty, setQty, image, alertOn, onAlertChange }: { variant: ProductVariant; qty: number; setQty: (n: number) => void; image: string | null; alertOn: boolean; onAlertChange: (on: boolean) => void }) {
   const cart = useCart();
   const [added, setAdded] = useState(false);
   const orderable = variant.inStock && !variant.restriction && variant.dealerPrice !== null;
@@ -342,10 +348,15 @@ function AddToCart({ variant, qty, setQty }: { variant: ProductVariant; qty: num
   const step = "flex h-11 w-11 items-center justify-center text-muted transition hover:bg-panel hover:text-ink active:scale-90 disabled:opacity-40";
 
   if (!orderable) {
+    const outOfStock = !variant.inStock && !variant.restriction;
     return (
-      <button type="button" disabled className="btn w-full py-3">
-        {variant.restriction ? "Not available for your account" : !variant.inStock ? "Out of stock" : "Not available to order"}
-      </button>
+      <div className="relative">
+        <button type="button" disabled className="btn w-full py-3">
+          {variant.restriction ? "Not available for your account" : !variant.inStock ? "Out of stock" : "Not available to order"}
+        </button>
+        {/* Remount per variation, so switching variations shows that one's alert state. */}
+        {outOfStock && <NotifyMe key={variant.id} variant={variant} on={alertOn} onChange={onAlertChange} />}
+      </div>
     );
   }
 
@@ -374,7 +385,7 @@ function AddToCart({ variant, qty, setQty }: { variant: ProductVariant; qty: num
           className={`btn-accent flex-1 py-3 text-base ${added ? "from-green-500! to-green-700! shadow-green-600/30!" : ""}`}
           onClick={(e) => {
             cart.add(
-              { id: variant.id, name: variant.name, sku: variant.sku, brandName: variant.brandName, store: variant.store, unitPrice: variant.dealerPrice!, minQuantity: variant.minQuantity },
+              { id: variant.id, name: variant.name, sku: variant.sku, brandName: variant.brandName, store: variant.store, unitPrice: variant.dealerPrice!, minQuantity: variant.minQuantity, imageUrl: image },
               qty,
             );
             setAdded(true);
@@ -401,5 +412,38 @@ function AddToCart({ variant, qty, setQty }: { variant: ProductVariant; qty: num
         </p>
       )}
     </div>
+  );
+}
+
+/**
+ * "Notify me" pill on the top-right corner of the Out of stock button. Turns a back-in-stock
+ * email alert on or off (src/lib/stock-alerts.ts); it's sent once, when a sync sees stock.
+ */
+function NotifyMe({ variant, on, onChange }: { variant: ProductVariant; on: boolean; onChange: (on: boolean) => void }) {
+  const [pending, startTransition] = useTransition();
+  const toggle = () =>
+    startTransition(async () => {
+      const next = !on;
+      onChange(next); // optimistic
+      try {
+        onChange(await toggleStockAlert({ store: variant.store, productId: variant.productId, variationId: variant.variationId }, next));
+      } catch {
+        onChange(!next);
+      }
+    });
+  return (
+    <button
+      type="button"
+      onClick={toggle}
+      disabled={pending}
+      aria-pressed={on}
+      title={on ? "We'll email you when it's back in stock. Click to cancel." : "Email me when this is back in stock"}
+      className={`absolute -right-2 -top-3 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold shadow-md ring-2 ring-white transition hover:-translate-y-0.5 hover:shadow-lg disabled:opacity-70 ${
+        on ? "bg-green-600 text-white" : "bg-accent text-white hover:bg-accent-dark"
+      }`}
+    >
+      <span className={`${on ? "icon-[lucide--bell-ring]" : "icon-[lucide--bell]"} h-3.5 w-3.5`} aria-hidden="true" />
+      {on ? "We'll notify you" : "Notify me"}
+    </button>
   );
 }

@@ -429,7 +429,7 @@ function AddToCart({ item, className = "justify-end" }: { item: CatalogItem; cla
         className={`btn-ghost min-w-22 ${added ? "border-green-600 bg-green-600 text-white hover:border-green-600 hover:bg-green-600" : "hover:border-accent hover:bg-accent hover:text-white"}`}
         onClick={(e) => {
           cart.add(
-            { id: item.id, name: item.name, sku: item.sku, brandName: item.brandName, store: item.store, unitPrice: item.dealerPrice!, minQuantity: item.minQuantity },
+            { id: item.id, name: item.name, sku: item.sku, brandName: item.brandName, store: item.store, unitPrice: item.dealerPrice!, minQuantity: item.minQuantity, imageUrl: item.imageUrl },
             qty,
           );
           setAdded(true);

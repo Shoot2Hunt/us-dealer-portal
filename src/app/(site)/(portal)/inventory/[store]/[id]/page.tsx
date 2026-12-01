@@ -5,11 +5,12 @@ import { cache } from "react";
 import { requireUser } from "@/lib/auth/session";
 import { getProduct } from "@/lib/catalog";
 import { refreshProduct } from "@/lib/woo/sync";
-import { isStoreKey } from "@/lib/woo/stores";
+import { configuredStores, isStoreKey } from "@/lib/woo/stores";
 import { descriptionExcerpt, sanitizeProductHtml } from "@/lib/sanitize";
 import { categoryLabel } from "../../filters";
 import { ProductView } from "./product-view";
 import { PluginEmbeds } from "@/components/plugin-slots";
+import { pendingAlerts } from "@/lib/stock-alerts";
 
 /** One lookup per request, shared by the metadata and the page. */
 /** Don't re-fetch the same product from its store more often than this. */
@@ -27,6 +28,8 @@ const load = cache(async (store: string, id: string) => {
   const product = await getProduct(user, store, productId);
   const missingDetails = product && !product.description && !product.shortDescription && product.images.length === 0;
   if (!missingDetails || !isStoreKey(store) || Date.now() - product.syncedAt.getTime() < REFRESH_COOLDOWN_MS) return product;
+  // No store credentials here (e.g. local development without WOO_* env vars): show what we have.
+  if (!configuredStores().some((s) => s.key === store)) return product;
   try {
     await Promise.race([refreshProduct(store, productId), new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 8000))]);
     return (await getProduct(user, store, productId)) ?? product;
@@ -46,6 +49,8 @@ export default async function ProductPage({ params, searchParams }: PageProps<"/
   const [{ store, id }, sp] = await Promise.all([params, searchParams]);
   const product = await load(store, id);
   if (!product) notFound();
+  // Variations this dealer asked to hear about when they're back in stock.
+  const alerts = await pendingAlerts((await requireUser()).id, product.store, product.productId).catch(() => []);
 
   const v = Number(Array.isArray(sp.v) ? sp.v[0] : sp.v);
   const initial = product.variants.find((x) => x.variationId === v) ?? product.variants.find((x) => x.inStock) ?? product.variants[0]!;
@@ -70,6 +75,7 @@ export default async function ProductPage({ params, searchParams }: PageProps<"/
       <ProductView
         product={{ ...rest, shortDescriptionHtml: sanitizeProductHtml(shortDescription), hasDescription: Boolean(description), descriptionExcerpt: descriptionExcerpt(description) }}
         initialVariantId={initial.id}
+        alertVariationIds={alerts}
       />
 
       <div className={`grid gap-8 ${product.specs.length > 0 ? "lg:grid-cols-[1fr_22rem]" : ""}`}>

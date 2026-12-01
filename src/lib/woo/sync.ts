@@ -3,6 +3,7 @@ import { and, eq, notInArray, sql } from "drizzle-orm";
 import { db, inventory, syncState } from "@/lib/db";
 import { woo, WooError, type WooProduct, type WooVariation } from "./client";
 import { getStore, type StoreConfig, type StoreKey } from "./stores";
+import { sendRestockAlerts } from "@/lib/stock-alerts";
 
 type Row = typeof inventory.$inferInsert;
 
@@ -148,6 +149,8 @@ export async function refreshProduct(storeKey: StoreKey, id: number): Promise<vo
         keep.length ? notInArray(inventory.variationId, keep) : undefined,
       ),
     );
+  // "Notify me" emails for anything of this product that just came back in stock.
+  await sendRestockAlerts(storeKey, product.id);
 }
 
 export async function removeProduct(storeKey: StoreKey, productId: number) {
@@ -200,6 +203,8 @@ export async function syncStore(storeKey: StoreKey, { full = false } = {}): Prom
       .insert(syncState)
       .values({ store: storeKey, lastSyncedAt: startedAt, lastError: null })
       .onConflictDoUpdate({ target: syncState.store, set: { lastSyncedAt: startedAt, lastError: null } });
+    // "Notify me" emails for anything in this store that came back in stock (never throws).
+    await sendRestockAlerts(storeKey);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     await db()

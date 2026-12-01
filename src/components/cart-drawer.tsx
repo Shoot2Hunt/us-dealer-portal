@@ -80,6 +80,14 @@ export function CartDrawer() {
                     className={`group rounded-lg border border-line p-3 transition hover:border-accent/30 hover:shadow-sm ${isOpen ? "animate-fade-up" : ""}`}
                   >
                     <div className="flex items-start gap-3">
+                      {l.imageUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={l.imageUrl} alt="" loading="lazy" className="h-16 w-16 shrink-0 rounded-md bg-white object-contain ring-1 ring-line" />
+                      ) : (
+                        <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-md bg-panel text-muted/50" aria-hidden="true">
+                          <span className="icon-[lucide--image] h-6 w-6" />
+                        </div>
+                      )}
                       <div className="min-w-0 flex-1">
                         <p className="text-[11px] font-semibold uppercase tracking-wide text-accent">{l.brandName}</p>
                         <p className="truncate text-sm font-medium" title={l.name}>{l.name}</p>

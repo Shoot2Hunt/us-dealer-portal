@@ -360,3 +360,26 @@ export const auditLog = pgTable(
   },
   (t) => [index("audit_log_created_at").on(t.createdAt)],
 );
+
+/**
+ * "Notify me" on an out-of-stock item. Keyed by store/product/variation (not the inventory
+ * row id) so it survives the item being removed and re-added by a sync. `notifiedAt` is set
+ * when the back-in-stock email goes out; the alert is then done.
+ */
+export const stockAlerts = pgTable(
+  "stock_alerts",
+  {
+    id: serial("id").primaryKey(),
+    userId: uuid("user_id").notNull(),
+    store: text("store").notNull(),
+    productId: integer("product_id").notNull(),
+    /** 0 for simple products. */
+    variationId: integer("variation_id").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    notifiedAt: timestamp("notified_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("stock_alerts_user_item").on(t.userId, t.store, t.productId, t.variationId),
+    index("stock_alerts_item").on(t.store, t.productId),
+  ],
+);

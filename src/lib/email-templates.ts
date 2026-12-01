@@ -309,3 +309,22 @@ export function recoveryCodeUsed(p: { name: string; left: number }) {
     ],
   });
 }
+
+// --- Stock alerts ---
+
+/** "Notify me" items that are back in stock (src/lib/stock-alerts.ts). One email per dealer per run. */
+export function backInStock(p: { name: string; items: { name: string; brandName: string; url: string }[] }) {
+  const one = p.items.length === 1;
+  return build({
+    subject: one ? `Back in stock: ${p.items[0]!.name}` : `${p.items.length} items you asked about are back in stock`,
+    preheader: one ? "The item you asked us to watch is available again." : "Items you asked us to watch are available again.",
+    heading: one ? "It's back in stock" : "They're back in stock",
+    blocks: [
+      { p: `Hi ${p.name},` },
+      { p: one ? "You asked us to let you know when this item was available again. It is:" : "You asked us to let you know when these items were available again. They are:" },
+      { details: p.items.map((i) => [`${i.name} (${i.brandName})`, i.url] as [string, string]) },
+      { button: { label: one ? "View the item" : "Browse inventory", url: one ? p.items[0]!.url : appUrl("/inventory") } },
+      { note: "Stock can go quickly and isn't held for you. Each alert is sent once; turn it on again from the product page if you need another." },
+    ],
+  });
+}

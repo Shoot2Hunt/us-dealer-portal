@@ -12,10 +12,24 @@ export type CartLine = {
   store: string;
   unitPrice: number;
   minQuantity: number;
+  /** Product photo for the cart. Older saved carts lack it until the next price refresh. */
+  imageUrl?: string | null;
+};
+
+/** Live details from the server for a cart item (not saved with the cart). */
+export type CartItemDetails = {
+  /** The item's product page in the portal. */
+  href: string;
+  /** WooCommerce stock status: instock, outofstock or onbackorder. */
+  stockStatus: string;
+  /** Units in stock, when the store tracks it. */
+  stockQuantity: number | null;
 };
 
 type Cart = {
   lines: CartLine[];
+  /** Live stock and links by item id, filled in after the cart loads. */
+  details: Record<number, CartItemDetails>;
   /** Set when a server price refresh changed something in the cart. */
   priceNotice: string | null;
   count: number;
@@ -51,29 +65,40 @@ export function CartProvider({ userId, children }: { userId: string; children: R
   // Refresh the price snapshot from the server whenever the set of items changes
   // (and on load), so a tier change or price edit never leaves a stale total.
   const [priceNotice, setPriceNotice] = useState<string | null>(null);
+  const [details, setDetails] = useState<Record<number, CartItemDetails>>({});
   const idsKey = lines.map((l) => l.id).sort((a, b) => a - b).join(",");
   useEffect(() => {
     if (!idsKey) return;
     let cancelled = false;
     fetch(`/api/cart-prices?ids=${idsKey}`)
       .then((r) => (r.ok ? r.json() : null))
-      .then((res: { prices: Record<string, number | null> } | null) => {
+      .then((res: { prices: Record<string, number | null>; images?: Record<string, string | null>; details?: Record<number, CartItemDetails> } | null) => {
         if (!res || cancelled) return;
+        if (res.details) setDetails(res.details);
         setLines((cur) => {
-          let changed = false;
+          let priceChanged = false;
+          let imageChanged = false;
           const next = cur.map((l) => {
+            let line = l;
             const p = res.prices[l.id];
             if (typeof p === "number" && Math.abs(p - l.unitPrice) > 0.004) {
-              changed = true;
-              return { ...l, unitPrice: p };
+              priceChanged = true;
+              line = { ...line, unitPrice: p };
             }
-            return l;
+            // Fill in (or update) the photo, e.g. for carts saved before photos were stored.
+            const img = res.images?.[l.id];
+            // Only fill in or replace, never clear: a variation without its own photo uses the product's.
+            if (img && img !== l.imageUrl) {
+              imageChanged = true;
+              line = { ...line, imageUrl: img };
+            }
+            return line;
           });
-          if (!changed) return cur;
+          if (!priceChanged && !imageChanged) return cur;
           try {
             localStorage.setItem(storageKey, JSON.stringify(next));
           } catch {}
-          setPriceNotice("Prices in your cart were updated to your current pricing.");
+          if (priceChanged) setPriceNotice("Prices in your cart were updated to your current pricing.");
           return next;
         });
       })
@@ -102,6 +127,7 @@ export function CartProvider({ userId, children }: { userId: string; children: R
   const value = useMemo<Cart>(
     () => ({
       lines,
+      details,
       priceNotice,
       count: lines.reduce((s, l) => s + l.quantity, 0),
       total: lines.reduce((s, l) => s + l.unitPrice * l.quantity, 0),
@@ -118,7 +144,7 @@ export function CartProvider({ userId, children }: { userId: string; children: R
       bumpKey,
       bump,
     }),
-    [lines, save, priceNotice, isOpen, open, close, bumpKey, bump],
+    [lines, details, save, priceNotice, isOpen, open, close, bumpKey, bump],
   );
 
   return <CartContext value={value}>{children}</CartContext>;

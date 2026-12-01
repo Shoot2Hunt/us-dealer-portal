@@ -44,6 +44,9 @@ export async function woo<T>(
   path: string,
   init: { method?: string; query?: Record<string, string | number | boolean | undefined>; body?: unknown } = {},
 ): Promise<{ data: T; totalPages: number }> {
+  if (!store.url || !store.consumerKey || !store.consumerSecret) {
+    throw new Error(`${store.name} isn't connected: set WOO_${store.envPrefix}_URL, _KEY and _SECRET`);
+  }
   const url = new URL(`${store.url}/wp-json/wc/v3${path}`);
   for (const [k, v] of Object.entries(init.query ?? {})) {
     if (v !== undefined) url.searchParams.set(k, String(v));
