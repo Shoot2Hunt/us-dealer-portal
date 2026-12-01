@@ -120,8 +120,6 @@ export default async function DealersPage({ searchParams }: PageProps<"/admin/de
             </p>
           </form>
         )}
-
-        <RolesTable />
       </section>
     </div>
   );
@@ -200,37 +198,7 @@ function AdminRow({ user: a, self, canReset2fa }: { user: User; self: boolean; c
 }
 
 /** What each role may do, straight from src/lib/auth/roles.ts so it can't drift from the checks. */
-function RolesTable() {
-  const caps = Object.entries(CAPABILITIES) as [Capability, string][];
-  return (
-    <details className="card text-sm">
-      <summary className="cursor-pointer font-medium">What each role can do</summary>
-      <div className="mt-3 overflow-x-auto">
-        <table className="w-full text-left">
-          <thead>
-            <tr className="border-b border-line">
-              <th className="py-1.5 pr-4 font-medium">Can…</th>
-              {ADMIN_ROLES.map((r) => <th key={r} className="px-2 py-1.5 text-center font-medium" title={ROLE_INFO[r].description}>{ROLE_INFO[r].label}</th>)}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-line">
-            {caps.map(([cap, label]) => (
-              <tr key={cap}>
-                <td className="py-1.5 pr-4">{label}</td>
-                {ADMIN_ROLES.map((r) => (
-                  <td key={r} className="px-2 py-1.5 text-center">
-                    {can({ role: r }, cap) ? <span className="icon-[lucide--check] h-4 w-4 text-green-700" aria-label="Yes" /> : <span className="text-muted" aria-label="No">–</span>}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <p className="mt-2 text-xs text-muted">Brand admins only see access requests, dealers&apos; orders and catalog for their own brand.</p>
-      </div>
-    </details>
-  );
-}
+
 
 const usd0 = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 
