@@ -32,6 +32,22 @@ export function parseNewOverrideId(id: string): { store: string; productId: stri
   return null;
 }
 
+/**
+ * The product's name from the portal's synced catalog, for the title of a settings document
+ * that doesn't exist yet (Studio would otherwise call it "New Product setting"). Null if the
+ * portal can't be reached or the admin isn't signed in to it.
+ */
+export async function fetchProductName(p: { store: string; productId: string; variationId: string }): Promise<string | null> {
+  try {
+    const res = await fetch(`/api/admin/products?${new URLSearchParams(p)}`, { credentials: "same-origin" });
+    if (!res.ok) return null;
+    const name = ((await res.json()) as { products?: { name?: string }[] }).products?.[0]?.name?.trim();
+    return name || null;
+  } catch {
+    return null;
+  }
+}
+
 /** Same keys as src/lib/catalog.ts (overrideKey), so the portal and Studio agree. */
 const keyById = (store: string, productId: number, variationId: number) => `id:${store}:${productId}:${variationId}`;
 const keyBySku = (store: string, sku: string) => `sku:${store}:${sku.trim().toLowerCase()}`;

@@ -14,7 +14,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-export const roleEnum = pgEnum("role", ["dealer", "brand_admin", "super_admin"]);
+export const roleEnum = pgEnum("role", ["dealer", "brand_admin", "admin", "super_admin"]);
 export const userStatusEnum = pgEnum("user_status", ["active", "suspended"]);
 export const requestStatusEnum = pgEnum("request_status", ["pending", "approved", "denied"]);
 export const orderStatusEnum = pgEnum("order_status", [
@@ -181,7 +181,7 @@ export const emailLog = pgTable("email_log", {
    * Stored so a failed email can be re-sent as-is. Null for emails that contain
    * a password link: those are re-sent by issuing a fresh link instead.
    */
-  body: jsonb("body").$type<{ text: string; html?: string; replyTo?: string }>(),
+  body: jsonb("body").$type<{ text: string; html?: string; replyTo?: string; fromName?: string }>(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

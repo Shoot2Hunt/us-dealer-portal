@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { db, emailLog, users } from "@/lib/db";
 import { errorMessage, reportError } from "@/lib/errors";
 
@@ -10,6 +10,13 @@ export type EmailMessage = {
   html?: string;
   /** Where replies go (usually the support address from Sanity). */
   replyTo?: string;
+  /**
+   * Who the email is on behalf of, shown as the sender's name: "Jane Smith via Dealer Portal".
+   * Only the name changes; the address stays EMAIL_FROM's, because sending as someone else's
+   * address (e.g. their gmail.com) fails SPF/DMARC and lands in spam or bounces. Pair it with
+   * replyTo so Reply goes to that person.
+   */
+  fromName?: string;
   /** Short label for the email log, e.g. "password.reset". */
   kind?: string;
   /** Contains a password link: don't store the body, and never resend it as-is. */
@@ -25,7 +32,21 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 type Delivery = { status: "sent" | "failed" | "logged"; attempts: number; providerId?: string; error?: string };
 
-type OutgoingMessage = Pick<EmailMessage, "subject" | "text" | "html" | "replyTo">;
+type OutgoingMessage = Pick<EmailMessage, "subject" | "text" | "html" | "replyTo" | "fromName">;
+
+/**
+ * The From header: EMAIL_FROM as-is, or with `fromName` as the display name. The name is
+ * reduced to plain text (no quotes, angle brackets, @ or line breaks) so it can't add a
+ * header or pass itself off as a different address.
+ */
+function fromHeader(defaultFrom: string, fromName?: string): string {
+  const name = fromName?.replace(/[\r\n\t"<>@\\]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 60);
+  if (!name) return defaultFrom;
+  const m = defaultFrom.match(/^\s*(.*?)\s*<([^>]+)>\s*$/);
+  const address = m ? m[2]! : defaultFrom.trim();
+  const sender = (m?.[1] ?? "").replace(/^"|"$/g, "").trim() || "Dealer Portal";
+  return `"${name} via ${sender}" <${address}>`;
+}
 
 /**
  * The configured email provider. Mailgun when MAILGUN_API_KEY and MAILGUN_DOMAIN are set
@@ -40,7 +61,7 @@ export function emailProvider(): { name: "mailgun" | "resend"; request: (to: str
     return {
       name: "mailgun",
       request: (to, msg) => {
-        const body = new URLSearchParams({ from, subject: msg.subject, text: msg.text });
+        const body = new URLSearchParams({ from: fromHeader(from, msg.fromName), subject: msg.subject, text: msg.text });
         for (const addr of to) body.append("to", addr);
         if (msg.html) body.set("html", msg.html);
         if (msg.replyTo) body.set("h:Reply-To", msg.replyTo);
@@ -61,7 +82,7 @@ export function emailProvider(): { name: "mailgun" | "resend"; request: (to: str
           method: "POST",
           headers: { Authorization: `Bearer ${resendKey}`, "Content-Type": "application/json" },
           body: JSON.stringify({
-            from: process.env.EMAIL_FROM ?? "Dealer Portal <no-reply@example.com>",
+            from: fromHeader(process.env.EMAIL_FROM ?? "Dealer Portal <no-reply@example.com>", msg.fromName),
             to,
             subject: msg.subject,
             text: msg.text,
@@ -81,7 +102,7 @@ async function deliver(to: string[], msg: OutgoingMessage): Promise<Delivery> {
     if (process.env.NODE_ENV === "production") {
       return { status: "failed", attempts: 0, error: "No email provider is set up (MAILGUN_API_KEY + MAILGUN_DOMAIN, or RESEND_API_KEY), so no email can be sent." };
     }
-    console.log(`[email] (not sent: no email provider set up) to=${to.join(", ")} subject=${msg.subject}\n${msg.text}`);
+    console.log(`[email] (not sent: no email provider set up) from=${fromHeader(process.env.EMAIL_FROM ?? "Dealer Portal <no-reply@example.com>", msg.fromName)} to=${to.join(", ")} subject=${msg.subject}\n${msg.text}`);
     return { status: "logged", attempts: 0 };
   }
 
@@ -138,7 +159,7 @@ export async function sendEmail(input: EmailMessage): Promise<EmailResult> {
       attempts: result.attempts,
       providerId: result.providerId,
       error: result.error,
-      body: msg.sensitive ? null : { text: msg.text, html: msg.html, replyTo: msg.replyTo },
+      body: msg.sensitive ? null : { text: msg.text, html: msg.html, replyTo: msg.replyTo, fromName: msg.fromName },
     });
   } catch (err) {
     // Logging must never be the reason an email "fails".
@@ -168,8 +189,8 @@ export function appUrl(path = "") {
 
 /**
  * Who gets admin alerts (new access requests, orders that need attention, payments):
- * ADMIN_NOTIFY_EMAIL (one address, or several separated by commas), else every active
- * super admin, so alerts never silently go nowhere.
+ * ADMIN_NOTIFY_EMAIL (one address, or several separated by commas), else every active admin
+ * and super admin (they handle requests for every brand), so alerts never silently go nowhere.
  */
 export async function adminNotifyEmails(): Promise<string[]> {
   const configured = (process.env.ADMIN_NOTIFY_EMAIL ?? "")
@@ -181,7 +202,7 @@ export async function adminNotifyEmails(): Promise<string[]> {
     const rows = await db()
       .select({ email: users.email })
       .from(users)
-      .where(and(eq(users.role, "super_admin"), eq(users.status, "active")));
+      .where(and(inArray(users.role, ["admin", "super_admin"]), eq(users.status, "active")));
     return rows.map((r) => r.email);
   } catch (err) {
     reportError("admin notify emails", err);

@@ -1,8 +1,7 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { desc, eq, sql } from "drizzle-orm";
 import { db, emailLog } from "@/lib/db";
-import { requireAdmin } from "@/lib/auth/session";
+import { requireCapability } from "@/lib/auth/session";
 import { retryEmail } from "../actions";
 
 const STATUS_STYLE = {
@@ -12,8 +11,7 @@ const STATUS_STYLE = {
 } as const;
 
 export default async function EmailLogPage({ searchParams }: PageProps<"/admin/emails">) {
-  const admin = await requireAdmin();
-  if (admin.role !== "super_admin") redirect("/admin");
+  await requireCapability("emails.view");
   const { status } = await searchParams;
   const onlyFailed = status === "failed";
 

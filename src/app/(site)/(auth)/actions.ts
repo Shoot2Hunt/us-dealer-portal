@@ -197,7 +197,7 @@ export async function requestAccess(_: FormState, form: FormData): Promise<FormS
     const brand = (await getBrands()).find((b) => b.storeKey === r.brandSlug);
     const summary: RequestSummary = { ...r, brandName: brand?.name ?? storeName(r.brandSlug), files };
 
-    // The brand's own contacts plus the portal admins (ADMIN_NOTIFY_EMAIL, else super admins).
+    // The brand's own contacts plus the portal admins (ADMIN_NOTIFY_EMAIL, else admins and super admins).
     const notify = [...new Set([...(brand?.notificationEmails ?? []), ...(await adminNotifyEmails())])];
     if (notify.length) {
       await sendEmail({ to: notify, kind: "access_request.admin", ...(await accessRequestToAdmins(summary)), replyTo: r.email });

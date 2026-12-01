@@ -1,15 +1,22 @@
 import { asc } from "drizzle-orm";
-import { db, users } from "@/lib/db";
-import { requireAdmin } from "@/lib/auth/session";
+import { db, users, type User } from "@/lib/db";
+import { requireCapability } from "@/lib/auth/session";
+import { ADMIN_ROLES, CAPABILITIES, can, ROLE_INFO, roleLabel, type Capability } from "@/lib/auth/roles";
 import { STORES, storeName } from "@/lib/woo/stores";
 import { docsForUsers } from "@/lib/license-docs";
 import { getTierStatuses, type TierStatus } from "@/lib/tiers";
+import { MANAGE_URL } from "@/sanity/members";
 import { LicenseDocPreview } from "@/components/license-doc-preview";
-import { createAdmin, resendSetupLink, resetTwoFactor, updateDealer } from "../actions";
+import { ConfirmButton } from "@/components/confirm-button";
+import { createAdmin, resendSetupLink, resetTwoFactor, updateAdmin, updateDealer } from "../actions";
 
-export default async function DealersPage() {
-  const admin = await requireAdmin();
-  const isSuper = admin.role === "super_admin";
+export default async function DealersPage({ searchParams }: PageProps<"/admin/dealers">) {
+  const [admin, sp] = await Promise.all([requireCapability("dealers.view"), searchParams]);
+  const canEdit = can(admin, "dealers.edit");
+  const canReset2fa = can(admin, "users.reset_2fa");
+  const manageAdmins = can(admin, "admins.manage");
+  const notice = typeof sp.notice === "string" ? sp.notice : null;
+  const error = typeof sp.error === "string" ? sp.error : null;
   const all = await db().select().from(users).orderBy(asc(users.company), asc(users.name));
   const dealers = all.filter((u) => u.role === "dealer");
   const admins = all.filter((u) => u.role !== "dealer");
@@ -35,7 +42,7 @@ export default async function DealersPage() {
               </div>
             </div>
             {/* Licence, brand access and suspension are super-admin decisions (segregation of duties). */}
-            <fieldset disabled={!isSuper} className="contents" title={isSuper ? undefined : "Only super admins can change these"}>
+            <fieldset disabled={!canEdit} className="contents" title={canEdit ? undefined : "Only super admins can change these"}>
             <div className="space-y-2">
               <label className="block">FFL expires <input type="date" name="fflExpires" defaultValue={d.fflExpires ?? ""} className="input mt-1" /></label>
               <label className="flex items-center gap-2"><input type="checkbox" name="sotVerified" defaultChecked={d.sotVerified} /> SOT verified</label>
@@ -61,13 +68,13 @@ export default async function DealersPage() {
             </div>
             </fieldset>
             <div className="flex flex-col gap-2">
-              <select name="status" defaultValue={d.status} className="input" disabled={!isSuper}>
+              <select name="status" defaultValue={d.status} className="input" disabled={!canEdit}>
                 <option value="active">Active</option>
                 <option value="suspended">Suspended</option>
               </select>
-              {isSuper ? <button className="btn">Save</button> : <p className="text-xs text-muted">Only super admins can change licences, brands or status.</p>}
+              {canEdit ? <button className="btn">Save</button> : <p className="text-xs text-muted">Only super admins can change licences, brands or status.</p>}
               <button formAction={resendSetupLink} className="btn-ghost">Send password link</button>
-              {admin.role === "super_admin" && d.totpEnabledAt && (
+              {canReset2fa && d.totpEnabledAt && (
                 <button formAction={resetTwoFactor} formNoValidate className="btn-ghost text-red-700" title="Turns off two-step verification and signs them out. Use when they've lost their phone and recovery codes.">
                   Reset 2FA
                 </button>
@@ -77,41 +84,151 @@ export default async function DealersPage() {
         ))}
       </section>
 
-      <section className="space-y-3">
+      <section id="admins" className="scroll-mt-24 space-y-3">
         <h2 className="text-xl font-semibold">Admins</h2>
+        {notice && <p role="status" className="rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-800">{notice}</p>}
+        {error && <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
+
         <ul className="card divide-y divide-line text-sm">
-          {admins.map((a) => (
-            <li key={a.id} className="flex justify-between py-2">
-              <span>{a.name} · {a.email}</span>
-              <span className="flex items-center gap-2 text-muted">
-                {a.totpEnabledAt && <span className="badge bg-green-100 text-green-800">2FA on</span>}
-                {a.role === "super_admin" ? "Super admin" : `Brand admin · ${storeName(a.brandSlug ?? "")}`}
-                {admin.role === "super_admin" && a.totpEnabledAt && a.id !== admin.id && (
-                  <form action={resetTwoFactor}>
-                    <input type="hidden" name="id" value={a.id} />
-                    <button className="text-xs text-red-700 hover:underline">Reset 2FA</button>
-                  </form>
-                )}
-              </span>
-            </li>
-          ))}
+          {admins.map((a) =>
+            manageAdmins ? (
+              <AdminRow key={a.id} user={a} self={a.id === admin.id} canReset2fa={canReset2fa} />
+            ) : (
+              <li key={a.id} className="flex justify-between py-2">
+                <span>{a.name} · {a.email}</span>
+                <span className="flex items-center gap-2 text-muted">
+                  {a.totpEnabledAt && <span className="badge bg-green-100 text-green-800">2FA on</span>}
+                  {roleLabel(a.role)}{a.role === "brand_admin" && ` · ${storeName(a.brandSlug ?? "")}`}
+                  {a.status === "suspended" && <span className="badge bg-panel text-muted">Suspended</span>}
+                </span>
+              </li>
+            ),
+          )}
         </ul>
-        {admin.role === "super_admin" && (
-          <form action={createAdmin} className="card grid gap-3 text-sm md:grid-cols-5">
-            <input name="name" placeholder="Name" className="input" required />
-            <input name="email" type="email" placeholder="Email" className="input" required />
-            <select name="role" className="input" defaultValue="brand_admin">
-              <option value="brand_admin">Brand admin</option>
-              <option value="super_admin">Super admin</option>
-            </select>
-            <select name="brandSlug" className="input">
-              {STORES.map((s) => <option key={s.key} value={s.key}>{s.name}</option>)}
-            </select>
+
+        {manageAdmins && (
+          <form action={createAdmin} className="card grid gap-3 text-sm md:grid-cols-[1fr_1.2fr_1fr_1fr_auto] md:items-end">
+            <p className="font-medium md:col-span-5">Add an admin</p>
+            <label className="block">Name <input name="name" className="input mt-1" required minLength={2} /></label>
+            <label className="block">Email <input name="email" type="email" className="input mt-1" required /></label>
+            <RoleSelect />
+            <BrandSelect />
             <button className="btn">Add admin</button>
+            <p className="text-xs text-muted md:col-span-5">
+              They get an email to set their password. Roles that can edit content are also invited to Sanity Studio, which has its own
+              sign-in ({" "}<a href={MANAGE_URL} target="_blank" rel="noreferrer" className="underline">Studio members</a>).
+            </p>
           </form>
         )}
+
+        <RolesTable />
       </section>
     </div>
+  );
+}
+
+function RoleSelect({ value = "admin" }: { value?: string }) {
+  return (
+    <label className="block">
+      Role
+      <select name="role" className="input mt-1" defaultValue={value}>
+        {ADMIN_ROLES.map((r) => <option key={r} value={r} title={ROLE_INFO[r].description}>{ROLE_INFO[r].label}</option>)}
+      </select>
+    </label>
+  );
+}
+
+function BrandSelect({ value }: { value?: string | null }) {
+  return (
+    <label className="block" title="Only used for brand admins">
+      Brand <span className="text-xs text-muted">(brand admins)</span>
+      <select name="brandSlug" className="input mt-1" defaultValue={value ?? STORES[0]?.key}>
+        {STORES.map((s) => <option key={s.key} value={s.key}>{s.name}</option>)}
+      </select>
+    </label>
+  );
+}
+
+/** One admin, editable by those who manage admins: role, brand, active/suspended, remove. */
+function AdminRow({ user: a, self, canReset2fa }: { user: User; self: boolean; canReset2fa: boolean }) {
+  return (
+    <li className="py-3">
+      <form action={updateAdmin} className="grid gap-3 md:grid-cols-[1.4fr_1fr_1fr_0.8fr_auto] md:items-end">
+        <input type="hidden" name="id" value={a.id} />
+        <div>
+          <p className="font-semibold">{a.name}{self && <span className="ml-1.5 text-xs font-normal text-muted">(you)</span>}</p>
+          <p className="text-muted">{a.email}</p>
+          <p className="mt-1 flex flex-wrap gap-1.5">
+            {!a.passwordHash && <span className="badge bg-amber-50 text-amber-800">Invite sent · no password yet</span>}
+            {a.totpEnabledAt && <span className="badge bg-green-100 text-green-800">2FA on</span>}
+            {a.status === "suspended" && <span className="badge bg-panel text-muted">Suspended</span>}
+          </p>
+        </div>
+        <fieldset disabled={self} className="contents" title={self ? "Ask another super admin to change your own role" : undefined}>
+          <RoleSelect value={a.role} />
+          <BrandSelect value={a.brandSlug} />
+          <label className="block">
+            Status
+            <select name="status" defaultValue={a.status} className="input mt-1">
+              <option value="active">Active</option>
+              <option value="suspended">Suspended</option>
+            </select>
+          </label>
+        </fieldset>
+        <div className="flex flex-wrap gap-2">
+          {!self && <button className="btn">Save</button>}
+          <button formAction={resendSetupLink} formNoValidate className="btn-ghost">Send password link</button>
+          {canReset2fa && a.totpEnabledAt && !self && (
+            <button formAction={resetTwoFactor} formNoValidate className="btn-ghost text-red-700">Reset 2FA</button>
+          )}
+          {!self && (
+            <ConfirmButton
+              name="intent"
+              value="remove"
+              formNoValidate
+              className="btn-ghost text-red-700"
+              title="Deletes their account, signs them out everywhere and removes their Sanity Studio access"
+              confirm={`Remove ${a.name} (${a.email})? Their account is deleted and they lose portal and Sanity Studio access straight away.`}
+            >
+              Remove admin
+            </ConfirmButton>
+          )}
+        </div>
+      </form>
+    </li>
+  );
+}
+
+/** What each role may do, straight from src/lib/auth/roles.ts so it can't drift from the checks. */
+function RolesTable() {
+  const caps = Object.entries(CAPABILITIES) as [Capability, string][];
+  return (
+    <details className="card text-sm">
+      <summary className="cursor-pointer font-medium">What each role can do</summary>
+      <div className="mt-3 overflow-x-auto">
+        <table className="w-full text-left">
+          <thead>
+            <tr className="border-b border-line">
+              <th className="py-1.5 pr-4 font-medium">Can…</th>
+              {ADMIN_ROLES.map((r) => <th key={r} className="px-2 py-1.5 text-center font-medium" title={ROLE_INFO[r].description}>{ROLE_INFO[r].label}</th>)}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-line">
+            {caps.map(([cap, label]) => (
+              <tr key={cap}>
+                <td className="py-1.5 pr-4">{label}</td>
+                {ADMIN_ROLES.map((r) => (
+                  <td key={r} className="px-2 py-1.5 text-center">
+                    {can({ role: r }, cap) ? <span className="icon-[lucide--check] h-4 w-4 text-green-700" aria-label="Yes" /> : <span className="text-muted" aria-label="No">–</span>}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="mt-2 text-xs text-muted">Brand admins only see access requests, dealers&apos; orders and catalog for their own brand.</p>
+      </div>
+    </details>
   );
 }
 

@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { and, inArray } from "drizzle-orm";
 import { db, inventory, type orderLines, type storeOrders } from "@/lib/db";
-import { requireAdmin } from "@/lib/auth/session";
+import { requireCapability } from "@/lib/auth/session";
 import { getOrderForUser } from "@/lib/orders";
 import { usd } from "@/lib/money";
 import { storeName } from "@/lib/woo/stores";
@@ -13,8 +13,7 @@ type StoreOrder = typeof storeOrders.$inferSelect;
 
 export default async function EditOrderPage({ params }: PageProps<"/admin/orders/[id]/edit">) {
   const { id } = await params;
-  const admin = await requireAdmin();
-  if (admin.role !== "super_admin") redirect(`/admin/orders/${id}`);
+  const admin = await requireCapability("orders.edit");
   const detail = await getOrderForUser(admin, id).catch(() => null);
   if (!detail) notFound();
   const { order, lines } = detail;

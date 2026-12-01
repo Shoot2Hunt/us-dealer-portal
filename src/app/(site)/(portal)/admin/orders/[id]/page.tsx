@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireAdmin } from "@/lib/auth/session";
+import { allBrands, can } from "@/lib/auth/roles";
 import { getOrderForUser } from "@/lib/orders";
 import { OrderDetail } from "@/components/order-detail";
 import { storeName } from "@/lib/woo/stores";
@@ -14,17 +15,17 @@ export default async function AdminOrderPage({ params, searchParams }: PageProps
   const admin = await requireAdmin();
   const detail = await getOrderForUser(admin, id).catch(() => null);
   if (!detail) notFound();
-  // Only show buttons the admin may use: checks are super-admin only; retries for their own brand.
-  const isSuper = admin.role === "super_admin";
+  // Only show buttons the admin may use (src/lib/auth/roles.ts); retries only for brands they cover.
+  const canEdit = can(admin, "orders.edit");
   // Checks being waited on, and invoice amounts a dealer may pay by mailing a check.
-  const checks = isSuper
+  const checks = can(admin, "payments.record")
     ? detail.payments.filter((p) => (p.method === "check" && p.status === "awaiting_check") || (p.method === "terms" && p.status === "invoiced"))
     : [];
-  const failed = detail.storeOrders.filter((s) => !s.wooOrderId && (isSuper || s.store === admin.brandSlug));
+  const failed = detail.storeOrders.filter((s) => !s.wooOrderId && (allBrands(admin) || s.store === admin.brandSlug));
   // Cancel: for open orders, or a cancelled one that still has card/ACH money to give back.
   const livePayments = detail.payments.filter((p) => LIVE.has(p.status));
   const cancelled = detail.order.status === "cancelled";
-  const canCancel = isSuper && (!cancelled || livePayments.length > 0);
+  const canCancel = canEdit && (!cancelled || livePayments.length > 0);
 
   const list = (v: string | string[] | undefined) => (Array.isArray(v) ? v : v ? [v] : []);
   const done = list(sp.done);
@@ -47,7 +48,7 @@ export default async function AdminOrderPage({ params, searchParams }: PageProps
         </div>
       )}
 
-      {isSuper && (
+      {canEdit && (
         <div className="flex justify-end">
           <Link href={`/admin/orders/${detail.order.id}/edit`} className="btn-ghost inline-flex items-center gap-1.5">
             <span className="icon-[lucide--pencil] h-4 w-4" aria-hidden="true" /> Edit order

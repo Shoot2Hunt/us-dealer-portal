@@ -2,6 +2,7 @@ import "server-only";
 import { and, eq, gt, inArray, isNull, lt } from "drizzle-orm";
 import { accessRequests, db, licenseDocuments, type LicenseDocKind, type User } from "@/lib/db";
 import { isAdmin } from "@/lib/auth/session";
+import { allBrands } from "@/lib/auth/roles";
 
 /**
  * Per-file cap. Each file is uploaded in its own request (/api/license-upload), which must
@@ -116,14 +117,14 @@ export async function docsForUsers(userIds: string[]): Promise<LicenseDocMeta[]>
 }
 
 /**
- * Who may see a license document: the dealer it belongs to, super admins, and
+ * Who may see a license document: the dealer it belongs to, all-brand admins, and
  * brand admins (limited to their own brand while it's still an access request,
  * matching what the requests page shows them).
  */
 export async function canViewLicenseDoc(viewer: User, doc: LicenseDocMeta): Promise<boolean> {
   if (doc.userId && doc.userId === viewer.id) return true;
   if (!isAdmin(viewer)) return false;
-  if (viewer.role === "super_admin" || doc.userId) return true;
+  if (allBrands(viewer) || doc.userId) return true;
   if (!doc.accessRequestId) return false;
   const [req] = await db().select({ brandSlug: accessRequests.brandSlug }).from(accessRequests).where(eq(accessRequests.id, doc.accessRequestId));
   return !!req && req.brandSlug === viewer.brandSlug;

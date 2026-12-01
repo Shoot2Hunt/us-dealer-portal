@@ -1,4 +1,5 @@
 import { jwtVerify, SignJWT } from "jose";
+import type { Role } from "./roles";
 
 /** Shared by the proxy (edge) and server code, so it uses only Web APIs. */
 export const SESSION_COOKIE = "dp_session";
@@ -10,7 +11,7 @@ export const TWO_FACTOR_MINUTES = 10;
 
 export type SessionPayload = {
   sub: string;
-  role: "dealer" | "brand_admin" | "super_admin";
+  role: Role;
   /** users.sessionVersion when issued. Bumping it signs the user out everywhere. */
   v?: number;
 };

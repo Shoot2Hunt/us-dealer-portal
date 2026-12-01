@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { and, count, countDistinct, desc, gte, inArray, isNotNull, lt, sql, sum } from "drizzle-orm";
 import { accessRequests, db, orders, pageViews } from "@/lib/db";
 import { getApiUser, isAdmin } from "@/lib/auth/session";
+import { isAdminRole } from "@/lib/auth/roles";
 
 /** Orders that count toward revenue: paid, or waiting on a check/eCheck to clear. */
 const COUNTED = ["processing", "awaiting_payment"] as const;
@@ -122,7 +123,7 @@ export async function GET(req: NextRequest) {
     countries: countries.map((c) => ({ country: c.country ?? "", views: c.views })),
     audience: {
       dealers: roleViews((r) => r === "dealer"),
-      admins: roleViews((r) => r === "brand_admin" || r === "super_admin"),
+      admins: roleViews((r) => isAdminRole(r)),
       anonymous: roleViews((r) => r === null),
     },
   };

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth/session";
+import { can } from "@/lib/auth/roles";
 import { audit } from "@/lib/audit";
 import { bulkSetStatus, deleteOrders, editOrder, editOrderSchema, ORDER_STATUSES, type BulkResult, type OrderStatusValue } from "@/lib/admin-orders";
 
@@ -12,7 +13,7 @@ export type OrdersActionState = (BulkResult & { at: number }) | null;
 /** Bulk actions from the orders list: change status, or delete. Super admins only. */
 export async function bulkOrdersAction(_: OrdersActionState, form: FormData): Promise<OrdersActionState> {
   const admin = await requireAdmin();
-  if (admin.role !== "super_admin") return { done: [], problems: ["Only super admins can change orders in bulk."], at: Date.now() };
+  if (!can(admin, "orders.edit")) return { done: [], problems: ["Your role can't change orders in bulk."], at: Date.now() };
   const ids = [...new Set(form.getAll("ids").map(String).filter((id) => UUID.test(id)))].slice(0, 200);
   const action = String(form.get("action") ?? "");
   if (!ids.length) return { done: [], problems: ["Select at least one order."], at: Date.now() };
@@ -39,7 +40,7 @@ export async function bulkOrdersAction(_: OrdersActionState, form: FormData): Pr
 /** Save the edit form for one order. */
 export async function editOrderAction(_: OrdersActionState, form: FormData): Promise<OrdersActionState> {
   const admin = await requireAdmin();
-  if (admin.role !== "super_admin") return { done: [], problems: ["Only super admins can edit orders."], at: Date.now() };
+  if (!can(admin, "orders.edit")) return { done: [], problems: ["Your role can't edit orders."], at: Date.now() };
   const orderId = String(form.get("orderId") ?? "");
   if (!UUID.test(orderId)) return { done: [], problems: ["Order not found."], at: Date.now() };
   const s = (k: string) => String(form.get(k) ?? "");

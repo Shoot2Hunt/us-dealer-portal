@@ -1,13 +1,13 @@
 import { count } from "drizzle-orm";
 import { db, inventory, syncState } from "@/lib/db";
-import { requireAdmin } from "@/lib/auth/session";
+import { requireCapability } from "@/lib/auth/session";
 import { getStore, STORES } from "@/lib/woo/stores";
 import { SyncButton } from "./sync-button";
 
 const STALE_MINUTES = 30;
 
 export default async function SyncPage() {
-  await requireAdmin();
+  await requireCapability("stores.sync");
   const states = await db().select().from(syncState);
   const staleBefore = new Date(new Date().getTime() - STALE_MINUTES * 60_000);
   const counts = await db().select({ store: inventory.store, n: count() }).from(inventory).groupBy(inventory.store);

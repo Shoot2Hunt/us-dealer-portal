@@ -1,5 +1,4 @@
-import { redirect } from "next/navigation";
-import { requireAdmin } from "@/lib/auth/session";
+import { requireCapability } from "@/lib/auth/session";
 import { authnetConfig, checkMerchant } from "@/lib/authnet";
 import { getPaymentSettings } from "@/sanity/content";
 
@@ -15,8 +14,7 @@ const HINTS: Record<string, string> = {
 type Check = { label: string; ok: boolean | null; detail?: string };
 
 export default async function PaymentsSetupPage() {
-  const admin = await requireAdmin();
-  if (admin.role !== "super_admin") redirect("/admin");
+  await requireCapability("payments.view");
   const cfg = authnetConfig();
   const [merchant, settings] = await Promise.all([
     cfg.apiLoginId && cfg.transactionKey ? checkMerchant() : Promise.resolve(null),

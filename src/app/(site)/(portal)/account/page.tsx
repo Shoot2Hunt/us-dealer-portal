@@ -1,5 +1,6 @@
 import QRCode from "qrcode";
 import { requireSignedIn, twoFactorEnabled, twoFactorSetupRequired } from "@/lib/auth/session";
+import { roleLabel } from "@/lib/auth/roles";
 import { decryptSecret, otpauthUri } from "@/lib/auth/totp";
 import { getSiteSettings } from "@/sanity/content";
 import { getTierStatus } from "@/lib/tiers";
@@ -63,7 +64,7 @@ export default async function AccountPage() {
           <h2 className="text-lg font-semibold">Profile</h2>
           <div className="card grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
             <Fact label="Email" value={user.email} />
-            <Fact label="Account" value={isDealer ? "Dealer" : user.role === "super_admin" ? "Super admin" : "Brand admin"} />
+            <Fact label="Account" value={roleLabel(user.role)} />
             {isDealer && (
               <>
                 <Fact label="Company" value={user.company} />

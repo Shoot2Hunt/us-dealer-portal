@@ -22,7 +22,7 @@ import { PORTAL_CREATED, schemaTypes, SINGLETONS } from "./src/sanity/schemaType
 import { statisticsTool } from "./src/sanity/tools/statistics";
 import { QUICK_ACTION_RULES, quickHeaderActions } from "./src/sanity/components/document-actions";
 import { DocumentListPane, type DocumentListOptions } from "./src/sanity/components/document-list-pane";
-import { parseNewOverrideId, ProductsPane } from "./src/sanity/components/products-pane";
+import { fetchProductName, parseNewOverrideId, ProductsPane } from "./src/sanity/components/products-pane";
 import { PackageIcon } from "@sanity/icons/Package";
 
 const PRODUCT_SETTINGS_TEMPLATE = "productOverride-for-product";
@@ -155,10 +155,13 @@ export default defineConfig({
                   .title("Products")
                   // An existing settings document opens as-is; a product without one opens a
                   // new document pre-filled with its SKU, brand and name.
-                  .child((id: string) => {
+                  .child(async (id: string) => {
                     const doc = S.document().documentId(id).schemaType("productOverride");
                     const product = parseNewOverrideId(id);
-                    return product ? doc.initialValueTemplate(PRODUCT_SETTINGS_TEMPLATE, product) : doc;
+                    if (!product) return doc;
+                    // Titled with the product's name instead of "New Product setting".
+                    const name = await fetchProductName(product);
+                    return (name ? doc.title(name) : doc).initialValueTemplate(PRODUCT_SETTINGS_TEMPLATE, product);
                   }),
               ),
             docList(S, "brand", "Brands", { type: "brand" }),

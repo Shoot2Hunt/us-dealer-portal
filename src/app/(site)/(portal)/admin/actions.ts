@@ -2,8 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { and, eq, or } from "drizzle-orm";
-import { accessRequests, db, licenseDocuments, orderLines, orders, payments, storeOrders, users, type User } from "@/lib/db";
-import { issueSetupToken, requireAdmin, signOutOtherSessions } from "@/lib/auth/session";
+import { accessRequests, db, licenseDocuments, orderLines, orders, payments, storeCustomers, storeOrders, users, type User } from "@/lib/db";
+import { issueSetupToken, requireAdmin, requireCapability, signOutOtherSessions } from "@/lib/auth/session";
+import { can, canManageBrand, isAdminRole, roleLabel, type AdminRole } from "@/lib/auth/roles";
+import { inviteStudioMember, removeStudioMember } from "@/sanity/members";
 import { CLEARED_TWO_FACTOR } from "@/lib/auth/two-factor";
 import { appUrl, resendLoggedEmail, sendEmail, type EmailMessage } from "@/lib/email";
 import { accessDenied, adminInvite, setupLinkResent, twoFactorDisabled, welcomeApproved } from "@/lib/email-templates";
@@ -16,10 +18,6 @@ import { isStoreKey, storeName } from "@/lib/woo/stores";
 import { syncStore } from "@/lib/woo/sync";
 import { z } from "zod";
 import { audit } from "@/lib/audit";
-
-function canManageBrand(admin: User, brandSlug: string) {
-  return admin.role === "super_admin" || admin.brandSlug === brandSlug;
-}
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -39,7 +37,7 @@ async function sendSetupLink(user: User, kind: string, template: (setPasswordUrl
 }
 
 export async function approveRequest(form: FormData) {
-  const admin = await requireAdmin();
+  const admin = await requireCapability("requests.manage");
   const id = String(form.get("id"));
   if (!UUID.test(id)) return;
   const [req] = await db().select().from(accessRequests).where(eq(accessRequests.id, id));
@@ -68,7 +66,7 @@ export async function approveRequest(form: FormData) {
 }
 
 export async function denyRequest(form: FormData) {
-  const admin = await requireAdmin();
+  const admin = await requireCapability("requests.manage");
   const id = String(form.get("id"));
   if (!UUID.test(id)) return;
   const [req] = await db().select().from(accessRequests).where(eq(accessRequests.id, id));
@@ -86,8 +84,7 @@ export async function denyRequest(form: FormData) {
  * decide what a dealer may legally order, across every brand.
  */
 export async function updateDealer(form: FormData) {
-  const admin = await requireAdmin();
-  if (admin.role !== "super_admin") return;
+  const admin = await requireCapability("dealers.edit");
   const id = String(form.get("id"));
   if (!UUID.test(id)) return;
   const brands = form.getAll("allowedBrands").map(String).filter(isStoreKey);
@@ -110,13 +107,13 @@ export async function updateDealer(form: FormData) {
   revalidatePath("/admin/dealers");
 }
 
-/** Brand admins may resend links to dealers; only super admins to other admins. */
+/** Any admin may resend links to dealers; only those who manage admins to other admins. */
 export async function resendSetupLink(form: FormData) {
-  const admin = await requireAdmin();
+  const admin = await requireCapability("dealers.send_link");
   const id = String(form.get("id"));
   if (!UUID.test(id)) return;
   const [user] = await db().select().from(users).where(eq(users.id, id));
-  if (!user || (user.role !== "dealer" && admin.role !== "super_admin")) return;
+  if (!user || (user.role !== "dealer" && !can(admin, "admins.manage"))) return;
   await sendSetupLink(user, "onboarding.setup_link", (setPasswordUrl) => setupLinkResent({ name: user.name, setPasswordUrl }));
   await audit(admin, "user.resend_setup_link", `user:${id}`);
 }
@@ -126,8 +123,7 @@ export async function resendSetupLink(form: FormData) {
  * two-step verification, signs the user out everywhere, and emails them about it.
  */
 export async function resetTwoFactor(form: FormData) {
-  const admin = await requireAdmin();
-  if (admin.role !== "super_admin") return;
+  const admin = await requireCapability("users.reset_2fa");
   const id = String(form.get("id"));
   if (!UUID.test(id) || id === admin.id) return; // use your own account page for yourself
   const [user] = await db().select().from(users).where(eq(users.id, id));
@@ -143,31 +139,99 @@ const newAdminSchema = z.object({
   name: z.string().trim().min(2).max(100),
 });
 
-export async function createAdmin(form: FormData) {
-  const admin = await requireAdmin();
-  if (admin.role !== "super_admin") return;
-  const parsed = newAdminSchema.safeParse({ email: String(form.get("email") ?? "").trim(), name: form.get("name") });
-  if (!parsed.success) return;
-  const role = form.get("role") === "super_admin" ? "super_admin" : "brand_admin";
+/** Back to the Admins section with a message saying what happened (or what went wrong). */
+function adminsNotice(message: string, ok = true): never {
+  revalidatePath("/admin/dealers");
+  redirect(`/admin/dealers?${new URLSearchParams({ [ok ? "notice" : "error"]: message })}#admins`);
+}
+
+/** Role and brand from an admin form. A brand admin must have a brand, or they'd see nothing. */
+function roleFromForm(form: FormData): { role: AdminRole; brandSlug: string | null } | string {
+  const role = String(form.get("role") ?? "");
+  if (!isAdminRole(role)) return "Pick a role.";
+  if (role !== "brand_admin") return { role, brandSlug: null };
   const brandSlug = String(form.get("brandSlug") ?? "");
-  // A brand admin must belong to a brand, or they'd see nothing (and could be mistaken for global).
-  if (role === "brand_admin" && !isStoreKey(brandSlug)) return;
+  return isStoreKey(brandSlug) ? { role, brandSlug } : "Pick the brand this brand admin looks after.";
+}
+
+/** Would this change leave no active super admin (and so nobody able to manage admins)? */
+async function lastSuperAdmin(userId: string): Promise<boolean> {
+  const supers = await db().select({ id: users.id }).from(users).where(and(eq(users.role, "super_admin"), eq(users.status, "active")));
+  return supers.length === 1 && supers[0].id === userId;
+}
+
+export async function createAdmin(form: FormData) {
+  const admin = await requireCapability("admins.manage");
+  const parsed = newAdminSchema.safeParse({ email: String(form.get("email") ?? "").trim(), name: form.get("name") });
+  if (!parsed.success) adminsNotice("Enter a name (2+ characters) and a valid email address.", false);
+  const picked = roleFromForm(form);
+  if (typeof picked === "string") adminsNotice(picked, false);
+  const { role, brandSlug } = picked;
+
+  const [existing] = await db().select().from(users).where(eq(users.email, parsed.data.email));
+  if (existing) {
+    adminsNotice(
+      existing.role === "dealer"
+        ? `${existing.email} already has a dealer account. Use a different email for their admin account.`
+        : `${existing.email} is already a ${roleLabel(existing.role)}. Change their role in the list below.`,
+      false,
+    );
+  }
   const [user] = await db()
     .insert(users)
-    .values({
-      email: parsed.data.email,
-      name: parsed.data.name,
-      role,
-      brandSlug: role === "brand_admin" ? brandSlug : null,
-      approvedBy: admin.id,
-    })
+    .values({ email: parsed.data.email, name: parsed.data.name, role, brandSlug, approvedBy: admin.id })
     .onConflictDoNothing()
     .returning();
-  if (user) {
-    await sendSetupLink(user, "onboarding.admin_invite", (setPasswordUrl) => adminInvite({ name: user.name, setPasswordUrl }));
-    await audit(admin, "admin.create", `user:${user.id}`, { email: user.email, role, brandSlug: user.brandSlug });
+  if (!user) adminsNotice(`${parsed.data.email} already has an account.`, false);
+
+  const email = await sendSetupLink(user, "onboarding.admin_invite", (setPasswordUrl) => adminInvite({ name: user.name, setPasswordUrl }));
+  const studio = can(user, "content.edit") ? await inviteStudioMember(user.email) : null;
+  await audit(admin, "admin.create", `user:${user.id}`, { email: user.email, role, brandSlug, studioInvite: studio?.ok });
+  const emailed = email.ok ? "We emailed them a link to set their password." : "The password email failed to send: see Emails, or use \"Send password link\" below.";
+  adminsNotice(`Added ${user.name} as ${roleLabel(role)}. ${emailed}${studio ? ` ${studio.message}` : ""}`, email.ok && (studio?.ok ?? true));
+}
+
+/** Change an admin's role or brand, suspend them, or take their admin access away. */
+export async function updateAdmin(form: FormData) {
+  const admin = await requireCapability("admins.manage");
+  const id = String(form.get("id"));
+  if (!UUID.test(id)) return;
+  const [user] = await db().select().from(users).where(eq(users.id, id));
+  if (!user || !isAdminRole(user.role)) adminsNotice("That admin no longer exists.", false);
+
+  if (form.get("intent") === "remove") {
+    if (user.id === admin.id) adminsNotice("You can't remove yourself. Ask another super admin.", false);
+    if (await lastSuperAdmin(user.id)) adminsNotice("That's the only super admin. Make someone else a super admin first.", false);
+    const studio = await removeStudioMember(user.email);
+    // Delete the account (which also signs them out everywhere). The audit log keeps their
+    // email, so their past actions stay readable. Someone who placed orders is suspended
+    // instead, so those orders keep their owner.
+    const [hasOrder] = await db().select({ id: orders.id }).from(orders).where(eq(orders.userId, user.id)).limit(1);
+    if (hasOrder) await signOutOtherSessions(user.id, { status: "suspended" });
+    else {
+      await db().delete(storeCustomers).where(eq(storeCustomers.userId, user.id));
+      await db().delete(users).where(eq(users.id, user.id));
+    }
+    await audit(admin, "admin.remove", `user:${user.id}`, { email: user.email, role: user.role, deleted: !hasOrder, studioRemoved: studio.ok });
+    const what = hasOrder ? `${user.name} has orders on file, so their account was suspended instead of deleted.` : `Removed ${user.name}.`;
+    adminsNotice(`${what} ${studio.message}`, studio.ok);
   }
-  revalidatePath("/admin/dealers");
+
+  const picked = roleFromForm(form);
+  if (typeof picked === "string") adminsNotice(picked, false);
+  const status = form.get("status") === "suspended" ? ("suspended" as const) : ("active" as const);
+  const demoting = user.role === "super_admin" && (picked.role !== "super_admin" || status !== "active");
+  if (demoting && user.id === admin.id) adminsNotice("You can't lower or suspend your own super admin account. Ask another super admin.", false);
+  if (demoting && (await lastSuperAdmin(user.id))) adminsNotice("That's the only super admin. Make someone else a super admin first.", false);
+
+  const changes = { role: picked.role, brandSlug: picked.brandSlug, status };
+  if (changes.role === user.role && changes.brandSlug === user.brandSlug && changes.status === user.status) adminsNotice("Nothing to change.");
+  // A new role or a suspension takes effect now: old sessions carry the old role.
+  await signOutOtherSessions(user.id, changes);
+  const hadStudio = can(user, "content.edit");
+  const studio = !hadStudio && can(changes, "content.edit") ? await inviteStudioMember(user.email) : null;
+  await audit(admin, "admin.update", `user:${user.id}`, { from: { role: user.role, brandSlug: user.brandSlug, status: user.status }, to: changes });
+  adminsNotice(`Updated ${user.name}: ${roleLabel(changes.role)}${changes.status === "suspended" ? ", suspended" : ""}.${studio ? ` ${studio.message}` : ""}`, studio?.ok ?? true);
 }
 
 /**
@@ -175,8 +239,7 @@ export async function createAdmin(form: FormData) {
  * super-admin (finance) action, not something one brand's admin can do for all brands.
  */
 export async function markCheckReceived(form: FormData) {
-  const admin = await requireAdmin();
-  if (admin.role !== "super_admin") return;
+  const admin = await requireCapability("payments.record");
   const paymentId = Number(form.get("paymentId"));
   if (!Number.isSafeInteger(paymentId)) return;
   // A check for an order waiting on one, or a check mailed in for an invoice (net terms).
@@ -202,8 +265,7 @@ export async function markCheckReceived(form: FormData) {
  * and mark it cancelled. Moves money, so super admins only. The result shows on the order page.
  */
 export async function cancelOrder(form: FormData) {
-  const admin = await requireAdmin();
-  if (admin.role !== "super_admin") return;
+  const admin = await requireCapability("orders.edit");
   const orderId = String(form.get("orderId") ?? "");
   if (!/^[0-9a-f-]{36}$/i.test(orderId)) return;
   const r = await cancelPortalOrder(orderId, { alreadyRefunded: form.get("alreadyRefunded") === "on", by: admin.email });
@@ -218,7 +280,7 @@ export async function cancelOrder(form: FormData) {
 
 /** Retry sending one brand's part of an order to WooCommerce (after a failure at checkout). */
 export async function retryStoreOrder(form: FormData) {
-  const admin = await requireAdmin();
+  const admin = await requireCapability("orders.retry_store");
   const storeOrderId = Number(form.get("storeOrderId"));
   if (!Number.isSafeInteger(storeOrderId)) return;
   const [so] = await db().select().from(storeOrders).where(eq(storeOrders.id, storeOrderId));
@@ -247,7 +309,7 @@ export type SyncResult = { ok: boolean; message: string; seconds: number } | und
 /** Full sync of one store. Returns a summary for the button's status line. */
 export async function runSync(_: SyncResult, form: FormData): Promise<SyncResult> {
   const admin = await requireAdmin();
-  if (admin.role !== "super_admin") return { ok: false, message: "Only super admins can run a sync.", seconds: 0 };
+  if (!can(admin, "stores.sync")) return { ok: false, message: "Your role can't run a store sync.", seconds: 0 };
   const store = String(form.get("store"));
   if (!isStoreKey(store)) return { ok: false, message: "Unknown store.", seconds: 0 };
   const started = Date.now();
@@ -266,8 +328,7 @@ export async function runSync(_: SyncResult, form: FormData): Promise<SyncResult
 
 /** Re-send a failed email from the email log. Super admins only (the log covers every brand). */
 export async function retryEmail(form: FormData) {
-  const admin = await requireAdmin();
-  if (admin.role !== "super_admin") return;
+  const admin = await requireCapability("emails.view");
   const id = Number(form.get("id"));
   if (Number.isSafeInteger(id)) {
     await resendLoggedEmail(id);

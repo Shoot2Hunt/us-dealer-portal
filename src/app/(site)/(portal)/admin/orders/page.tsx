@@ -2,6 +2,7 @@ import Link from "next/link";
 import { and, count, desc, eq, gte, ilike, inArray, lt, or, sql, type SQL } from "drizzle-orm";
 import { db, orders, storeOrders, users } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth/session";
+import { allBrands, can } from "@/lib/auth/roles";
 import { orderStatusLabel } from "@/components/status";
 import { isStoreKey, storeName, STORES } from "@/lib/woo/stores";
 import { ORDER_STATUSES } from "@/lib/admin-orders";
@@ -15,9 +16,10 @@ export default async function AdminOrdersPage({ searchParams }: PageProps<"/admi
   const one = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string).trim() : "");
   const q = one("q").slice(0, 100);
   const status = (ORDER_STATUSES as readonly string[]).includes(one("status")) ? one("status") : "";
-  const isSuper = admin.role === "super_admin";
+  const everyBrand = allBrands(admin);
+  const canManage = can(admin, "orders.edit");
   // Brand admins only ever see orders that include their brand.
-  const brand = isSuper ? (isStoreKey(one("brand")) ? one("brand") : "") : (admin.brandSlug ?? "__none__");
+  const brand = everyBrand ? (isStoreKey(one("brand")) ? one("brand") : "") : (admin.brandSlug ?? "__none__");
   const from = /^\d{4}-\d{2}-\d{2}$/.test(one("from")) ? one("from") : "";
   const to = /^\d{4}-\d{2}-\d{2}$/.test(one("to")) ? one("to") : "";
   const page = Math.max(1, Number(one("page")) || 1);
@@ -82,12 +84,12 @@ export default async function AdminOrdersPage({ searchParams }: PageProps<"/admi
   /** This page's link with some filters changed (page resets unless given). */
   const href = (patch: Record<string, string>) => {
     const p = new URLSearchParams();
-    const cur = { q, status, brand: isSuper ? brand : "", from, to, ...patch };
+    const cur = { q, status, brand: everyBrand ? brand : "", from, to, ...patch };
     for (const [k, v] of Object.entries(cur)) if (v) p.set(k, v);
     const s = p.toString();
     return `/admin/orders${s ? `?${s}` : ""}`;
   };
-  const filtered = Boolean(q || status || (isSuper && brand) || from || to);
+  const filtered = Boolean(q || status || (everyBrand && brand) || from || to);
 
   return (
     <div className="space-y-4">
@@ -97,7 +99,7 @@ export default async function AdminOrdersPage({ searchParams }: PageProps<"/admi
           <p className="text-sm text-muted">
             {total.toLocaleString()} order{total === 1 ? "" : "s"}
             {filtered ? " match" : ""}
-            {isSuper ? ". Tick orders to change their status or delete them." : "."}
+            {canManage ? ". Tick orders to change their status or delete them." : "."}
           </p>
         </div>
       </div>
@@ -112,7 +114,7 @@ export default async function AdminOrdersPage({ searchParams }: PageProps<"/admi
             <input id="q" name="q" defaultValue={q} className="input pl-9" placeholder="Order #, dealer, email, PO, Woo order #" />
           </div>
         </div>
-        {isSuper && (
+        {everyBrand && (
           <div>
             <label className="label" htmlFor="brand">Brand</label>
             <select id="brand" name="brand" defaultValue={brand} className="input">
@@ -144,7 +146,7 @@ export default async function AdminOrdersPage({ searchParams }: PageProps<"/admi
         ))}
       </nav>
 
-      <OrdersTable rows={data} canManage={isSuper} />
+      <OrdersTable rows={data} canManage={canManage} />
 
       {pages > 1 && (
         <div className="flex items-center justify-between text-sm">

@@ -7,6 +7,7 @@ import { createHash, randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { db, users, type User } from "@/lib/db";
 import { getSecuritySettings } from "@/sanity/content";
+import { can, isAdminRole, type Capability } from "./roles";
 import {
   readSession,
   readTwoFactorTicket,
@@ -108,12 +109,19 @@ export async function getApiUser(): Promise<User | null> {
 }
 
 export function isAdmin(user: User) {
-  return user.role === "brand_admin" || user.role === "super_admin";
+  return isAdminRole(user.role);
 }
 
 export async function requireAdmin(): Promise<User> {
   const user = await requireUser();
   if (!isAdmin(user)) redirect("/inventory");
+  return user;
+}
+
+/** An admin with this capability (src/lib/auth/roles.ts); anyone else goes to the admin home. */
+export async function requireCapability(cap: Capability): Promise<User> {
+  const user = await requireAdmin();
+  if (!can(user, cap)) redirect("/admin");
   return user;
 }
 

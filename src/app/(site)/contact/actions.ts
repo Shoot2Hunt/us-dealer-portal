@@ -86,6 +86,8 @@ export async function sendContactMessage(_: ContactState, form: FormData): Promi
       to,
       kind: "contact.message",
       replyTo: m.email,
+      // Shows as "Jane Smith via Dealer Portal"; Reply goes to their address (replyTo).
+      fromName: m.company ? `${m.name} (${m.company})` : m.name,
       subject: `Contact form: ${topic} from ${m.name}`,
       text: [
         `${m.name} <${m.email}>${m.company ? ` · ${m.company}` : ""}${m.phone ? ` · ${m.phone}` : ""}`,
