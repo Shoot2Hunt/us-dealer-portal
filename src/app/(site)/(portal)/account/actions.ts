@@ -218,3 +218,24 @@ export async function disableTwoFactor(_: AccountState, form: FormData): Promise
   return { ok: true, message: "Two-step verification is off." };
 }
 
+
+// --- Email notifications ---
+
+/** Account → Notifications: which optional emails to get. Security and payment emails always go out. */
+export async function updateNotifications(_: AccountState, form: FormData): Promise<AccountState> {
+  const user = await requireSignedIn();
+  try {
+    await db()
+      .update(users)
+      .set({
+        notifyOrders: form.get("notifyOrders") === "on",
+        notifyProducts: form.get("notifyProducts") === "on",
+        notifyPromotions: form.get("notifyPromotions") === "on",
+      })
+      .where(eq(users.id, user.id));
+    refresh();
+    return { ok: true, message: "Notification settings saved." };
+  } catch (err) {
+    return failure("notification settings", err);
+  }
+}

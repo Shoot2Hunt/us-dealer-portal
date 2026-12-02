@@ -1,6 +1,7 @@
 import { getSiteSettings } from "@/sanity/content";
-import { SiteFooter } from "@/components/site-footer";
+import Link from "next/link";
 import { PageTransition } from "@/components/page-transition";
+import { LEGAL_PAGES } from "@/lib/legal";
 
 export default async function AuthLayout({ children }: { children: React.ReactNode }) {
   const s = await getSiteSettings();
@@ -32,9 +33,14 @@ export default async function AuthLayout({ children }: { children: React.ReactNo
               Questions? {s.supportEmail} {s.supportPhone && `· ${s.supportPhone}`}
             </p>
           )}
+          {/* No site footer on the sign-in pages; the policies stay one click away. */}
+          <nav aria-label="Policies" className="mt-3 flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-white/50">
+            {LEGAL_PAGES.map((p) => (
+              <Link key={p.slug} href={`/legal/${p.slug}`} className="transition-colors hover:text-white">{p.title}</Link>
+            ))}
+          </nav>
         </div>
       </main>
-      <SiteFooter />
     </>
   );
 }

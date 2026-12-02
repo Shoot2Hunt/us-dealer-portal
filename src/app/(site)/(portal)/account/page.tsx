@@ -5,7 +5,7 @@ import { decryptSecret, otpauthUri } from "@/lib/auth/totp";
 import { getSiteSettings } from "@/sanity/content";
 import { getTierStatus } from "@/lib/tiers";
 import { TierProgress } from "@/components/tier-progress";
-import { PasswordForm, ProfileForm, SignOutEverywhereButton, TwoFactorPanel } from "./forms";
+import { NotificationsForm, PasswordForm, ProfileForm, SignOutEverywhereButton, TwoFactorPanel } from "./forms";
 
 export const metadata = { title: "Your account" };
 
@@ -27,6 +27,7 @@ export default async function AccountPage() {
 
   const sections = [
     ["profile", "Profile"],
+    ["notifications", "Notifications"],
     ["password", "Password"],
     ["two-factor", "Two-step verification"],
     ["sessions", "Signed-in devices"],
@@ -78,6 +79,14 @@ export default async function AccountPage() {
           </div>
           {tier && <TierProgress status={tier} />}
           <ProfileForm name={user.name} phone={user.phone ?? ""} address={isDealer ? (user.shippingAddress ?? null) : undefined} />
+        </section>
+
+        <section id="notifications" className="scroll-mt-24 space-y-4">
+          <div>
+            <h2 className="text-lg font-semibold">Notifications</h2>
+            <p className="text-sm text-muted">Choose which emails we send to {user.email}. Changes save as soon as you flip a switch.</p>
+          </div>
+          <NotificationsForm prefs={{ notifyOrders: user.notifyOrders, notifyProducts: user.notifyProducts, notifyPromotions: user.notifyPromotions }} />
         </section>
 
         <section id="password" className="scroll-mt-24 space-y-4">

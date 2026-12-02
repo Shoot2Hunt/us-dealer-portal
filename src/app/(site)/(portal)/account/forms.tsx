@@ -12,6 +12,7 @@ import {
   disableTwoFactor,
   regenerateRecoveryCodes,
   signOutEverywhere,
+  updateNotifications,
   updateProfile,
   type AccountState,
 } from "./actions";
@@ -279,6 +280,65 @@ export function SignOutEverywhereButton() {
     >
       <Submit className="btn-ghost" pendingText="Signing out…">Sign out of all other devices</Submit>
       {done && <span className="text-green-700" role="status">Done. Every other device has been signed out.</span>}
+    </form>
+  );
+}
+
+// --- Notifications ---
+
+const NOTIFICATION_OPTIONS = [
+  {
+    name: "notifyOrders",
+    icon: "icon-[lucide--package-check]",
+    title: "Order notifications",
+    description: "A confirmation email when you place an order, with its total and any invoice due date.",
+  },
+  {
+    name: "notifyProducts",
+    icon: "icon-[lucide--bell-ring]",
+    title: "Product notifications",
+    description: "\"Back in stock\" emails for items you've asked us to watch with Notify me.",
+  },
+  {
+    name: "notifyPromotions",
+    icon: "icon-[lucide--badge-percent]",
+    title: "Promotions",
+    description: "Sales, promotions and special dealer pricing.",
+  },
+] as const;
+
+export type NotificationPrefs = Record<(typeof NOTIFICATION_OPTIONS)[number]["name"], boolean>;
+
+/** On/off switches for the optional emails. Saves when a switch is flipped. */
+export function NotificationsForm({ prefs }: { prefs: NotificationPrefs }) {
+  const [state, action] = useActionState(updateNotifications, undefined);
+  return (
+    <form action={action} className="card space-y-1 text-sm">
+      <ul className="divide-y divide-line">
+        {NOTIFICATION_OPTIONS.map((o) => (
+          <li key={o.name}>
+            <label className="flex cursor-pointer items-start gap-3 py-3">
+              <span className={`${o.icon} mt-0.5 h-5 w-5 shrink-0 text-accent`} aria-hidden="true" />
+              <span className="min-w-0 flex-1">
+                <span className="block font-medium">{o.title}</span>
+                <span className="block text-xs text-muted">{o.description}</span>
+              </span>
+              {/* A switch: a styled checkbox, so it works with the form and keyboard as-is. */}
+              <input
+                type="checkbox"
+                name={o.name}
+                defaultChecked={prefs[o.name]}
+                onChange={(e) => e.currentTarget.form?.requestSubmit()}
+                className="relative mt-0.5 h-6 w-11 shrink-0 cursor-pointer appearance-none rounded-full bg-line transition-colors before:absolute before:left-0.5 before:top-0.5 before:h-5 before:w-5 before:rounded-full before:bg-white before:shadow before:transition-transform checked:bg-accent checked:before:translate-x-5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              />
+            </label>
+          </li>
+        ))}
+      </ul>
+      <p className="border-t border-line pt-3 text-xs text-muted">
+        Security emails (password changes, sign-in codes) and payment emails (receipts, invoices, payment problems) are always sent.
+      </p>
+      <Result state={state} />
     </form>
   );
 }

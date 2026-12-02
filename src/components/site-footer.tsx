@@ -46,12 +46,17 @@ export async function SiteFooter() {
   const year = String(new Date().getFullYear());
   const copyright = (f.copyright ?? `© {year} ${portalName}. All rights reserved.`).replaceAll("{year}", year);
 
-  // Footer pages + contact form, then the admin's own columns. Policies live in the bottom bar.
+  // Footer pages + contact form, the policies, then the admin's own columns.
   const infoLinks = [
     ...footerPages.map((p) => ({ label: p.title, href: `/p/${p.slug}` })),
     ...(f.showContact ? [{ label: "Contact us", href: "/contact" }] : []),
   ];
-  const columns = [...(infoLinks.length ? [{ title: "Information", links: infoLinks }] : []), ...f.columns];
+  const policyLinks = f.showPolicies ? LEGAL_PAGES.map((p) => ({ label: p.title, href: `/legal/${p.slug}` })) : [];
+  const columns = [
+    ...(infoLinks.length ? [{ title: "Information", links: infoLinks }] : []),
+    ...(policyLinks.length ? [{ title: "Policies", links: policyLinks }] : []),
+    ...f.columns,
+  ];
 
   const heading = "mb-3 font-display text-xs font-semibold uppercase tracking-widest text-accent-light";
   const link = "group inline-flex items-center gap-2 text-white/70 transition-colors hover:text-white";
@@ -177,13 +182,6 @@ export async function SiteFooter() {
       <div className="relative border-t border-white/10">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3 text-xs text-white/50">
           <p>{copyright}</p>
-          {f.showPolicies && (
-            <nav aria-label="Legal" className="flex flex-wrap gap-x-4 gap-y-1">
-              {LEGAL_PAGES.map((p) => (
-                <Link key={p.slug} href={`/legal/${p.slug}`} className="transition-colors hover:text-white">{p.title}</Link>
-              ))}
-            </nav>
-          )}
         </div>
       </div>
     </footer>

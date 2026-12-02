@@ -246,12 +246,15 @@ export async function placeOrder(user: User, input: CheckoutInput): Promise<Chec
 
 async function notifyOrderPlaced(user: User, orderId: string, number: number, total: string, stores: string[], note: string, brands: { storeKey: string; notificationEmails?: string[] }[]) {
   const link = appUrl(`/orders/${orderId}`);
-  await sendEmail({
-    kind: "order.confirmation",
-    to: billingRecipients(user),
-    subject: `Order #${number} received`,
-    text: `Thanks — we received order #${number} for $${total}.${note}\n\n${link}`,
-  });
+  // Account → Notifications → Order notifications. The order is on their Orders page either way.
+  if (user.notifyOrders) {
+    await sendEmail({
+      kind: "order.confirmation",
+      to: billingRecipients(user),
+      subject: `Order #${number} received`,
+      text: `Thanks — we received order #${number} for $${total}.${note}\n\n${link}`,
+    });
+  }
   const brandEmails = brands.filter((b) => stores.includes(b.storeKey)).flatMap((b) => b.notificationEmails ?? []);
   await sendEmail({ kind: "order.brand_notice", to: brandEmails, subject: `New dealer order #${number} from ${user.company ?? user.name}`, text: appUrl(`/admin/orders/${orderId}`) });
 }

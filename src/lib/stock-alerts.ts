@@ -31,6 +31,8 @@ export async function setAlert(userId: string, item: AlertItem, on: boolean) {
     await db().delete(stockAlerts).where(itemWhere(userId, item));
     return;
   }
+  // Asking for an alert is asking for the email: switch product notifications back on if they were off.
+  await db().update(users).set({ notifyProducts: true }).where(and(eq(users.id, userId), eq(users.notifyProducts, false)));
   await db()
     .insert(stockAlerts)
     .values({ userId, ...item })
@@ -72,6 +74,8 @@ export async function sendRestockAlerts(store: StoreKey, productId?: number): Pr
           productId === undefined ? undefined : eq(stockAlerts.productId, productId),
           isNull(stockAlerts.notifiedAt),
           eq(users.status, "active"),
+          // Account → Notifications → Product notifications.
+          eq(users.notifyProducts, true),
           ORDERABLE,
         ),
       );

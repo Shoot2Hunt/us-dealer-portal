@@ -80,6 +80,10 @@ export const users = pgTable("users", {
   passwordResetRequestedAt: timestamp("password_reset_requested_at", { withTimezone: true }),
   /** Bumped to sign the user out everywhere (password change, "sign out other devices"). */
   sessionVersion: integer("session_version").notNull().default(0),
+  /** Email preferences (Account → Notifications). Security and payment emails always go out. */
+  notifyOrders: boolean("notify_orders").notNull().default(true),
+  notifyProducts: boolean("notify_products").notNull().default(true),
+  notifyPromotions: boolean("notify_promotions").notNull().default(true),
   passwordChangedAt: timestamp("password_changed_at", { withTimezone: true }),
   // --- Two-step verification (authenticator app, TOTP). Secrets are encrypted (src/lib/auth/totp.ts). ---
   totpSecret: text("totp_secret"),
