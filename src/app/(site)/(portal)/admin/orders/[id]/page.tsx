@@ -60,7 +60,7 @@ export default async function AdminOrderPage({ params, searchParams }: PageProps
           {checks.map((p) => (
             <form key={p.id} action={markCheckReceived}>
               <input type="hidden" name="paymentId" value={p.id} />
-              <button className="btn">{p.method === "terms" ? `Invoice paid: mark ${usd(Number(p.amount))} check received` : `Mark ${usd(Number(p.amount))} check received`}</button>
+              <button className="btn">{p.method === "terms" ? `Invoice paid: mark ${usd(Number(p.amount))} check received` : `Mark ${usd(Number(p.amount))} check received`}{p.store ? ` (${storeName(p.store)})` : ""}</button>
             </form>
           ))}
           {failed.map((s) => (

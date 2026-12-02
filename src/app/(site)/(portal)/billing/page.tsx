@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { requireUser } from "@/lib/auth/session";
-import { acceptJsConfig, authnetConfig } from "@/lib/authnet";
+import { acceptJsConfig, onlineStores } from "@/lib/authnet";
 import { formatDue, getInvoices, getTermsStatus } from "@/lib/invoices";
 import { getPaymentSettings } from "@/sanity/content";
 import { usd } from "@/lib/money";
@@ -16,7 +16,7 @@ export const metadata: Metadata = { title: "Billing" };
 export default async function BillingPage({ searchParams }: PageProps<"/billing">) {
   const [user, settings, sp] = await Promise.all([requireUser(), getPaymentSettings(), searchParams]);
   const [summary, terms] = await Promise.all([getInvoices(user.id), getTermsStatus(user, settings.enableTerms)]);
-  const online = authnetConfig().ready;
+  const online = onlineStores().length > 0;
   const methods = [...(online && settings.enableCard ? (["card"] as const) : []), ...(online && settings.enableAch ? (["ach"] as const) : [])];
   const pay = typeof sp.pay === "string" ? sp.pay : undefined;
   // Every method this dealer could use at checkout, for "preferred payment method".
@@ -87,6 +87,7 @@ export default async function BillingPage({ searchParams }: PageProps<"/billing"
           preselect={pay}
           preferred={user.preferredPaymentMethod === "card" || user.preferredPaymentMethod === "ach" ? user.preferredPaymentMethod : undefined}
           acceptJs={acceptJsConfig()}
+          cardFeePercent={settings.cardFeePercent}
           shippingAddress={shipping.success ? shipping.data : null}
           billingAddress={savedBilling.success && !sameAddress(savedBilling.data, shipping.success ? shipping.data : null) ? savedBilling.data : null}
           check={settings.enableCheck ? { payableTo: settings.checkPayableTo, address: settings.checkMailingAddress } : null}

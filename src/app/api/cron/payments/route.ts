@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { eq } from "drizzle-orm";
 import { isCronRequest } from "@/lib/cron";
 import { db, payments } from "@/lib/db";
-import { getTransactionStatus } from "@/lib/authnet";
+import { getTransactionStatus, merchantByKey } from "@/lib/authnet";
 import { markPaymentProblem, releaseIfPaid } from "@/lib/orders";
 
 export const maxDuration = 300;
@@ -16,7 +16,7 @@ export async function GET(req: NextRequest) {
   const results: Record<string, string> = {};
   for (const p of pending) {
     if (!p.transId) continue;
-    const status = await getTransactionStatus(p.transId);
+    const status = await getTransactionStatus(merchantByKey(p.merchant), p.transId);
     results[p.transId] = status ?? "unknown";
     if (status === "settledSuccessfully") {
       await db().update(payments).set({ status: "settled", updatedAt: new Date() }).where(eq(payments.id, p.id));

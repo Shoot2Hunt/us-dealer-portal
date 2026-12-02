@@ -237,8 +237,8 @@ export async function updateAdmin(form: FormData) {
 }
 
 /**
- * Marking a check received releases every brand's part of the order to ship, so it is a
- * super-admin (finance) action, not something one brand's admin can do for all brands.
+ * Marking a check received releases the brand it paid (or, for older orders, the whole order)
+ * to ship, so it is a super-admin (finance) action, not a brand admin one.
  */
 export async function markCheckReceived(form: FormData) {
   const admin = await requireCapability("payments.record");

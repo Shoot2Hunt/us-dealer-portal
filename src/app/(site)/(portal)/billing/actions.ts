@@ -7,7 +7,7 @@ import { db, users } from "@/lib/db";
 import { requireUser } from "@/lib/auth/session";
 import { addressSchema } from "@/lib/orders";
 import { getPaymentSettings } from "@/sanity/content";
-import { authnetConfig } from "@/lib/authnet";
+import { onlineStores } from "@/lib/authnet";
 import { errorMessage, reportError } from "@/lib/errors";
 
 export type BillingState = { ok?: boolean; message?: string; error?: string } | undefined;
@@ -44,7 +44,7 @@ export async function saveBillingDetails(_: BillingState, form: FormData): Promi
 
   // Only methods the dealer can actually use at checkout.
   const settings = await getPaymentSettings();
-  const online = authnetConfig().ready;
+  const online = onlineStores().length > 0;
   const allowed = new Set<string>([
     ...(settings.enableCard && online ? ["card"] : []),
     ...(settings.enableAch && online ? ["ach"] : []),

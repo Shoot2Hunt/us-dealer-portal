@@ -66,6 +66,8 @@ export type NewStoreOrder = {
   discountCode?: string;
   /** `discount` is this line's share of the discount code, in dollars. */
   lines: { productId: number; variationId: number; quantity: number; unitPrice: string; discount?: string }[];
+  /** Card processing fee charged on top for this brand (dollars), added as a fee line. */
+  cardFee?: { label: string; amount: string };
 };
 
 /**
@@ -99,6 +101,8 @@ export async function createWooOrder(o: NewStoreOrder): Promise<WooOrder> {
           total: (totalCents / 100).toFixed(2),
         };
       }),
+      // So the Woo order total matches what this brand's Authorize.net account charged.
+      ...(o.cardFee && Number(o.cardFee.amount) > 0 ? { fee_lines: [{ name: o.cardFee.label, total: o.cardFee.amount, tax_status: "none" }] } : {}),
       meta_data: [
         { key: "_dealer_portal_order_id", value: o.portalOrderId },
         { key: "_dealer_portal_order_number", value: String(o.portalOrderNumber) },

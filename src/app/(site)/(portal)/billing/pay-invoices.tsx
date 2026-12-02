@@ -7,6 +7,8 @@ import { usd } from "@/lib/money";
 import { loadAcceptJs, tokenize, type BankInput } from "@/lib/accept";
 import { CardFields, cardholderOf, emptyCardForm } from "@/components/card-fields";
 import type { Address } from "@/lib/db/schema";
+import type { AcceptJsConfig } from "@/lib/authnet";
+import { cardFeeCents, feeLabel } from "@/lib/card-fee";
 
 export type InvoiceRow = {
   orderId: string;
@@ -21,11 +23,34 @@ export type InvoiceRow = {
   daysUntilDue: number;
   orderedLabel: string;
   dueLabel: string;
+  /** What's owed to each brand; `online` = it takes card/ACH (its own Authorize.net account). */
+  brands: { store: string; name: string; balance: number; online: boolean }[];
+  /** The part of the balance that can be paid online. */
+  onlineBalance: number;
 };
 
 type Method = "card" | "ach";
 const emptyBank: BankInput = { routingNumber: "", accountNumber: "", nameOnAccount: "", accountType: "businessChecking" };
 const toCents = (n: number) => Math.round(n * 100);
+
+/**
+ * How a payment is split between brands: oldest due date first, then brand by brand, only
+ * brands that take online payment. The same order as the server (payInvoices), so the card
+ * fee shown here is exactly what's charged.
+ */
+function allocate(invoices: InvoiceRow[], amountCents: number) {
+  const byStore = new Map<string, number>();
+  let left = amountCents;
+  for (const inv of invoices) {
+    for (const b of inv.brands.filter((x) => x.online)) {
+      if (left <= 0) break;
+      const c = Math.min(left, toCents(b.balance));
+      if (c > 0) byStore.set(b.store, (byStore.get(b.store) ?? 0) + c);
+      left -= c;
+    }
+  }
+  return byStore;
+}
 
 export function PayInvoices({
   invoices,
@@ -33,6 +58,7 @@ export function PayInvoices({
   preselect,
   preferred,
   acceptJs,
+  cardFeePercent,
   check,
   shippingAddress,
   billingAddress,
@@ -48,7 +74,10 @@ export function PayInvoices({
   preselect?: string;
   /** The dealer's preferred method (Billing details), when it's card or ACH. */
   preferred?: Method;
-  acceptJs: { url: string; apiLoginId: string; clientKey: string };
+  /** Accept.js keys for each brand that takes online payment. */
+  acceptJs: AcceptJsConfig;
+  /** Card fee added on top of card payments (Studio → Payment settings). */
+  cardFeePercent: number;
   check: { payableTo?: string; address?: string } | null;
 }) {
   const router = useRouter();
@@ -75,17 +104,23 @@ export function PayInvoices({
     if (methods.length) loadAcceptJs(acceptJs.url).catch(() => {});
   }, [methods.length, acceptJs.url]);
 
-  const selectedTotal = useMemo(
-    () => payable.filter((i) => selected.has(i.orderId)).reduce((s, i) => s + toCents(i.balance), 0) / 100,
-    [payable, selected],
-  );
+  const chosen = useMemo(() => payable.filter((i) => selected.has(i.orderId)), [payable, selected]);
+  // Only what's owed to brands that take online payment can be paid here; the rest is by check.
+  const selectedTotal = chosen.reduce((s, i) => s + toCents(i.onlineBalance), 0) / 100;
+  const checkOnly = chosen.reduce((s, i) => s + toCents(i.balance) - toCents(i.onlineBalance), 0) / 100;
+  const checkOnlyBrands = [...new Set(chosen.flatMap((i) => i.brands.filter((b) => !b.online).map((b) => b.name)))];
   const amount = mode === "full" ? selectedTotal : Math.round((Number(partial.replace(/[$,\s]/g, "")) || 0) * 100) / 100;
   const amountProblem =
     !selected.size ? "Select at least one invoice."
     : !(amount > 0) ? "Enter an amount."
-    : toCents(amount) > toCents(selectedTotal) ? `That's more than the ${usd(selectedTotal)} owed on the selected invoices.`
+    : !(selectedTotal > 0) ? "What's owed on these invoices is paid by check."
+    : toCents(amount) > toCents(selectedTotal) ? `That's more than the ${usd(selectedTotal)} you can pay online on the selected invoices.`
     : amount < 1 && toCents(amount) !== toCents(selectedTotal) ? "The smallest partial payment is $1.00."
     : null;
+
+  const split = amountProblem ? new Map<string, number>() : allocate(chosen, toCents(amount));
+  const fee = method === "card" ? [...split.values()].reduce((s, c) => s + cardFeeCents(c, cardFeePercent), 0) / 100 : 0;
+  const charge = Math.round((amount + fee) * 100) / 100;
 
   const toggle = (id: string) =>
     setSelected((s) => {
@@ -105,16 +140,23 @@ export function PayInvoices({
     try {
       await loadAcceptJs(acceptJs.url);
       const forCard = method === "card" ? cardholderOf(card, shippingAddress) : null;
-      const token = await tokenize(acceptJs, forCard ? { card: forCard.card } : { bank });
+      // Each brand has its own Authorize.net account and a token only works with one, so the
+      // same card or bank account is tokenized once per brand being paid.
+      const tokens: Record<string, { dataDescriptor: string; dataValue: string }> = {};
+      for (const store of split.keys()) {
+        const keys = acceptJs.merchants[store];
+        if (!keys) throw new Error("Online payment isn't available for one of these brands. Refresh the page.");
+        tokens[store] = await tokenize(keys, forCard ? { card: forCard.card } : { bank });
+      }
       const res = await fetch("/api/invoices/pay", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ orderIds: [...selected], amount, method, token, cardholder: forCard?.holder }),
+        body: JSON.stringify({ orderIds: [...selected], amount, method, tokens, cardholder: forCard?.holder }),
       });
       const r = await res.json();
       if (!r.ok) throw new Error(r.error ?? "The payment didn't go through.");
       setDone(
-        `Thanks — ${usd(r.amount)} was ${r.clearing ? "submitted and will clear in a few business days" : "paid"} toward order${r.orders.length === 1 ? "" : "s"} ${r.orders.map((n: number) => `#${n}`).join(", ")}. A receipt is on its way to your email.`,
+        `Thanks — ${usd(r.amount + (r.fee ?? 0))}${r.fee ? ` (including a ${usd(r.fee)} card fee)` : ""} was ${r.clearing ? "submitted and will clear in a few business days" : "paid"} toward order${r.orders.length === 1 ? "" : "s"} ${r.orders.map((n: number) => `#${n}`).join(", ")}. A receipt is on its way to your email.`,
       );
       setCard(emptyCard);
       setBank(emptyBank);
@@ -199,7 +241,14 @@ export function PayInvoices({
                       {usd(i.paid)}
                       {i.clearing > 0 && <span className="block text-xs">+{usd(i.clearing)} clearing</span>}
                     </td>
-                    <td className="px-3 py-2 text-right font-semibold">{usd(i.balance)}</td>
+                    <td className="px-3 py-2 text-right font-semibold">
+                      {usd(i.balance)}
+                      {i.balance > 0 && i.onlineBalance < i.balance && (
+                        <span className="block text-xs font-normal text-muted" title={i.brands.filter((b) => !b.online).map((b) => b.name).join(", ")}>
+                          {usd(i.balance - i.onlineBalance)} by check
+                        </span>
+                      )}
+                    </td>
                   </tr>
                 );
               })}
@@ -220,9 +269,14 @@ export function PayInvoices({
         </h2>
 
         <div className="flex justify-between text-sm">
-          <span className="text-muted">Selected ({selected.size})</span>
+          <span className="text-muted">Selected ({selected.size}), payable online</span>
           <span className="font-medium">{usd(selectedTotal)}</span>
         </div>
+        {checkOnly > 0 && (
+          <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            {usd(checkOnly)} of the selected balance is owed to {checkOnlyBrands.join(" and ") || "brands that take checks only"}, which {checkOnlyBrands.length === 1 ? "takes" : "take"} checks only for now.
+          </p>
+        )}
 
         <fieldset className="space-y-2 text-sm">
           <legend className="sr-only">How much</legend>
@@ -272,6 +326,13 @@ export function PayInvoices({
                 ))}
               </div>
             )}
+            {method === "card" && cardFeePercent > 0 && (
+              <p className="flex justify-between text-sm">
+                <span className="text-muted">Card fee ({feeLabel(cardFeePercent)})</span>
+                <span>{usd(fee)}</span>
+              </p>
+            )}
+            {split.size > 1 && <p className="text-xs text-muted">Charged separately by each brand.</p>}
             {method === "card" ? (
               <CardFields idPrefix="invoice-card" value={card} onChange={setCard} sameAs={shippingAddress} />
             ) : (
@@ -296,7 +357,7 @@ export function PayInvoices({
                   <span className="icon-[lucide--loader-circle] h-4 w-4 animate-spin" aria-hidden="true" /> Processing…
                 </>
               ) : (
-                `Pay ${usd(amount > 0 ? amount : 0)}`
+                `Pay ${usd(charge > 0 ? charge : 0)}`
               )}
             </button>
             {amountProblem && selected.size > 0 && mode === "partial" && partial && <p className="text-xs text-red-700">{amountProblem}</p>}

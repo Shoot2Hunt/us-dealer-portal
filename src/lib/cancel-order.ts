@@ -1,9 +1,9 @@
 import "server-only";
 import { and, eq, inArray } from "drizzle-orm";
 import { db, orders, payments, storeOrders } from "@/lib/db";
-import { getTransactionStatus, voidTransaction } from "@/lib/authnet";
+import { getTransactionStatus, merchantByKey, voidTransaction } from "@/lib/authnet";
 import { setWooOrderStatus } from "@/lib/woo/orders";
-import { isStoreKey } from "@/lib/woo/stores";
+import { isStoreKey, storeName } from "@/lib/woo/stores";
 import { usd } from "@/lib/money";
 
 /** Payments where money was taken (or is being taken) through Authorize.net. */
@@ -37,19 +37,19 @@ export async function cancelPortalOrder(orderId: string, opts: { alreadyRefunded
 
   // 1. Money.
   for (const p of ps.filter((x) => (LIVE as readonly string[]).includes(x.status))) {
-    const label = `${p.method === "ach" ? "ACH" : "Card"} ${usd(Number(p.amount))}${p.last4 ? ` ending ${p.last4}` : ""}`;
+    const label = `${p.method === "ach" ? "ACH" : "Card"} ${usd(Number(p.amount) + Number(p.fee))}${p.last4 ? ` ending ${p.last4}` : ""}${p.store ? ` (${storeName(p.store)})` : ""}`;
     if (!p.transId) {
       await markVoided(p.id, `Cancelled by ${opts.by}`);
       done.push(`${label}: marked voided`);
       continue;
     }
-    const status = await getTransactionStatus(p.transId);
+    const status = await getTransactionStatus(merchantByKey(p.merchant), p.transId);
     if (status && ALREADY_UNDONE.has(status)) {
       await markVoided(p.id, `Already ${status} in Authorize.net; order cancelled by ${opts.by}`);
       done.push(`${label}: already ${status === "voided" ? "voided" : "refunded"} in Authorize.net`);
       continue;
     }
-    const r = await voidTransaction(p.transId);
+    const r = await voidTransaction(merchantByKey(p.merchant), p.transId);
     if (r.ok || /already been voided/i.test(r.error ?? "")) {
       await markVoided(p.id, `Voided by ${opts.by}`);
       done.push(`${label}: voided in Authorize.net (not charged)`);

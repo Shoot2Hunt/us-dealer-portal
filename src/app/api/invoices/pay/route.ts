@@ -18,7 +18,7 @@ export async function POST(req: NextRequest) {
   if (!parsed.success) {
     const field = parsed.error.issues[0]?.path[0];
     const error =
-      field === "amount" ? "Enter a payment amount." : field === "orderIds" ? "Select at least one invoice." : field === "token" ? "Payment details are missing." : "Check your payment details.";
+      field === "amount" ? "Enter a payment amount." : field === "orderIds" ? "Select at least one invoice." : field === "tokens" ? "Payment details are missing." : "Check your payment details.";
     return NextResponse.json({ ok: false, error }, { status: 400 });
   }
   try {

@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import type { Address } from "@/lib/db/schema";
 import type { PaymentSettings } from "@/sanity/content";
+import type { AcceptJsConfig } from "@/lib/authnet";
 import { useCart } from "@/components/cart";
 import { usd } from "@/lib/money";
+import { cardFeeCents, feeLabel } from "@/lib/card-fee";
 import { PhoneInput } from "@/components/phone-input";
 import { loadAcceptJs, tokenize, type BankInput } from "@/lib/accept";
 import { CardFields, cardholderOf, emptyCardForm, type CardForm } from "@/components/card-fields";
@@ -15,58 +17,47 @@ type Method = "card" | "ach" | "check" | "terms";
 
 /** Net terms for this dealer (Admin → Dealers), from getTermsStatus. */
 export type CheckoutTerms = { days: number; dueLabel: string; available: boolean; reason?: string; creditAvailable: number | null } | null;
-type Part = { key: number; method: Method; amount: string; card: CardForm; bank: BankInput };
 
 const METHOD_LABEL: Record<Method, string> = { card: "Credit card", ach: "ACH (bank account)", check: "Mailed check", terms: "Invoice me" };
+const ORDER: Method[] = ["terms", "card", "ach", "check"];
 const emptyBank: BankInput = { routingNumber: "", accountNumber: "", nameOnAccount: "", accountType: "businessChecking" };
+
+/** One brand's part of the order: each brand is paid on its own, to its own account. */
+type Group = { store: string; name: string; items: number; cents: number; online: boolean; methods: Method[] };
 
 export function CheckoutForm({
   settings,
   defaultAddress,
   acceptJs,
-  onlinePayments,
   terms,
   preferred,
+  brandNames,
 }: {
   /** The dealer's preferred method (Billing details), selected first when available. */
   preferred?: Method | null;
   settings: PaymentSettings;
   terms: CheckoutTerms;
-  /** False when Authorize.net isn't configured: card and ACH are hidden. */
-  onlinePayments: boolean;
   defaultAddress: Address;
-  acceptJs: { url: string; apiLoginId: string; clientKey: string };
+  /** Accept.js keys for each brand that takes card/ACH (its own Authorize.net account). */
+  acceptJs: AcceptJsConfig;
+  brandNames: Record<string, string>;
 }) {
   const cart = useCart();
   const router = useRouter();
-  const methods = (["terms", "card", "ach", "check"] as Method[]).filter(
-    (m) =>
-      (m === "terms" && terms?.available) ||
-      (m === "card" && settings.enableCard && onlinePayments) ||
-      (m === "ach" && settings.enableAch && onlinePayments) ||
-      (m === "check" && settings.enableCheck),
-  );
-  const canSplit = settings.allowSplit && settings.maxSplitParts > 1;
-
   const [address, setAddress] = useState<Address>(defaultAddress);
-  const emptyCard = emptyCardForm(`${defaultAddress.firstName} ${defaultAddress.lastName}`.trim());
   const [poNumber, setPoNumber] = useState("");
-  const [mode, setMode] = useState<"single" | "split">("single");
-  const [parts, setParts] = useState<Part[]>([{ key: 1, method: preferred && methods.includes(preferred) ? preferred : (methods[0] ?? "card"), amount: "", card: emptyCard, bank: emptyBank }]);
+  const [card, setCard] = useState<CardForm>(() => emptyCardForm(`${defaultAddress.firstName} ${defaultAddress.lastName}`.trim()));
+  const [bank, setBank] = useState<BankInput>(emptyBank);
+  /** The method picked for each brand (or for the whole order when split payments are off). */
+  const [picked, setPicked] = useState<Record<string, Method>>({});
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-
-  // Load Accept.js as soon as card or ACH is picked, so it is ready by the time they pay.
-  const needsAccept = parts.some((p) => p.method === "card" || p.method === "ach");
-  useEffect(() => {
-    if (needsAccept) loadAcceptJs(acceptJs.url).catch(() => {});
-  }, [needsAccept, acceptJs.url]);
 
   // Discount code. A code applied to a different cart (items or quantities changed) is set
   // aside until the dealer applies it again, so the total shown is never out of date.
   const cartKey = cart.lines.map((l) => `${l.id}x${l.quantity}`).join(",");
   const [codeInput, setCodeInput] = useState("");
-  const [applied, setApplied] = useState<{ code: string; description: string | null; discount: number; cartKey: string } | null>(null);
+  const [applied, setApplied] = useState<{ code: string; description: string | null; discount: number; byStore: Record<string, number>; cartKey: string } | null>(null);
   const [codeError, setCodeError] = useState<string | null>(null);
   const [applying, setApplying] = useState(false);
   const discount = applied && applied.cartKey === cartKey ? applied : null;
@@ -87,7 +78,7 @@ export function CheckoutForm({
         setApplied(null);
         setCodeError(r.error ?? "That code isn't valid.");
       } else {
-        setApplied({ code: r.code, description: r.description, discount: r.discount, cartKey });
+        setApplied({ code: r.code, description: r.description, discount: r.discount, byStore: r.byStore ?? {}, cartKey });
         setCodeInput("");
       }
     } catch {
@@ -97,12 +88,48 @@ export function CheckoutForm({
     }
   }
 
-  const subtotal = Math.round(cart.total * 100) / 100;
-  const total = Math.round((subtotal - (discount?.discount ?? 0)) * 100) / 100;
-  const allocated = useMemo(() => parts.reduce((s, p) => s + (Number(p.amount) || 0), 0), [parts]);
-  const remaining = Math.round((total - allocated) * 100) / 100;
+  // --- Each brand's part, what it can be paid with, and what was picked ---
+  const groups: Group[] = [...Map.groupBy(cart.lines, (l) => l.store)].map(([store, ls]) => {
+    const online = Boolean(acceptJs.merchants[store]);
+    const goods = ls.reduce((s, l) => s + Math.round(l.unitPrice * 100) * l.quantity, 0);
+    return {
+      store,
+      name: brandNames[store] ?? ls[0]!.brandName,
+      items: ls.reduce((s, l) => s + l.quantity, 0),
+      cents: Math.max(0, goods - Math.round((discount?.byStore[store] ?? 0) * 100)),
+      online,
+      methods: ORDER.filter(
+        (m) =>
+          (m === "terms" && terms?.available) ||
+          (m === "card" && settings.enableCard && online) ||
+          (m === "ach" && settings.enableAch && online) ||
+          (m === "check" && settings.enableCheck),
+      ),
+    };
+  });
+  const split = settings.allowSplit && groups.length > 1;
+  // Split payments off: one method for the whole order, so only what every brand takes.
+  const common = ORDER.filter((m) => groups.every((g) => g.methods.includes(m)));
+  const pickDefault = (options: Method[]) => (preferred && options.includes(preferred) ? preferred : options[0]);
+  const methodOf = (g: Group): Method | undefined => {
+    const options = split ? g.methods : common;
+    const chosen = picked[split ? g.store : "*"];
+    return chosen && options.includes(chosen) ? chosen : pickDefault(options);
+  };
+  const feeOf = (g: Group) => (methodOf(g) === "card" ? cardFeeCents(g.cents, settings.cardFeePercent) : 0);
+  const unpayable = groups.filter((g) => !methodOf(g));
+  const using = (m: Method) => groups.filter((g) => g.cents > 0 && methodOf(g) === m);
 
-  const update = (key: number, patch: Partial<Part>) => setParts((ps) => ps.map((p) => (p.key === key ? { ...p, ...patch } : p)));
+  const subtotal = Math.round(cart.total * 100) / 100;
+  const totalGoods = Math.round((subtotal - (discount?.discount ?? 0)) * 100) / 100;
+  const feeTotal = groups.reduce((s, g) => s + feeOf(g), 0) / 100;
+  const total = Math.round((totalGoods + feeTotal) * 100) / 100;
+
+  // Load Accept.js as soon as card or ACH is picked, so it is ready by the time they pay.
+  const needsAccept = using("card").length > 0 || using("ach").length > 0;
+  useEffect(() => {
+    if (needsAccept) loadAcceptJs(acceptJs.url).catch(() => {});
+  }, [needsAccept, acceptJs.url]);
 
   if (!cart.lines.length) {
     return (
@@ -116,29 +143,25 @@ export function CheckoutForm({
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    const plan = mode === "single" ? [{ ...parts[0], amount: total.toFixed(2) }] : parts;
-    if (mode === "split" && Math.abs(remaining) > 0.001) {
-      setError(`The payments must add up to ${usd(total)}. ${remaining > 0 ? `${usd(remaining)} is left to assign.` : `They're over by ${usd(-remaining)}.`}`);
+    if (unpayable.length) {
+      setError(`There's no way to pay for ${unpayable.map((g) => g.name).join(" and ")} right now. Please contact us.`);
       return;
     }
     setSubmitting(true);
     try {
-      if (plan.some((p) => p.method === "card" || p.method === "ach")) await loadAcceptJs(acceptJs.url);
+      if (needsAccept) await loadAcceptJs(acceptJs.url);
+      // A card or bank token only works with the account it was made for, so the same card is
+      // tokenized once for each brand it pays.
+      const holder = using("card").length ? cardholderOf(card, address) : null;
       const payments = [];
-      for (const p of plan) {
-        const amount = Number(p.amount);
-        if (!(amount > 0)) throw new Error("Each payment needs an amount.");
-        if (p.method === "check" || p.method === "terms") payments.push({ method: p.method, amount });
-        else {
-          if (p.method === "card") {
-            const { holder, card } = cardholderOf(p.card, address);
-            const token = await tokenize(acceptJs, { card });
-            payments.push({ method: p.method, amount, token, cardholder: holder });
-          } else {
-            const token = await tokenize(acceptJs, { bank: p.bank });
-            payments.push({ method: p.method, amount, token });
-          }
-        }
+      for (const g of groups) {
+        const method = methodOf(g)!;
+        const keys = acceptJs.merchants[g.store];
+        if (g.cents > 0 && (method === "card" || method === "ach")) {
+          if (!keys) throw new Error(`${g.name} doesn't take card or bank payments.`);
+          const token = method === "card" ? await tokenize(keys, { card: holder!.card }) : await tokenize(keys, { bank });
+          payments.push({ store: g.store, method, token, ...(method === "card" ? { cardholder: holder!.holder } : {}) });
+        } else payments.push({ store: g.store, method });
       }
       const res = await fetch("/api/checkout", {
         method: "POST",
@@ -167,6 +190,9 @@ export function CheckoutForm({
       <input className="input" value={address[key] ?? ""} onChange={(e) => setAddress({ ...address, [key]: e.target.value })} {...props} />
     </div>
   );
+  const methodName = (m: Method) => (m === "terms" && terms ? `Invoice me (Net ${terms.days})` : METHOD_LABEL[m]);
+  const names = (gs: Group[]) => gs.map((g) => g.name).join(" and ");
+  const offline = groups.filter((g) => !g.online);
 
   return (
     <form onSubmit={submit} className="grid gap-8 lg:grid-cols-[1fr_340px]">
@@ -201,28 +227,19 @@ export function CheckoutForm({
         </section>
 
         <section className="card space-y-4">
-          <div className="flex items-center justify-between">
+          <div>
             <h2 className="font-semibold">Payment</h2>
-            {canSplit && (
-              <div className="flex rounded-md border border-line p-0.5 text-sm">
-                {(["single", "split"] as const).map((m) => (
-                  <button
-                    type="button"
-                    key={m}
-                    onClick={() => setMode(m)}
-                    className={`rounded px-3 py-1 ${mode === m ? "bg-ink text-white" : "text-muted"}`}
-                  >
-                    {m === "single" ? "Single payment" : "Split payment"}
-                  </button>
-                ))}
-              </div>
-            )}
+            {groups.length > 1 && <p className="text-sm text-muted">Each brand is paid separately, so you&apos;ll see a separate charge from each.</p>}
           </div>
 
-          {!onlinePayments && (settings.enableCard || settings.enableAch) && (
+          {offline.length > 0 && (settings.enableCard || settings.enableAch) && (
             <p className="flex items-start gap-2 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
               <span className="icon-[lucide--info] mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-              Card and bank payments aren&apos;t available right now.{methods.length ? " You can still pay by check." : ""}
+              <span>
+                {names(offline)} {offline.length === 1 ? "takes" : "take"} {settings.enableCheck ? "mailed checks" : ""}
+                {settings.enableCheck && terms?.available ? " or " : ""}
+                {terms?.available ? "invoicing" : ""} for now, not cards{settings.enableAch ? " or ACH" : ""}.
+              </span>
             </p>
           )}
           {terms && !terms.available && terms.reason && (
@@ -234,81 +251,97 @@ export function CheckoutForm({
               </span>
             </p>
           )}
-          {methods.length === 0 && (
+          {unpayable.length > 0 && (
             <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">
-              No payment methods are available at the moment, so orders can&apos;t be placed. Please contact us.
+              {split ? `There's no way to pay for ${names(unpayable)} right now` : "There's no single payment method every brand in your cart takes"}, so this order can&apos;t be placed. Please contact us.
             </p>
           )}
-          {methods.length > 0 && (mode === "single" ? parts.slice(0, 1) : parts).map((p, i) => (
-            <div key={p.key} className="space-y-3 rounded-md border border-line p-4">
-              <div className="flex flex-wrap items-end gap-3">
-                <div className="min-w-[12rem] flex-1">
-                  <label className="label">{mode === "split" ? `Payment ${i + 1}` : "Pay with"}</label>
-                  <select className="input" value={p.method} onChange={(e) => update(p.key, { method: e.target.value as Method })}>
-                    {methods.map((m) => (
-                      <option key={m} value={m}>{m === "terms" && terms ? `Invoice me (Net ${terms.days})` : METHOD_LABEL[m]}</option>
-                    ))}
-                  </select>
-                </div>
-                {mode === "split" && (
-                  <div className="w-36">
-                    <label className="label">Amount</label>
-                    <input className="input" inputMode="decimal" placeholder="0.00" value={p.amount} onChange={(e) => update(p.key, { amount: e.target.value })} required />
-                  </div>
-                )}
-                {mode === "split" && parts.length > 1 && (
-                  <button type="button" className="btn-ghost" onClick={() => setParts(parts.filter((x) => x.key !== p.key))}>Remove</button>
-                )}
+
+          {/* How each brand is paid (or one choice for the whole order). */}
+          {split ? (
+            <ul className="divide-y divide-line rounded-md border border-line">
+              {groups.map((g) => {
+                const m = methodOf(g);
+                const fee = feeOf(g);
+                return (
+                  <li key={g.store} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="font-medium">{g.name}</p>
+                      <p className="text-xs text-muted">
+                        {g.items} item{g.items === 1 ? "" : "s"} · {usd(g.cents / 100)}
+                        {fee > 0 && <span className="text-ink"> + {usd(fee / 100)} card fee</span>}
+                      </p>
+                    </div>
+                    {g.methods.length > 0 && (
+                      <select
+                        className="input w-auto"
+                        aria-label={`Pay ${g.name} with`}
+                        value={m}
+                        onChange={(e) => setPicked((p) => ({ ...p, [g.store]: e.target.value as Method }))}
+                      >
+                        {g.methods.map((x) => <option key={x} value={x}>{methodName(x)}</option>)}
+                      </select>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            common.length > 0 && (
+              <div className="max-w-xs">
+                <label className="label" htmlFor="pay-with">Pay with</label>
+                <select id="pay-with" className="input" value={methodOf(groups[0]!)} onChange={(e) => setPicked({ "*": e.target.value as Method })}>
+                  {common.map((x) => <option key={x} value={x}>{methodName(x)}</option>)}
+                </select>
               </div>
+            )
+          )}
 
-              {p.method === "card" && (
-                <CardFields idPrefix={`card-${p.key}`} value={p.card} onChange={(card) => update(p.key, { card })} sameAs={address} />
-              )}
-              {p.method === "ach" && (
-                <div className="grid grid-cols-2 gap-3">
-                  <input className="input col-span-2" placeholder="Name on account" value={p.bank.nameOnAccount} onChange={(e) => update(p.key, { bank: { ...p.bank, nameOnAccount: e.target.value } })} required />
-                  <input className="input" placeholder="Routing number" inputMode="numeric" value={p.bank.routingNumber} onChange={(e) => update(p.key, { bank: { ...p.bank, routingNumber: e.target.value } })} required />
-                  <input className="input" placeholder="Account number" inputMode="numeric" value={p.bank.accountNumber} onChange={(e) => update(p.key, { bank: { ...p.bank, accountNumber: e.target.value } })} required />
-                  <select className="input col-span-2" value={p.bank.accountType} onChange={(e) => update(p.key, { bank: { ...p.bank, accountType: e.target.value as BankInput["accountType"] } })}>
-                    <option value="businessChecking">Business checking</option>
-                    <option value="checking">Checking</option>
-                    <option value="savings">Savings</option>
-                  </select>
-                  <p className="col-span-2 text-xs text-muted">Orders paid by ACH ship once the payment settles, usually a few business days.</p>
-                </div>
-              )}
-              {p.method === "terms" && terms && (
-                <div className="space-y-1 rounded bg-panel p-3 text-sm">
-                  <p className="flex items-center gap-1.5 font-medium">
-                    <span className="icon-[lucide--file-clock] h-4 w-4 text-accent" aria-hidden="true" /> Ships now — payment due {terms.dueLabel}.
-                  </p>
-                  <p className="text-muted">Pay in full or in parts any time from the Billing page.</p>
-                  {terms.creditAvailable !== null && <p className="text-muted">Available credit: <strong className="text-ink">{usd(terms.creditAvailable)}</strong></p>}
-                </div>
-              )}
-              {p.method === "check" && (
-                <div className="rounded bg-panel p-3 text-sm">
-                  <p>Your order is reserved and ships when the check arrives.</p>
-                  {settings.checkPayableTo && <p className="mt-1">Payable to: <strong>{settings.checkPayableTo}</strong></p>}
-                  {settings.checkMailingAddress && <p className="mt-1 whitespace-pre-line text-muted">{settings.checkMailingAddress}</p>}
-                </div>
-              )}
+          {using("card").length > 0 && (
+            <div className="space-y-3 rounded-md border border-line p-4">
+              <div>
+                <h3 className="font-medium">Card details</h3>
+                <p className="text-xs text-muted">
+                  {groups.length > 1 && <>Charged separately for {names(using("card"))}. </>}
+                  {settings.cardFeePercent > 0 && <>A {feeLabel(settings.cardFeePercent)} card processing fee is added to card payments. Pay by check{settings.enableAch ? " or ACH" : ""} to avoid it.</>}
+                </p>
+              </div>
+              <CardFields idPrefix="card" value={card} onChange={setCard} sameAs={address} />
             </div>
-          ))}
-
-          {mode === "split" && (
-            <div className="flex items-center justify-between text-sm">
-              <button
-                type="button"
-                className="btn-ghost"
-                disabled={parts.length >= settings.maxSplitParts}
-                onClick={() => setParts([...parts, { key: Date.now(), method: methods[0] ?? "card", amount: remaining > 0 ? remaining.toFixed(2) : "", card: emptyCard, bank: emptyBank }])}
-              >
-                Add another payment method
-              </button>
-              <span className={Math.abs(remaining) < 0.001 ? "text-green-700" : "text-muted"}>
-                {Math.abs(remaining) < 0.001 ? "Fully assigned" : `${usd(remaining)} left to assign`}
-              </span>
+          )}
+          {using("ach").length > 0 && (
+            <div className="space-y-3 rounded-md border border-line p-4">
+              <div>
+                <h3 className="font-medium">Bank account</h3>
+                {groups.length > 1 && <p className="text-xs text-muted">Debited separately for {names(using("ach"))}.</p>}
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <input className="input col-span-2" placeholder="Name on account" value={bank.nameOnAccount} onChange={(e) => setBank({ ...bank, nameOnAccount: e.target.value })} required />
+                <input className="input" placeholder="Routing number" inputMode="numeric" value={bank.routingNumber} onChange={(e) => setBank({ ...bank, routingNumber: e.target.value })} required />
+                <input className="input" placeholder="Account number" inputMode="numeric" value={bank.accountNumber} onChange={(e) => setBank({ ...bank, accountNumber: e.target.value })} required />
+                <select className="input col-span-2" value={bank.accountType} onChange={(e) => setBank({ ...bank, accountType: e.target.value as BankInput["accountType"] })}>
+                  <option value="businessChecking">Business checking</option>
+                  <option value="checking">Checking</option>
+                  <option value="savings">Savings</option>
+                </select>
+                <p className="col-span-2 text-xs text-muted">Items paid by ACH ship once the payment settles, usually a few business days.</p>
+              </div>
+            </div>
+          )}
+          {using("terms").length > 0 && terms && (
+            <div className="space-y-1 rounded bg-panel p-3 text-sm">
+              <p className="flex items-center gap-1.5 font-medium">
+                <span className="icon-[lucide--file-clock] h-4 w-4 text-accent" aria-hidden="true" /> {groups.length > 1 ? `${names(using("terms"))} ships` : "Ships"} now — payment due {terms.dueLabel}.
+              </p>
+              <p className="text-muted">Pay in full or in parts any time from the Billing page.</p>
+              {terms.creditAvailable !== null && <p className="text-muted">Available credit: <strong className="text-ink">{usd(terms.creditAvailable)}</strong></p>}
+            </div>
+          )}
+          {using("check").length > 0 && (
+            <div className="rounded bg-panel p-3 text-sm">
+              <p>{groups.length > 1 ? `${names(using("check"))} is` : "Your order is"} reserved and ships when the check arrives.</p>
+              {settings.checkPayableTo && <p className="mt-1">Payable to: <strong>{settings.checkPayableTo}</strong></p>}
+              {settings.checkMailingAddress && <p className="mt-1 whitespace-pre-line text-muted">{settings.checkMailingAddress}</p>}
             </div>
           )}
           {settings.checkoutNote && <p className="text-xs text-muted">{settings.checkoutNote}</p>}
@@ -377,6 +410,12 @@ export function CheckoutForm({
               <span>−{usd(discount.discount)}</span>
             </div>
           )}
+          {feeTotal > 0 && (
+            <div className="flex justify-between text-sm text-muted">
+              <span>Card fee ({feeLabel(settings.cardFeePercent)})</span>
+              <span>{usd(feeTotal)}</span>
+            </div>
+          )}
         </div>
         <div className="flex justify-between border-t border-line pt-3 text-lg font-semibold">
           <span>Total</span>
@@ -384,7 +423,7 @@ export function CheckoutForm({
         </div>
         <p className="text-xs text-muted">Shipping and any applicable tax are invoiced by each brand.</p>
         {error && <p className="rounded bg-red-50 p-2 text-sm text-red-800">{error}</p>}
-        <button className="btn-accent w-full" disabled={submitting || methods.length === 0}>{submitting ? "Placing order…" : "Place order"}</button>
+        <button className="btn-accent w-full" disabled={submitting || unpayable.length > 0}>{submitting ? "Placing order…" : "Place order"}</button>
         <p className="text-xs text-muted">Card and bank details go straight to Authorize.net and are never stored by the portal.</p>
       </aside>
     </form>

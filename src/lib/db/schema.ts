@@ -300,7 +300,17 @@ export const payments = pgTable("payments", {
   id: serial("id").primaryKey(),
   orderId: uuid("order_id").notNull(),
   method: paymentMethodEnum("method").notNull(),
+  /** What this pays toward the order (goods). Any card fee is in `fee`, charged on top. */
   amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
+  /** Card processing fee charged on top of `amount` (Studio → Payment settings). */
+  fee: numeric("fee", { precision: 12, scale: 2 }).notNull().default("0"),
+  /** The brand this pays (each brand is paid separately). Null on payments made before that. */
+  store: text("store"),
+  /**
+   * The Authorize.net account the transaction went through: a store key (that brand's own
+   * account, src/lib/authnet.ts), or null for the old shared account.
+   */
+  merchant: text("merchant"),
   status: paymentStatusEnum("status").notNull(),
   transId: text("trans_id"),
   last4: text("last4"),

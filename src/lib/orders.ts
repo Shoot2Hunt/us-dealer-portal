@@ -13,14 +13,15 @@ import {
   type Address,
   type User,
 } from "@/lib/db";
-import { authnetConfig, authorizeCard, captureAuthorized, debitBank, voidTransaction, type OpaqueData } from "@/lib/authnet";
+import { authorizeCard, captureAuthorized, debitBank, merchantByKey, merchantForStore, voidTransaction, type Merchant, type OpaqueData } from "@/lib/authnet";
+import { cardFeeCents, feeLabel } from "@/lib/card-fee";
 import { licenseProblems } from "@/lib/auth/session";
 import { loadCatalogContext, shippingBlock, toCatalogItem } from "@/lib/catalog";
 import { getPaymentSettings } from "@/sanity/content";
 import { refreshProduct } from "@/lib/woo/sync";
 import { createWooOrder, setWooOrderStatus } from "@/lib/woo/orders";
 import { evaluateDiscount } from "@/lib/discounts";
-import { isStoreKey, storeName, type StoreKey } from "@/lib/woo/stores";
+import { isStoreKey, storeName, STORES, type StoreKey } from "@/lib/woo/stores";
 import { adminNotifyEmails, appUrl, sendEmail } from "@/lib/email";
 import { addDays, balanceOf, formatDue, getTermsStatus, todayIso } from "@/lib/invoices";
 import { billingAddressFor, billingRecipients, cardBillTo } from "@/lib/billing";
@@ -48,21 +49,27 @@ export const checkoutSchema = z.object({
   notes: z.string().trim().max(1000).optional(),
   /** One discount code per order (Studio → Discount codes). */
   discountCode: z.string().trim().max(30).optional(),
+  /**
+   * How each brand in the cart is paid: exactly one entry per brand. Each brand has its own
+   * Authorize.net account, so a card or bank token is made for that brand's account. The
+   * amounts are worked out on the server.
+   */
   payments: z
     .array(
       z.object({
+        store: z.string().max(40),
         method: z.enum(["card", "ach", "check", "terms"]),
-        amount: z.number().positive().max(10_000_000),
         token: opaque.optional(),
         /** Card payments: the name on the card and its address. */
         cardholder: cardholderSchema.optional(),
       }),
     )
     .min(1)
-    .max(5),
+    .max(STORES.length),
 });
 
 export type CheckoutInput = z.infer<typeof checkoutSchema>;
+type Method = CheckoutInput["payments"][number]["method"];
 export type CheckoutResult = { ok: true; orderId: string } | { ok: false; error: string };
 
 const cents = (n: number) => Math.round(n * 100);
@@ -118,38 +125,59 @@ export async function placeOrder(user: User, input: CheckoutInput): Promise<Chec
   }
   const totalCents = subtotalCents - (discount?.cents ?? 0);
 
-  // 3. Validate the payment plan against the admin's payment settings.
+  // 3. Each brand is paid on its own, through its own Authorize.net account
+  //    (src/lib/authnet.ts). Amounts come from the server, never from the browser.
   const settings = await getPaymentSettings();
-  const parts = input.payments;
-  if (parts.length > 1 && !settings.allowSplit) return { ok: false, error: "Split payments are turned off." };
-  if (parts.length > settings.maxSplitParts) return { ok: false, error: `Use at most ${settings.maxSplitParts} payment methods.` };
-  const online = authnetConfig().ready;
-  const termsParts = parts.filter((p) => p.method === "terms");
-  if (termsParts.length > 1) return { ok: false, error: "Use \"Invoice me\" only once per order." };
-  const terms = termsParts.length ? await getTermsStatus(user, settings.enableTerms) : null;
+  const byStore = Map.groupBy(lines, (l) => l.store);
+  const plan = new Map(input.payments.map((p) => [p.store, p]));
+  if (plan.size !== input.payments.length || plan.size !== byStore.size || [...byStore.keys()].some((s) => !plan.has(s))) {
+    return { ok: false, error: "Choose how to pay for each brand in your order. Refresh the page and try again." };
+  }
+  if (!settings.allowSplit && new Set(input.payments.map((p) => p.method)).size > 1) {
+    return { ok: false, error: "Use one payment method for the whole order." };
+  }
+
+  type Part = { store: StoreKey; method: Method; cents: number; feeCents: number; token?: OpaqueData; cardholder?: CheckoutInput["payments"][number]["cardholder"]; merchant: Merchant | null };
+  const parts: Part[] = [];
+  for (const [store, storeLines] of byStore) {
+    const p = plan.get(store)!;
+    const name = storeName(store);
+    const merchant = merchantForStore(store);
+    // What this brand is owed: its lines after their share of any discount code.
+    const amount = storeLines.reduce((s, l) => s + l.unitCents * l.quantity - l.discountCents, 0);
+    if (p.method === "card" || p.method === "ach") {
+      if (!merchant) return { ok: false, error: `${name} doesn't take card or bank payments yet. Pay for its items by check or invoice.` };
+      if (p.method === "card" && !settings.enableCard) return { ok: false, error: "Card payments are turned off." };
+      if (p.method === "ach" && !settings.enableAch) return { ok: false, error: "ACH payments are turned off." };
+      if (p.method === "card" && !p.cardholder) return { ok: false, error: "Enter the name on the card and the card's address." };
+      if (!p.token) return { ok: false, error: "Payment details are missing." };
+    }
+    if (p.method === "check" && !settings.enableCheck) return { ok: false, error: "Check payments are turned off." };
+    parts.push({
+      store,
+      method: p.method,
+      cents: amount,
+      feeCents: p.method === "card" ? cardFeeCents(amount, settings.cardFeePercent) : 0,
+      token: p.token as OpaqueData | undefined,
+      cardholder: p.cardholder,
+      merchant,
+    });
+  }
+
+  const termsCents = parts.filter((p) => p.method === "terms").reduce((s, p) => s + p.cents, 0);
+  const terms = parts.some((p) => p.method === "terms") ? await getTermsStatus(user, settings.enableTerms) : null;
   if (terms) {
     if (!terms.approved) return { ok: false, error: "Your account isn't set up for invoicing. Choose another payment method." };
     if (!terms.available) return { ok: false, error: terms.reason ?? "Invoicing isn't available on your account right now." };
-    const amount = cents(termsParts[0].amount);
-    if (terms.creditLimit !== null && cents(terms.owed) + amount > cents(terms.creditLimit)) {
+    if (terms.creditLimit !== null && cents(terms.owed) + termsCents > cents(terms.creditLimit)) {
       return { ok: false, error: `That would put you over your $${terms.creditLimit.toFixed(2)} credit limit ($${terms.owed.toFixed(2)} already owed). Pay part by card, ACH or check.` };
     }
   }
-  for (const p of parts) {
-    if (p.method === "terms") continue;
-    if (p.method !== "check" && !online) return { ok: false, error: "Card and bank payments aren't available right now. Please pay by check or contact us." };
-    if (p.method === "card" && !settings.enableCard) return { ok: false, error: "Card payments are turned off." };
-    if (p.method === "card" && !p.cardholder) return { ok: false, error: "Enter the name on the card and the card's address." };
-    if (p.method === "ach" && !settings.enableAch) return { ok: false, error: "ACH payments are turned off." };
-    if (p.method === "check" && !settings.enableCheck) return { ok: false, error: "Check payments are turned off." };
-    if (p.method !== "check" && !p.token) return { ok: false, error: "Payment details are missing." };
-  }
-  if (parts.reduce((s, p) => s + cents(p.amount), 0) !== totalCents) {
-    return { ok: false, error: `Payments must add up to the order total of $${dollars(totalCents)}.` };
-  }
+  const feeTotalCents = parts.reduce((s, p) => s + p.feeCents, 0);
 
   // 4. Create the portal order. Anything left unpaid (terms or a mailed check) gets a due date
-  //    and shows on the dealer's Billing page.
+  //    and shows on the dealer's Billing page. The order total is the goods; card fees are on
+  //    the payments.
   const address: Address = input.shipping;
   const dueDate = terms?.approved ? terms.dueDate : parts.some((p) => p.method === "check") ? addDays(todayIso(), settings.checkDueDays) : null;
   const [order] = await db()
@@ -164,69 +192,85 @@ export async function placeOrder(user: User, input: CheckoutInput): Promise<Chec
   );
 
   // 5. Take payment. Cards are authorized first, then eChecks debited, then cards captured,
-  //    so any decline can be rolled back before the dealer is charged.
-  const txCtx = { invoiceNumber: `DP${order.number}`, description: `Dealer portal order #${order.number}`, email: user.billingEmail ?? user.email, billTo: billingAddressFor(user), shipTo: address };
-  type Done = { method: "card" | "ach" | "check" | "terms"; amount: number; transId?: string; last4?: string; status: (typeof payments.$inferInsert)["status"]; error?: string };
+  //    so any decline can be rolled back (in every brand's account) before anyone is charged.
+  const txCtx = (store: StoreKey) => ({
+    invoiceNumber: `DP${order.number}`,
+    description: `Dealer portal order #${order.number} (${storeName(store)})`,
+    email: user.billingEmail ?? user.email,
+    billTo: billingAddressFor(user),
+    shipTo: address,
+  });
+  type Done = { store: StoreKey; merchant: string | null; method: Method; cents: number; feeCents: number; transId?: string; last4?: string; status: (typeof payments.$inferInsert)["status"]; error?: string };
   const done: Done[] = [];
+  const row = (d: Done) => ({
+    orderId: order.id, store: d.store, merchant: d.merchant, method: d.method, amount: dollars(d.cents), fee: dollars(d.feeCents),
+    status: d.status, transId: d.transId, last4: d.last4, error: d.error,
+  });
   const rollback = async () => {
     // Void works on anything not yet settled, including captured cards.
-    for (const d of done) if (d.transId && ["authorized", "captured", "pending_settlement"].includes(d.status)) await voidTransaction(d.transId);
+    for (const d of done) if (d.transId && ["authorized", "captured", "pending_settlement"].includes(d.status)) await voidTransaction(merchantByKey(d.merchant), d.transId);
   };
   const fail = async (error: string, declined: Done) => {
     await rollback();
-    await db().insert(payments).values(
-      [...done.map((d) => ({ ...d, status: d.transId ? ("voided" as const) : d.status })), declined].map((d) => ({
-        orderId: order.id, method: d.method, amount: d.amount.toFixed(2), status: d.status, transId: d.transId, last4: d.last4, error: d.error,
-      })),
-    );
+    await db().insert(payments).values([...done.map((d) => ({ ...d, status: d.transId ? ("voided" as const) : d.status })), declined].map(row));
     await db().update(orders).set({ status: "failed" }).where(eq(orders.id, order.id));
     return { ok: false as const, error };
   };
+  const refId = order.id.replace(/-/g, "");
+  // A brand whose items were fully discounted owes nothing: no transaction to make.
+  const owing = parts.filter((p) => p.cents > 0);
 
-  for (const p of parts.filter((x) => x.method === "card")) {
-    const r = await authorizeCard(p.amount, p.token as OpaqueData, { ...txCtx, billTo: cardBillTo(user, p.cardholder) }, order.id.replace(/-/g, ""));
-    if (!r.ok) return fail(`Card declined: ${r.error}`, { method: "card", amount: p.amount, status: "declined", transId: r.transId, error: r.error });
-    done.push({ method: "card", amount: p.amount, transId: r.transId, last4: r.last4, status: "authorized", error: r.heldForReview ? "Held for review in Authorize.net" : undefined });
+  for (const p of owing.filter((x) => x.method === "card")) {
+    const charge = (p.cents + p.feeCents) / 100;
+    const r = await authorizeCard(p.merchant!, charge, p.token!, { ...txCtx(p.store), billTo: cardBillTo(user, p.cardholder) }, refId);
+    const base = { store: p.store, merchant: p.store, method: "card" as const, cents: p.cents, feeCents: p.feeCents };
+    if (!r.ok) return fail(`Card declined for ${storeName(p.store)}: ${r.error}`, { ...base, status: "declined", transId: r.transId, error: r.error });
+    done.push({ ...base, transId: r.transId, last4: r.last4, status: "authorized", error: r.heldForReview ? "Held for review in Authorize.net" : undefined });
   }
-  for (const p of parts.filter((x) => x.method === "ach")) {
-    const r = await debitBank(p.amount, p.token as OpaqueData, txCtx, order.id.replace(/-/g, ""));
-    if (!r.ok) return fail(`Bank payment declined: ${r.error}`, { method: "ach", amount: p.amount, status: "declined", transId: r.transId, error: r.error });
-    done.push({ method: "ach", amount: p.amount, transId: r.transId, last4: r.last4, status: "pending_settlement" });
+  for (const p of owing.filter((x) => x.method === "ach")) {
+    const r = await debitBank(p.merchant!, p.cents / 100, p.token!, txCtx(p.store), refId);
+    const base = { store: p.store, merchant: p.store, method: "ach" as const, cents: p.cents, feeCents: 0 };
+    if (!r.ok) return fail(`Bank payment declined for ${storeName(p.store)}: ${r.error}`, { ...base, status: "declined", transId: r.transId, error: r.error });
+    done.push({ ...base, transId: r.transId, last4: r.last4, status: "pending_settlement" });
   }
   for (const d of done.filter((x) => x.method === "card" && !x.error)) {
-    const r = await captureAuthorized(d.transId!, d.amount);
-    if (!r.ok) return fail(`Card capture failed: ${r.error}`, { ...d, status: "declined", error: r.error });
+    const r = await captureAuthorized(merchantByKey(d.merchant), d.transId!, (d.cents + d.feeCents) / 100);
+    if (!r.ok) return fail(`Card capture failed for ${storeName(d.store)}: ${r.error}`, { ...d, status: "declined", error: r.error });
     d.status = "captured";
   }
-  for (const p of parts.filter((x) => x.method === "check")) done.push({ method: "check", amount: p.amount, status: "awaiting_check" });
-  for (const p of termsParts) done.push({ method: "terms", amount: p.amount, status: "invoiced" });
+  for (const p of owing.filter((x) => x.method === "check")) done.push({ store: p.store, merchant: null, method: "check", cents: p.cents, feeCents: 0, status: "awaiting_check" });
+  for (const p of owing.filter((x) => x.method === "terms")) done.push({ store: p.store, merchant: null, method: "terms", cents: p.cents, feeCents: 0, status: "invoiced" });
 
-  await db().insert(payments).values(
-    done.map((d) => ({ orderId: order.id, method: d.method, amount: d.amount.toFixed(2), status: d.status, transId: d.transId, last4: d.last4, error: d.error })),
-  );
-  const fullyPaid = done.every((d) => d.status === "captured");
+  if (done.length) await db().insert(payments).values(done.map(row));
   // Net terms ship now and are paid later; checks and eChecks wait until the money clears.
-  const shipNow = done.every((d) => d.status === "captured" || d.status === "invoiced");
+  const clear = (ds: Done[]) => ds.every((d) => d.status === "captured" || d.status === "invoiced");
+  const shipNow = clear(done);
   await db()
     .update(orders)
-    .set({ status: shipNow ? "processing" : "awaiting_payment", invoiceOpen: termsParts.length > 0 })
+    .set({ status: shipNow ? "processing" : "awaiting_payment", invoiceOpen: termsCents > 0 })
     .where(eq(orders.id, order.id));
 
-  // 6. One WooCommerce order per brand. Payment is already taken, so failures here are
-  //    recorded for an admin to retry rather than shown as a failed checkout.
+  // 6. One WooCommerce order per brand, each with only its own payment. A brand whose payment
+  //    is done ships now even if another brand is still waiting on a check. Payment is already
+  //    taken, so failures here are recorded for an admin to retry, not shown as a failed checkout.
   const METHOD_NAME = { ach: "ACH", card: "Card", check: "Check", terms: "Invoice" } as const;
-  const summary = done
-    .map((d) => `${METHOD_NAME[d.method]} $${d.amount.toFixed(2)}${d.last4 ? ` (…${d.last4})` : ""}${d.method === "terms" && dueDate ? ` (Net ${user.paymentTermsDays}, due ${formatDue(dueDate)})` : ""}`)
-    .join(" + ");
-  const byStore = Map.groupBy(lines, (l) => l.store);
+  const feeName = `Card processing fee (${feeLabel(settings.cardFeePercent)})`;
   for (const [store, storeLines] of byStore) {
-    // What this brand is owed: its lines after their share of any discount code.
+    const mine = done.filter((d) => d.store === store);
     const subtotal = dollars(storeLines.reduce((s, l) => s + l.unitCents * l.quantity - l.discountCents, 0));
+    const paid = mine.every((d) => d.status === "captured");
+    const release = clear(mine);
+    const fee = mine.reduce((s, d) => s + d.feeCents, 0);
+    const summary =
+      mine
+        .map((d) => `${METHOD_NAME[d.method]} $${dollars(d.cents + d.feeCents)}${d.feeCents ? ` incl. $${dollars(d.feeCents)} card fee` : ""}${d.last4 ? ` (…${d.last4})` : ""}${d.method === "terms" && dueDate ? ` (Net ${user.paymentTermsDays}, due ${formatDue(dueDate)})` : ""}`)
+        .join(" + ") || "Nothing owed (fully discounted)";
     try {
       const wooOrder = await createWooOrder({
-        storeKey: store, user, address, portalOrderId: order.id, portalOrderNumber: order.number, poNumber: input.poNumber, paid: fullyPaid, release: shipNow,
-        paymentSummary: shipNow ? (fullyPaid ? summary : `${summary} — OK to ship, dealer pays the invoice through the portal`) : `${summary} — waiting for payment to clear`,
+        storeKey: store, user, address, portalOrderId: order.id, portalOrderNumber: order.number, poNumber: input.poNumber, paid, release,
+        paymentSummary: release ? (paid ? summary : `${summary} — OK to ship, dealer pays the invoice through the portal`) : `${summary} — waiting for payment to clear`,
         discountCode: discount?.code,
+        cardFee: fee ? { label: feeName, amount: dollars(fee) } : undefined,
         lines: storeLines.map((l) => ({ productId: l.productId, variationId: l.variationId, quantity: l.quantity, unitPrice: dollars(l.unitCents), discount: dollars(l.discountCents) })),
       });
       await db().insert(storeOrders).values({ orderId: order.id, store, subtotal, wooOrderId: wooOrder.id, wooStatus: wooOrder.status });
@@ -237,10 +281,12 @@ export async function placeOrder(user: User, input: CheckoutInput): Promise<Chec
     }
   }
 
-  const invoiceNote = termsParts.length && dueDate
-    ? ` $${termsParts[0].amount.toFixed(2)} is invoiced, due ${formatDue(dueDate)}. Pay any time on the Billing page: ${appUrl("/billing")}`
-    : shipNow ? "" : " It will ship once your payment clears.";
-  await notifyOrderPlaced(user, order.id, order.number, dollars(totalCents), [...byStore.keys()], invoiceNote, ctx.brands);
+  const waiting = [...byStore.keys()].filter((s) => !clear(done.filter((d) => d.store === s)));
+  const invoiceNote =
+    (termsCents && dueDate ? ` $${dollars(termsCents)} is invoiced, due ${formatDue(dueDate)}. Pay any time on the Billing page: ${appUrl("/billing")}` : "") +
+    (waiting.length ? ` ${waiting.map(storeName).join(" and ")} ${waiting.length === 1 ? "ships" : "ship"} once your payment clears.` : "") +
+    (feeTotalCents ? ` Includes a $${dollars(feeTotalCents)} card processing fee.` : "");
+  await notifyOrderPlaced(user, order.id, order.number, dollars(totalCents + feeTotalCents), [...byStore.keys()], invoiceNote, ctx.brands);
   return { ok: true, orderId: order.id };
 }
 
@@ -259,41 +305,57 @@ async function notifyOrderPlaced(user: User, orderId: string, number: number, to
   await sendEmail({ kind: "order.brand_notice", to: brandEmails, subject: `New dealer order #${number} from ${user.company ?? user.name}`, text: appUrl(`/admin/orders/${orderId}`) });
 }
 
+/** Nothing left owing except an approved invoice amount, and nothing still clearing. */
+const isClear = (b: ReturnType<typeof balanceOf>) => b.balance - b.invoiced <= 0 && b.clearing <= 0;
+
 /**
  * Call after any payment on an order changes (taken, settled, check received). Closes a
- * net-terms invoice once it's paid and cleared, and releases a held order to the brands
- * (Woo → Processing) once nothing is left owing except an approved invoice amount.
+ * net-terms invoice once it's paid and cleared, and releases each brand's held WooCommerce
+ * order (→ Processing) once THAT brand is paid: each brand is paid separately, so one brand
+ * can ship while another waits on a check. The portal order turns Processing once every
+ * brand is clear. Payments from before per-brand payments (no store) count for the whole order.
  */
 export async function releaseIfPaid(orderId: string) {
   const [order] = await db().select().from(orders).where(eq(orders.id, orderId));
   if (!order) return false;
-  const ps = await db().select().from(payments).where(eq(payments.orderId, orderId));
+  const [ps, sos] = await Promise.all([
+    db().select().from(payments).where(eq(payments.orderId, orderId)),
+    db().select().from(storeOrders).where(eq(storeOrders.orderId, orderId)),
+  ]);
   const b = balanceOf(order, ps);
   if (order.invoiceOpen && b.balance <= 0 && b.clearing <= 0) {
     await db().update(orders).set({ invoiceOpen: false }).where(eq(orders.id, orderId));
   }
-  // Checks still in the mail, eChecks still clearing or an unpaid return keep it on hold.
-  const unapproved = b.balance - b.invoiced;
-  if (unapproved > 0 || b.clearing > 0) return false;
-  if (order.status !== "awaiting_payment" && order.status !== "payment_problem") return false;
-  await db().update(orders).set({ status: "processing" }).where(eq(orders.id, orderId));
-  const sos = await db().select().from(storeOrders).where(eq(storeOrders.orderId, orderId));
+  // Checks still in the mail, eChecks still clearing or an unpaid return keep a brand on hold.
+  const orderClear = isClear(b);
+  const perStore = ps.length > 0 && ps.every((p) => p.store);
+  let released = false;
   for (const so of sos) {
     // Only orders the portal put on hold: never move a shipped (completed) order back.
-    if (so.wooOrderId && isStoreKey(so.store) && (so.wooStatus === "on-hold" || so.wooStatus === "pending")) {
-      await setWooOrderStatus(so.store, so.wooOrderId, "processing", "Dealer portal: payment cleared — OK to ship.");
-      await db().update(storeOrders).set({ wooStatus: "processing", updatedAt: new Date() }).where(eq(storeOrders.id, so.id));
-    }
+    if (!so.wooOrderId || !isStoreKey(so.store) || (so.wooStatus !== "on-hold" && so.wooStatus !== "pending")) continue;
+    const clear = perStore ? isClear(balanceOf({ total: so.subtotal }, ps.filter((p) => p.store === so.store))) : orderClear;
+    if (!clear) continue;
+    await setWooOrderStatus(so.store, so.wooOrderId, "processing", "Dealer portal: payment cleared — OK to ship.");
+    await db().update(storeOrders).set({ wooStatus: "processing", updatedAt: new Date() }).where(eq(storeOrders.id, so.id));
+    released = true;
   }
-  return true;
+  if (orderClear && (order.status === "awaiting_payment" || order.status === "payment_problem")) {
+    await db().update(orders).set({ status: "processing" }).where(eq(orders.id, orderId));
+    return true;
+  }
+  return released;
 }
 
-/** An eCheck came back (insufficient funds, etc.). Hold the order and tell the admins. */
+/**
+ * An eCheck came back (insufficient funds, etc.). Hold the brand it paid (or the whole order,
+ * for a payment from before per-brand payments) and tell the admins.
+ */
 export async function markPaymentProblem(orderId: string, paymentId: number, reason: string) {
-  await db().update(payments).set({ status: "returned", error: reason, updatedAt: new Date() }).where(eq(payments.id, paymentId));
+  const [payment] = await db().update(payments).set({ status: "returned", error: reason, updatedAt: new Date() }).where(eq(payments.id, paymentId)).returning();
   const [order] = await db().update(orders).set({ status: "payment_problem" }).where(eq(orders.id, orderId)).returning();
   const sos = await db().select().from(storeOrders).where(eq(storeOrders.orderId, orderId));
   for (const so of sos) {
+    if (payment?.store && so.store !== payment.store) continue;
     if (so.wooOrderId && isStoreKey(so.store) && so.wooStatus !== "completed") {
       await setWooOrderStatus(so.store, so.wooOrderId, "on-hold", `Dealer portal: payment problem — ${reason}. Do not ship.`);
       await db().update(storeOrders).set({ wooStatus: "on-hold", updatedAt: new Date() }).where(eq(storeOrders.id, so.id));

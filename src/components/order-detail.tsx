@@ -25,6 +25,9 @@ export function OrderDetail({ detail, admin = false }: { detail: Detail; admin?:
   const pastDue = Boolean(owed && owed.balance > 0 && order.dueDate && order.dueDate < todayIso());
   // "Paid another way" rows are bookkeeping for admins; dealers see what they paid and owe.
   const shown = admin ? payments : payments.filter((p) => p.status !== "superseded");
+  // Card fees actually charged (not on declined or voided attempts). On top of the order total.
+  const fees = payments.filter((p) => ["authorized", "captured", "pending_settlement", "settled"].includes(p.status)).reduce((s, p) => s + Number(p.fee), 0);
+  const brands = new Set(payments.map((p) => p.store).filter(Boolean)).size;
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-3">
@@ -68,8 +71,16 @@ export function OrderDetail({ detail, admin = false }: { detail: Detail; admin?:
             <h2 className="font-semibold">Payment</h2>
             {shown.map((p) => (
               <div key={p.id} className="flex justify-between gap-2">
-                <span>{methodLabel(p.method)}{p.last4 && ` …${p.last4}`}<span className="block text-xs text-muted">{paymentLabel(p.status)}{admin && p.transId && ` · ${p.transId}`}</span></span>
-                <span>{usd(Number(p.amount))}</span>
+                <span>
+                  {methodLabel(p.method)}{p.last4 && ` …${p.last4}`}
+                  <span className="block text-xs text-muted">
+                    {brands > 1 && p.store && `${storeName(p.store)} · `}{paymentLabel(p.status)}{admin && p.transId && ` · ${p.transId}`}
+                  </span>
+                </span>
+                <span className="text-right">
+                  {usd(Number(p.amount) + Number(p.fee))}
+                  {Number(p.fee) > 0 && <span className="block text-xs text-muted">incl. {usd(Number(p.fee))} card fee</span>}
+                </span>
               </div>
             ))}
             {Number(order.discountTotal) > 0 && (
@@ -80,9 +91,15 @@ export function OrderDetail({ detail, admin = false }: { detail: Detail; admin?:
                 <span>−{usd(Number(order.discountTotal))}</span>
               </div>
             )}
+            {fees > 0 && (
+              <div className="flex justify-between gap-2 border-t border-line pt-2 text-muted">
+                <span>Card fees</span>
+                <span>{usd(fees)}</span>
+              </div>
+            )}
             <div className="flex justify-between border-t border-line pt-2 font-semibold">
               <span>Total</span>
-              <span>{usd(Number(order.total))}</span>
+              <span>{usd(Number(order.total) + fees)}</span>
             </div>
             {owed && owed.balance > 0 && (
               <div className={`space-y-2 rounded-md px-3 py-2 ${pastDue ? "bg-red-50 text-red-800" : "bg-amber-50 text-amber-900"}`}>

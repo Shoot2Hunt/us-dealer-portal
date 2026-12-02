@@ -82,6 +82,8 @@ export type SiteSettings = {
 
 export type PaymentSettings = {
   enableCard: boolean;
+  /** Card fee added on top of card payments, as a percent (e.g. 3.5). 0 = none. */
+  cardFeePercent: number;
   enableAch: boolean;
   enableCheck: boolean;
   allowSplit: boolean;
@@ -151,7 +153,9 @@ export async function getPaymentSettings(): Promise<PaymentSettings> {
   const s = (await settings())?.payment;
   return {
     enableCard: s?.enableCard ?? true,
-    enableAch: s?.enableAch ?? true,
+    cardFeePercent: Math.min(10, Math.max(0, Number(s?.cardFeePercent ?? 3.5) || 0)),
+    // Off until eCheck.Net is approved on the brands' Authorize.net accounts.
+    enableAch: s?.enableAch ?? false,
     enableCheck: s?.enableCheck ?? true,
     allowSplit: s?.allowSplit ?? true,
     maxSplitParts: s?.maxSplitParts ?? 3,
