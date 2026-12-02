@@ -1,5 +1,6 @@
 "use server";
 
+import { checkCaptcha } from "@/lib/recaptcha";
 import { headers } from "next/headers";
 import { sign, stampAge } from "./stamp";
 import { z } from "zod";
@@ -35,6 +36,8 @@ export async function sendContactMessage(_: ContactState, form: FormData): Promi
   const age = stampAge(String(form.get("stamp") ?? ""));
   if (age === null || age > MAX_FORM_AGE_MS) return { error: "This form expired. Please reload the page and try again." };
   if (age < MIN_FILL_MS) return { ok: true };
+  const bot = await checkCaptcha("contact", form);
+  if (bot) return { error: bot };
 
   const parsed = schema.safeParse({
     name: form.get("name"),

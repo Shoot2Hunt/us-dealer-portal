@@ -4,7 +4,7 @@ import { requireAdmin } from "@/lib/auth/session";
 import { docsForRequests } from "@/lib/license-docs";
 import { storeName } from "@/lib/woo/stores";
 import { LicenseDocPreview } from "@/components/license-doc-preview";
-import { approveRequest, denyRequest } from "./actions";
+import { approveRequest, denyRequest } from "../actions";
 
 export default async function AdminRequestsPage() {
   const admin = await requireAdmin();

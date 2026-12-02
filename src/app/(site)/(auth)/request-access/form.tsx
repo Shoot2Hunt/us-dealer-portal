@@ -1,6 +1,7 @@
 "use client";
 
 import { startTransition, useActionState, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Captcha } from "@/components/captcha";
 import { requestAccess } from "../actions";
 import { PhoneInput } from "@/components/phone-input";
 import { FileField, type UploadedFile } from "@/components/file-field";
@@ -17,7 +18,7 @@ const MAX_FILE_BYTES = 4 * 1024 * 1024;
 type Fields = DraftFields;
 type Files = DraftFiles;
 
-export function RequestAccessForm({ brands, initialDraft }: { brands: { value: string; label: string }[]; initialDraft: Draft }) {
+export function RequestAccessForm({ brands, initialDraft, captchaKey }: { brands: { value: string; label: string }[]; initialDraft: Draft; captchaKey: string | null }) {
   const [state, dispatch, pending] = useActionState(requestAccess, undefined);
   // Starts from the draft cookie the server read, so a refresh keeps everything (draft.ts).
   const [fields, setFields] = useState<Fields>(initialDraft.fields);
@@ -71,6 +72,7 @@ export function RequestAccessForm({ brands, initialDraft }: { brands: { value: s
 
   return (
     <form onSubmit={submit} className="mt-5 space-y-4">
+      <Captcha siteKey={captchaKey} action="requestAccess" />
       <div>
         <label className="label" htmlFor="brandSlug">Brand you work with</label>
         <select className="input" id="brandSlug" name="brandSlug" required value={fields.brandSlug} onChange={(e) => set("brandSlug", e.target.value)}>

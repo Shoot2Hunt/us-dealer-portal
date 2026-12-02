@@ -48,7 +48,7 @@ const settings = cache(async () =>
     theme: ThemeSettings | null;
     header: Partial<HeaderSettings> | null;
     footer: Partial<FooterSettings> | null;
-    security: Partial<SecuritySettings> | null;
+    security: (Partial<Omit<SecuritySettings, "recaptcha">> & { recaptchaEnabled?: boolean; recaptchaSiteKey?: string; recaptchaMinScore?: number; recaptchaForms?: unknown[] }) | null;
     plugins: { analytics?: Record<string, unknown>; cookieConsent?: Record<string, unknown>; maintenance?: Record<string, unknown> } | null;
   } | null>(`{
     "site": *[_id == "siteSettings"][0]{portalName, "logoUrl": logo.asset->url, loginMessage, requestAccessIntro, welcomeMessage, supportEmail, supportPhone},
@@ -355,6 +355,8 @@ export type SecuritySettings = {
   lockoutMinutes: number;
   passwordMinLength: number;
   blockCommonPasswords: boolean;
+  /** Google reCAPTCHA v3 (Studio → Security → Bot protection). Use src/lib/recaptcha.ts, which also checks the secret key. */
+  recaptcha: { enabled: boolean; siteKey?: string; minScore: number; forms: string[] };
 };
 
 const clamp = (v: unknown, min: number, max: number, fallback: number) =>
@@ -374,6 +376,12 @@ export async function getSecuritySettings(): Promise<SecuritySettings> {
     lockoutMinutes: clamp(s?.lockoutMinutes, 5, 1440, 15),
     passwordMinLength: clamp(s?.passwordMinLength, 10, 64, 10),
     blockCommonPasswords: s?.blockCommonPasswords !== false,
+    recaptcha: {
+      enabled: s?.recaptchaEnabled === true,
+      siteKey: typeof s?.recaptchaSiteKey === "string" && /^[\w-]{20,60}$/.test(s.recaptchaSiteKey.trim()) ? s.recaptchaSiteKey.trim() : undefined,
+      minScore: typeof s?.recaptchaMinScore === "number" ? Math.min(0.9, Math.max(0.1, s.recaptchaMinScore)) : 0.5,
+      forms: Array.isArray(s?.recaptchaForms) ? s.recaptchaForms.filter((f: unknown): f is string => typeof f === "string") : ["login", "requestAccess", "forgotPassword", "contact"],
+    },
   };
 }
 

@@ -22,7 +22,7 @@ Studio edits show in the portal within 30 seconds (instantly if you add the opti
 
 ## How it works
 
-- **Access:** every page requires sign-in (`src/proxy.ts`). Dealers request access at `/request-access` and pick a brand. That brand's admins are emailed, verify the FFL/SOT at `/admin`, and approve. The dealer gets a one-time link to set their password.
+- **Access:** every page requires sign-in (`src/proxy.ts`). Dealers request access at `/request-access` and pick a brand. That brand's admins are emailed, verify the FFL/SOT at `/admin/requests`, and approve. The dealer gets a one-time link to set their password.
 - **Inventory:** WooCommerce webhooks plus a tiny WordPress plugin (`wordpress/dealer-portal-stock-ping.php`) push stock changes to `/api/webhooks/woo/<store>`. The portal re-reads the product from the store and updates Postgres. A cron re-syncs changed products every 15 minutes and does a full sync nightly. The inventory page polls every 10 seconds.
 - **Checkout:** stock is re-checked live against each store, prices come from Sanity (dealer price or brand discount), and SOT and state shipping rules are enforced. Payments run in a safe order: cards are **authorized**, eChecks debited, then cards **captured**. Any decline voids everything already done, so the dealer is never charged for a failed order.
 - **Orders:** one WooCommerce order per brand, with dealer prices as explicit line totals. Paid in full by card → **Processing**. Waiting on a check or ACH → **On hold**, released automatically when the eCheck settles (hourly cron) or when an admin marks the check received. Returned eChecks put the order back on hold and email the admin. WooCommerce status and tracking numbers flow back to the dealer's order page.

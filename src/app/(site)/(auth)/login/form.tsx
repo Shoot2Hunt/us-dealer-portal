@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import { useActionState } from "react";
+import { Captcha } from "@/components/captcha";
 import { login } from "../actions";
 
-export function LoginForm({ next }: { next: string }) {
+export function LoginForm({ next, captchaKey }: { next: string; captchaKey: string | null }) {
   const [state, action, pending] = useActionState(login, undefined);
   return (
     <form action={action} className="mt-5 space-y-4">
+      <Captcha siteKey={captchaKey} action="login" />
       <input type="hidden" name="next" value={next} />
       <div>
         <label className="label" htmlFor="email">Email</label>

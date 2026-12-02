@@ -1,13 +1,14 @@
 "use client";
 
 import { useActionState } from "react";
+import { Captcha } from "@/components/captcha";
 import { CONTACT_TOPICS } from "@/lib/contact";
 import { sendContactMessage } from "./actions";
 import { PhoneInput } from "@/components/phone-input";
 
 type Prefill = { name?: string; email?: string; company?: string; phone?: string };
 
-export function ContactForm({ stamp, prefill }: { stamp: string; prefill: Prefill }) {
+export function ContactForm({ stamp, prefill, captchaKey }: { stamp: string; prefill: Prefill; captchaKey: string | null }) {
   const [state, action, pending] = useActionState(sendContactMessage, undefined);
 
   if (state?.ok) {
@@ -24,6 +25,7 @@ export function ContactForm({ stamp, prefill }: { stamp: string; prefill: Prefil
 
   return (
     <form action={action} className="space-y-4">
+      <Captcha siteKey={captchaKey} action="contact" />
       <input type="hidden" name="stamp" value={stamp} />
       {/* Honeypot for bots: hidden from people and screen readers. */}
       <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">

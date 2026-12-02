@@ -1,9 +1,10 @@
 "use client";
 
 import { useActionState } from "react";
+import { Captcha } from "@/components/captcha";
 import { requestPasswordReset } from "../actions";
 
-export function ForgotPasswordForm() {
+export function ForgotPasswordForm({ captchaKey }: { captchaKey: string | null }) {
   const [state, action, pending] = useActionState(requestPasswordReset, undefined);
   if (state?.ok) {
     return (
@@ -15,6 +16,7 @@ export function ForgotPasswordForm() {
   }
   return (
     <form action={action} className="mt-5 space-y-4">
+      <Captcha siteKey={captchaKey} action="forgotPassword" />
       <div>
         <label className="label" htmlFor="email">Email</label>
         <input className="input" id="email" name="email" type="email" autoComplete="email" required />

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { User } from "@/lib/db";
 import { logout } from "@/app/(site)/(auth)/actions";
+import { can, isAdminRole } from "@/lib/auth/roles";
 
 /**
  * The signed-in user's name in the header. Hover (or tap/Tab to focus) opens a menu
@@ -28,6 +29,19 @@ export function UserMenu({ user, twoFactorOn }: { user: User; twoFactorOn: boole
             <p className="truncate font-medium">{user.name}</p>
             <p className="truncate text-xs text-muted">{user.email}</p>
           </div>
+          {isAdminRole(user.role) && (
+            <div className="border-b border-line py-1">
+              <Link href="/admin" role="menuitem" className={`${item} font-medium text-accent-dark`}>
+                <span className={`icon-[lucide--shield-check] ${icon} opacity-100`} aria-hidden="true" />Admin dashboard
+              </Link>
+              {can(user, "content.edit") && (
+                <a href="/studio" target="_blank" role="menuitem" className={item}>
+                  <span className={`icon-[lucide--pencil-ruler] ${icon}`} aria-hidden="true" />Edit content in Studio
+                  <span className={`icon-[lucide--external-link] ml-auto h-3.5 w-3.5 opacity-50`} aria-hidden="true" />
+                </a>
+              )}
+            </div>
+          )}
           <Link href="/account#profile" role="menuitem" className={item}><span className={`icon-[lucide--user-round] ${icon}`} aria-hidden="true" />Profile</Link>
           <Link href="/account#password" role="menuitem" className={item}><span className={`icon-[lucide--key-round] ${icon}`} aria-hidden="true" />Change password</Link>
           <Link href="/account#two-factor" role="menuitem" className={item}>

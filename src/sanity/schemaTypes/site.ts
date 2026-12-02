@@ -474,6 +474,13 @@ export const securitySettings = defineType({
     { name: "twoFactor", title: "Two-step verification" },
     { name: "sessions", title: "Sign-in" },
     { name: "passwords", title: "Passwords" },
+    {
+      name: "bots",
+      title: "Bot protection (Google reCAPTCHA v3)",
+      description:
+        "Invisible spam and bot check on the public forms. Get keys at google.com/recaptcha/admin (choose reCAPTCHA v3, add your domain). The site key goes here; the secret key goes in the RECAPTCHA_SECRET_KEY environment variable in Vercel, never here.",
+      options: { collapsible: true, collapsed: false },
+    },
   ],
   fields: [
     defineField({
@@ -522,6 +529,51 @@ export const securitySettings = defineType({
       fieldset: "passwords",
     }),
     defineField({ name: "blockCommonPasswords", title: "Block common passwords", type: "boolean", initialValue: true, fieldset: "passwords" }),
+    defineField({
+      name: "recaptchaEnabled",
+      title: "Turn on reCAPTCHA",
+      description: "Stays off until both the site key below and RECAPTCHA_SECRET_KEY are set, so a missing key never locks people out.",
+      type: "boolean",
+      initialValue: false,
+      fieldset: "bots",
+    }),
+    defineField({
+      name: "recaptchaSiteKey",
+      title: "Site key",
+      description: "The public key from Google (starts with 6L…).",
+      type: "string",
+      fieldset: "bots",
+      hidden: ({ parent }) => !(parent as { recaptchaEnabled?: boolean } | undefined)?.recaptchaEnabled,
+      validation: (r) => r.regex(/^[\w-]{20,60}$/).error("Paste the site key exactly as Google shows it"),
+    }),
+    defineField({
+      name: "recaptchaMinScore",
+      title: "Strictness",
+      description: "Google scores each visitor from 0.0 (bot) to 1.0 (person). Lower scores than this are blocked. 0.5 is Google's suggestion; raise it if spam gets through, lower it if real dealers are blocked.",
+      type: "number",
+      initialValue: 0.5,
+      fieldset: "bots",
+      hidden: ({ parent }) => !(parent as { recaptchaEnabled?: boolean } | undefined)?.recaptchaEnabled,
+      options: { list: [0.3, 0.5, 0.7, 0.9].map((v) => ({ title: v === 0.3 ? "0.3 · relaxed" : v === 0.5 ? "0.5 · recommended" : v === 0.7 ? "0.7 · strict" : "0.9 · very strict", value: v })), layout: "radio", direction: "horizontal" },
+    }),
+    defineField({
+      name: "recaptchaForms",
+      title: "Protect these forms",
+      type: "array",
+      of: [{ type: "string" }],
+      initialValue: ["login", "requestAccess", "forgotPassword", "contact"],
+      fieldset: "bots",
+      hidden: ({ parent }) => !(parent as { recaptchaEnabled?: boolean } | undefined)?.recaptchaEnabled,
+      options: {
+        list: [
+          { title: "Sign in", value: "login" },
+          { title: "Request access", value: "requestAccess" },
+          { title: "Forgot password", value: "forgotPassword" },
+          { title: "Contact", value: "contact" },
+        ],
+        layout: "grid",
+      },
+    }),
   ],
   preview: { prepare: () => ({ title: "Security" }) },
 });

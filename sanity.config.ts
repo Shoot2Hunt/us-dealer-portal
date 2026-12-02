@@ -24,6 +24,8 @@ import { QUICK_ACTION_RULES, quickHeaderActions } from "./src/sanity/components/
 import { DocumentListPane, type DocumentListOptions } from "./src/sanity/components/document-list-pane";
 import { fetchProductName, parseNewOverrideId, ProductsPane } from "./src/sanity/components/products-pane";
 import { PackageIcon } from "@sanity/icons/Package";
+import { ResetIcon } from "@sanity/icons/Reset";
+import { CachePane } from "./src/sanity/components/cache-pane";
 
 const PRODUCT_SETTINGS_TEMPLATE = "productOverride-for-product";
 
@@ -186,6 +188,7 @@ export default defineConfig({
             singleton(S, "securitySettings", "Security", LockIcon),
             singleton(S, "pluginSettings", "Plugins", PlugIcon),
             docList(S, "customPlugin", "Custom plugins", { type: "customPlugin" }, PlugIcon),
+            S.listItem().id("cache").title("Cache").icon(ResetIcon).child(S.component(CachePane).id("cache").title("Cache")),
           ]),
     }),
     visionTool({ defaultApiVersion: apiVersion }),

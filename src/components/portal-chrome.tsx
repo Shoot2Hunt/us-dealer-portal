@@ -11,6 +11,7 @@ import { IdleTimer } from "@/components/idle-timer";
 import { IDLE_MINUTES } from "@/lib/auth/token";
 import { SiteFooter } from "@/components/site-footer";
 import { UserMenu } from "@/components/user-menu";
+import { AdminBar } from "@/components/admin-bar";
 import { AnnouncementBars, HeaderSections } from "@/components/header-sections";
 import { PluginScripts, visibleApps } from "@/components/plugin-slots";
 import { getAnnouncements, getCustomPlugins } from "@/sanity/content";
@@ -154,6 +155,8 @@ export async function PortalChrome({ user, children, keepContentInMaintenance = 
 
   return (
     <CartProvider userId={user.id}>
+      {/* WordPress-style admin bar: admins only, above everything. */}
+      {admin && <AdminBar user={user} maintenance={maintenance.enabled} portalName={s.portalName ?? "Dealer Portal"} />}
       {/* Studio → Content → Announcements, on every page at the very top. */}
       {!blocked && <AnnouncementBars announcements={announcements} />}
       <HeaderSections {...sectionProps} position="above" />
@@ -191,11 +194,6 @@ export async function PortalChrome({ user, children, keepContentInMaintenance = 
                   <HeaderLink key={`${l.href}-${l.label}`} link={l} />
                 ),
               )}
-            {admin && (
-              <NavLink href="/admin" className="nav-link font-medium text-gold! hover:text-gold!">
-                <span className="icon-[lucide--shield-check] h-4 w-4" aria-hidden="true" /> Admin
-              </NavLink>
-            )}
           </nav>
           <div className="flex items-center gap-3 text-sm">
             {!blocked && <CartLink />}
@@ -204,13 +202,6 @@ export async function PortalChrome({ user, children, keepContentInMaintenance = 
         </div>
       </header>
       <HeaderSections {...sectionProps} position="below" />
-
-      {maintenance.enabled && admin && (
-        <div className="flex items-center justify-center gap-2 bg-amber-100 px-4 py-2 text-center text-sm text-amber-900">
-          <span className="icon-[lucide--wrench] h-4 w-4" aria-hidden="true" />
-          Maintenance mode is on: dealers see a maintenance notice. Turn it off in Studio → Plugins.
-        </div>
-      )}
 
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8">
         {blocked && !keepContentInMaintenance ? <MaintenanceNotice {...maintenance} /> : <PageTransition>{children}</PageTransition>}

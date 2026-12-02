@@ -45,6 +45,7 @@ export const CAPABILITIES = {
   "stores.sync": "See store sync status and run a full sync",
   "emails.view": "See and retry the email log",
   "content.edit": "Edit content in Sanity Studio",
+  "cache.purge": "Purge the site cache",
 } as const;
 export type Capability = keyof typeof CAPABILITIES;
 
@@ -61,7 +62,7 @@ const ADMIN_BASE: Capability[] = [
 const ROLE_CAPS: Record<Role, ReadonlySet<Capability>> = {
   dealer: new Set(["profile.edit"]),
   brand_admin: new Set(ADMIN_BASE),
-  admin: new Set([...ADMIN_BASE, "payments.view", "stores.sync"]),
+  admin: new Set([...ADMIN_BASE, "payments.view", "stores.sync", "cache.purge"]),
   super_admin: new Set(Object.keys(CAPABILITIES) as Capability[]),
 };
 

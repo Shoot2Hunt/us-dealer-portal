@@ -123,7 +123,7 @@ export function accessRequestToAdmins(r: RequestSummary) {
     blocks: [
       { p: `${r.name} from ${r.company} asked for dealer portal access through ${r.brandName}.` },
       requestDetails(r),
-      { button: { label: "Review the request", url: appUrl("/admin") } },
+      { button: { label: "Review the request", url: appUrl("/admin/requests") } },
       { note: "Verify the FFL (and SOT if they hold one) before approving. Uploaded files can be previewed on the review page." },
     ],
   });

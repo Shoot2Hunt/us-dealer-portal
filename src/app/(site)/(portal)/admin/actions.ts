@@ -62,6 +62,7 @@ export async function approveRequest(form: FormData) {
   await db().update(licenseDocuments).set({ userId: user.id }).where(eq(licenseDocuments.accessRequestId, id));
   await sendSetupLink(user, "onboarding.welcome", (setPasswordUrl) => welcomeApproved({ name: user.name, brandName: storeName(req.brandSlug), setPasswordUrl }));
   await audit(admin, "access_request.approve", `user:${user.id}`, { requestId: id, brand: req.brandSlug, email: req.email, sotVerified });
+  revalidatePath("/admin/requests");
   revalidatePath("/admin");
 }
 
@@ -76,6 +77,7 @@ export async function denyRequest(form: FormData) {
     await sendEmail({ to: req.email, kind: "access_request.denied", ...(await accessDenied({ name: req.name, brandName: storeName(req.brandSlug) })) });
   }
   await audit(admin, "access_request.deny", `request:${id}`, { brand: req.brandSlug, email: req.email });
+  revalidatePath("/admin/requests");
   revalidatePath("/admin");
 }
 

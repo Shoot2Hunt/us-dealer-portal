@@ -5,6 +5,7 @@ import { getSiteSettings, type SiteSettings } from "@/sanity/content";
 import { SiteFooter } from "@/components/site-footer";
 import { PortalChrome } from "@/components/portal-chrome";
 import { ContactForm } from "./form";
+import { captchaSiteKey } from "@/lib/recaptcha";
 import { formStamp } from "./stamp";
 
 export const metadata = { title: "Contact us" };
@@ -15,14 +16,14 @@ export const metadata = { title: "Contact us" };
  * a sign-in link.
  */
 export default async function ContactPage() {
-  const [user, s, stamp] = await Promise.all([getCurrentUser(), getSiteSettings(), formStamp()]);
+  const [user, s, stamp, captchaKey] = await Promise.all([getCurrentUser(), getSiteSettings(), formStamp(), captchaSiteKey("contact")]);
 
   if (user) {
     return (
       // The form keeps working during maintenance mode: it's how dealers reach you then.
       <PortalChrome user={user} keepContentInMaintenance>
         <div className="mx-auto max-w-5xl py-4">
-          <ContactContent user={user} s={s} stamp={stamp} />
+          <ContactContent user={user} s={s} stamp={stamp} captchaKey={captchaKey} />
         </div>
       </PortalChrome>
     );
@@ -42,20 +43,21 @@ export default async function ContactPage() {
       </header>
 
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-12">
-        <ContactContent user={null} s={s} stamp={stamp} />
+        <ContactContent user={null} s={s} stamp={stamp} captchaKey={captchaKey} />
       </main>
       <SiteFooter />
     </>
   );
 }
 
-function ContactContent({ user, s, stamp }: { user: User | null; s: SiteSettings; stamp: string }) {
+function ContactContent({ user, s, stamp, captchaKey }: { user: User | null; s: SiteSettings; stamp: string; captchaKey: string | null }) {
   return (
     <div className="grid animate-fade-up gap-10 md:grid-cols-[1fr_18rem]">
       <section className="card shadow-sm">
         <h1 className="text-3xl font-bold">Contact us</h1>
         <p className="mb-6 mt-2 text-sm text-muted">Questions about becoming a dealer, pricing or an order? Send us a message.</p>
         <ContactForm
+          captchaKey={captchaKey}
           stamp={stamp}
           prefill={user ? { name: user.name, email: user.email, company: user.company ?? undefined, phone: user.phone ?? undefined } : {}}
         />

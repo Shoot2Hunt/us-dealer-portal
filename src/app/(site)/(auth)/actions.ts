@@ -1,5 +1,6 @@
 "use server";
 
+import { checkCaptcha } from "@/lib/recaptcha";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
@@ -49,6 +50,8 @@ const failure = (scope: string, err: unknown): FormState => ({
 });
 
 export async function login(_: FormState, form: FormData): Promise<FormState> {
+  const bot = await checkCaptcha("login", form);
+  if (bot) return { error: bot };
   const email = String(form.get("email") ?? "").trim().toLowerCase();
   const password = String(form.get("password") ?? "");
   const next = safeNext(String(form.get("next") ?? ""));
@@ -162,6 +165,8 @@ const requestSchema = z.object({
 });
 
 export async function requestAccess(_: FormState, form: FormData): Promise<FormState> {
+  const bot = await checkCaptcha("requestAccess", form);
+  if (bot) return { error: bot };
   const parsed = requestSchema.safeParse({
     name: form.get("name"),
     email: form.get("email"),
@@ -220,6 +225,8 @@ export async function requestAccess(_: FormState, form: FormData): Promise<FormS
 const RESET_COOLDOWN_MS = 2 * 60 * 1000;
 
 export async function requestPasswordReset(_: FormState, form: FormData): Promise<FormState> {
+  const bot = await checkCaptcha("forgotPassword", form);
+  if (bot) return { error: bot };
   const parsed = z.email().safeParse(String(form.get("email") ?? "").trim().toLowerCase());
   if (!parsed.success) return { error: "Enter a valid email address." };
   const email = parsed.data;
