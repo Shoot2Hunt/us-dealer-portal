@@ -1,108 +1,25 @@
 import Link from "next/link";
-import { and, count, eq, gt, inArray, sql, type SQL } from "drizzle-orm";
-import { accessRequests, db, emailLog, orders, storeOrders, syncState, users, type User } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth/session";
-import { allBrands, can, roleLabel, type Capability } from "@/lib/auth/roles";
-import { getStore, STORES, storeName } from "@/lib/woo/stores";
+import { can } from "@/lib/auth/roles";
+import { getAdminDashboard } from "@/lib/admin-dashboard";
+import { storeName } from "@/lib/woo/stores";
 import { AdminBarPurge } from "@/components/admin-bar-purge";
 
 export const metadata = { title: "Admin" };
 
-/** A store counts as needing a look if its last sync errored or nothing came in for this long. */
-const STALE_MINUTES = 30;
-
-type Area = { href: string; title: string; description: string; icon: string; cap: Capability; count?: number; countLabel?: string; alert?: boolean };
-
-/** Never break the dashboard over a number. */
-const safe = <T,>(p: Promise<T>, fallback: T) => p.catch(() => fallback);
-const n = (rows: { n: number }[]) => rows[0]?.n ?? 0;
-
 /**
  * The admin home page: a summary of what needs attention, then every admin area this role
- * can use (src/lib/auth/roles.ts). Laid out like the Account page: menu on the left.
+ * can use. The sidebar comes from the admin layout.
  */
-/** The dashboard's numbers, scoped to what this admin can see. */
-async function dashboardData(admin: User) {
-  const everyBrand = allBrands(admin);
-  const brand = admin.brandSlug ?? "__none__";
-  // Brand admins only count orders that include their brand.
-  const myOrders: SQL | undefined = everyBrand
-    ? undefined
-    : sql`exists (select 1 from ${storeOrders} where ${storeOrders.orderId} = ${orders.id} and ${storeOrders.store} = ${brand})`;
-  const weekAgo = new Date(Date.now() - 7 * 864e5);
-
-  const [pending, dealers, ordersWeek, needAttention, failedEmails, syncRows] = await Promise.all([
-    can(admin, "requests.manage")
-      ? safe(db().select({ n: count() }).from(accessRequests).where(and(eq(accessRequests.status, "pending"), everyBrand ? undefined : eq(accessRequests.brandSlug, brand))).then(n), 0)
-      : 0,
-    safe(db().select({ n: count() }).from(users).where(and(eq(users.role, "dealer"), eq(users.status, "active"))).then(n), 0),
-    safe(db().select({ n: count() }).from(orders).where(and(gt(orders.createdAt, weekAgo), myOrders)).then(n), 0),
-    safe(db().select({ n: count() }).from(orders).where(and(inArray(orders.status, ["payment_problem", "failed"]), myOrders)).then(n), 0),
-    can(admin, "emails.view")
-      ? safe(db().select({ n: count() }).from(emailLog).where(and(eq(emailLog.status, "failed"), gt(emailLog.createdAt, weekAgo))).then(n), 0)
-      : 0,
-    can(admin, "stores.sync") ? safe(db().select().from(syncState), []) : [],
-  ]);
-
-  const staleBefore = new Date(Date.now() - STALE_MINUTES * 60_000);
-  const storesNeedingLook = can(admin, "stores.sync")
-    ? STORES.filter((s) => {
-        if (!getStore(s.key).url) return false; // not connected here
-        const st = syncRows.find((r) => r.store === s.key);
-        const last = [st?.lastSyncedAt, st?.lastWebhookAt].filter(Boolean).sort((a, b) => b!.getTime() - a!.getTime())[0];
-        return Boolean(st?.lastError) || !last || last < staleBefore;
-      })
-    : [];
-
-  return { everyBrand, brand, pending, dealers, ordersWeek, needAttention, failedEmails, storesNeedingLook };
-}
-
 export default async function AdminHomePage() {
   const admin = await requireAdmin();
-  const { everyBrand, brand, pending, dealers, ordersWeek, needAttention, failedEmails, storesNeedingLook } = await dashboardData(admin);
-
-  const areas: Area[] = [
-    { href: "/admin/requests", title: "Access requests", description: "Verify FFL/SOT and approve or deny new dealers.", icon: "icon-[lucide--user-plus]", cap: "requests.manage", count: pending, countLabel: "pending", alert: pending > 0 },
-    { href: "/admin/dealers", title: "Dealers & admins", description: "Dealer licences, brands, terms and status. Add and manage admins.", icon: "icon-[lucide--users]", cap: "dealers.view", count: dealers, countLabel: "active dealers" },
-    { href: "/admin/orders", title: "Orders", description: "Search, filter and manage orders, payments and shipping.", icon: "icon-[lucide--receipt-text]", cap: "orders.view", count: needAttention, countLabel: "need attention", alert: needAttention > 0 },
-    { href: "/admin/payments", title: "Payments", description: "Authorize.net connection and payment setup.", icon: "icon-[lucide--credit-card]", cap: "payments.view" },
-    { href: "/admin/sync", title: "Store sync", description: "Stock sync health for each brand store, and full syncs.", icon: "icon-[lucide--refresh-cw]", cap: "stores.sync", count: storesNeedingLook.length, countLabel: storesNeedingLook.length === 1 ? "store needs a look" : "stores need a look", alert: storesNeedingLook.length > 0 },
-    { href: "/admin/emails", title: "Email log", description: "Every email the portal sent, with failures to retry.", icon: "icon-[lucide--mail]", cap: "emails.view", count: failedEmails, countLabel: "failed this week", alert: failedEmails > 0 },
-  ];
-  const myAreas = areas.filter((a) => can(admin, a.cap));
-
-  const sections = [
-    ["overview", "Overview"],
-    ["manage", "Manage"],
-    ...(can(admin, "content.edit") || can(admin, "cache.purge") ? ([["content", "Content & tools"]] as const) : []),
-  ] as const;
+  const { everyBrand, brand, pending, dealers, ordersWeek, needAttention, failedEmails, storesNeedingLook, areas: myAreas } = await getAdminDashboard(admin);
 
   return (
-    <div className="grid gap-8 lg:grid-cols-[200px_1fr]">
-      <aside className="lg:sticky lg:top-24 lg:self-start">
-        <h1 className="text-2xl font-semibold tracking-tight">Admin</h1>
-        <p className="mt-1 text-xs text-muted">
-          {roleLabel(admin.role)}
-          {!everyBrand && admin.brandSlug && ` · ${storeName(admin.brandSlug)}`}
-        </p>
-        <nav className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-sm lg:flex-col">
-          {sections.map(([id, label]) => (
-            <a key={id} href={`#${id}`} className="text-muted hover:text-accent">{label}</a>
-          ))}
-          <span className="my-1 hidden border-t border-line lg:block" aria-hidden="true" />
-          {myAreas.map((a) => (
-            <Link key={a.href} href={a.href} className="inline-flex items-center gap-1.5 text-muted hover:text-accent">
-              {a.title}
-              {a.alert && <span className="h-1.5 w-1.5 rounded-full bg-red-600" aria-label="needs attention" />}
-            </Link>
-          ))}
-        </nav>
-      </aside>
-
       <div className="max-w-4xl space-y-8">
         <section id="overview" className="scroll-mt-24 space-y-4">
           <div>
-            <h2 className="text-lg font-semibold">Overview</h2>
+            <h1 className="text-2xl font-semibold tracking-tight">Overview</h1>
             <p className="text-sm text-muted">Welcome back, {admin.name.split(/\s+/)[0]}. {everyBrand ? "Across all brands." : `For ${storeName(brand)}.`}</p>
           </div>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -193,7 +110,6 @@ export default async function AdminHomePage() {
           </section>
         )}
       </div>
-    </div>
   );
 }
 

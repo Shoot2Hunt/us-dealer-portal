@@ -17,11 +17,11 @@ export const ROLE_INFO: Record<Role, { label: string; description: string }> = {
   dealer: { label: "Dealer", description: "Orders from the portal." },
   brand_admin: {
     label: "Brand admin",
-    description: "One brand only: handles its access requests, sees its dealers and orders, edits content in Studio.",
+    description: "One brand only: handles its access requests, sees its dealers and orders, picks its dealer products, edits content in Studio.",
   },
   admin: {
     label: "Admin",
-    description: "All brands: handles access requests, sees dealers, orders and payments, runs store syncs, edits content in Studio.",
+    description: "All brands: handles access requests, sees dealers, orders and payments, picks dealer products, runs store syncs, edits content in Studio.",
   },
   super_admin: {
     label: "Super admin",
@@ -43,6 +43,7 @@ export const CAPABILITIES = {
   "payments.view": "See the payments page",
   "payments.record": "Mark checks and invoices paid",
   "stores.sync": "See store sync status and run a full sync",
+  "catalog.manage": "Choose which products dealers see",
   "emails.view": "See and retry the email log",
   "content.edit": "Edit content in Sanity Studio",
   "cache.purge": "Purge the site cache",
@@ -56,6 +57,7 @@ const ADMIN_BASE: Capability[] = [
   "dealers.send_link",
   "orders.view",
   "orders.retry_store",
+  "catalog.manage",
   "content.edit",
 ];
 

@@ -1,6 +1,6 @@
 import "server-only";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
-import { db, inventory, stockAlerts, users } from "@/lib/db";
+import { db, inventory, productListings, stockAlerts, users } from "@/lib/db";
 import { appUrl, sendEmail } from "@/lib/email";
 import { backInStock } from "@/lib/email-templates";
 import { reportError } from "@/lib/errors";
@@ -68,6 +68,11 @@ export async function sendRestockAlerts(store: StoreKey, productId?: number): Pr
         and(eq(inventory.store, stockAlerts.store), eq(inventory.productId, stockAlerts.productId), eq(inventory.variationId, stockAlerts.variationId)),
       )
       .innerJoin(users, eq(users.id, stockAlerts.userId))
+      // Only products dealers can still see (Admin → Products); a hidden one waits until it's shown again.
+      .innerJoin(
+        productListings,
+        and(eq(productListings.store, stockAlerts.store), eq(productListings.productId, stockAlerts.productId), eq(productListings.listed, true)),
+      )
       .where(
         and(
           eq(stockAlerts.store, store),

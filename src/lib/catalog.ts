@@ -1,6 +1,6 @@
 import "server-only";
 import { and, eq, getTableColumns, inArray } from "drizzle-orm";
-import { db, inventory, type InventoryRow, type ProductAttribute, type ProductSpec, type User } from "@/lib/db";
+import { db, inventory, productListings, type InventoryRow, type ProductAttribute, type ProductSpec, type User } from "@/lib/db";
 import { getBrands, getProductOverrides, getPromotions, type Brand, type ProductOverride, type Promotion } from "@/sanity/content";
 import { bestPromotion, computePrice, isCurrent, type PriceReason } from "@/lib/pricing";
 import { hasCurrentSot } from "@/lib/auth/session";
@@ -47,21 +47,35 @@ export type CatalogContext = {
   tier: Tier | null;
   /** Promotions with an automatic % off (Studio → Promotions). */
   promotions: Promotion[];
+  /** Products staff chose to show dealers (Admin → Products), as listingKey(store, productId). */
+  listed: Set<string>;
 };
+
+/** Key for CatalogContext.listed. */
+export const listingKey = (store: string, productId: number) => `${store}:${productId}`;
+
+/** Only products ticked in Admin → Products are shown; everything else synced stays hidden. */
+const isListed = and(
+  eq(productListings.store, inventory.store),
+  eq(productListings.productId, inventory.productId),
+  eq(productListings.listed, true),
+);
 
 /** Pass the user so their volume tier is applied to prices. */
 export async function loadCatalogContext(user: User): Promise<CatalogContext> {
-  const [brands, overrides, tier, promotions] = await Promise.all([
+  const [brands, overrides, tier, promotions, listings] = await Promise.all([
     getBrands(),
     getProductOverrides(),
     user.role === "dealer" ? getTierStatus(user.id).then((s) => s.tier) : null,
     getPromotions(),
+    db().select({ store: productListings.store, productId: productListings.productId }).from(productListings).where(eq(productListings.listed, true)),
   ]);
   return {
     brands,
     overrides: overrideIndex(overrides),
     tier,
     promotions: promotions.filter((p) => p.percentOff > 0),
+    listed: new Set(listings.map((l) => listingKey(l.store, l.productId))),
   };
 }
 
@@ -81,6 +95,8 @@ const listColumns = Object.fromEntries(
 ) as { [K in keyof CatalogRow]: ReturnType<typeof getTableColumns<typeof inventory>>[K] };
 
 export function toCatalogItem(row: CatalogRow, user: User, ctx: CatalogContext): CatalogItem | null {
+  // Not chosen for dealers in Admin → Products: hidden everywhere, checkout included.
+  if (!ctx.listed.has(listingKey(row.store, row.productId))) return null;
   const brand = ctx.brands.find((b) => b.storeKey === row.store);
   // Match by WooCommerce product/variation id (unique, always present), then by SKU.
   const o = ctx.overrides.get(overrideKey.byId(row.store, row.productId, row.variationId)) ?? (row.sku ? ctx.overrides.get(overrideKey.bySku(row.store, row.sku)) : undefined);
@@ -134,6 +150,7 @@ export async function getCatalog(user: User, ctx?: CatalogContext): Promise<Cata
   const rows = await db()
     .select(listColumns)
     .from(inventory)
+    .innerJoin(productListings, isListed)
     .where(stores ? inArray(inventory.store, stores.length ? stores : ["__none__"]) : undefined);
   return rows
     .map((r) => toCatalogItem(r, user, c))

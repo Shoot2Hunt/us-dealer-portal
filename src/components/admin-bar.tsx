@@ -45,6 +45,7 @@ export async function AdminBar({ user, maintenance, portalName }: { user: User; 
     { href: "/admin/requests", label: "Access requests", icon: "icon-[lucide--user-plus]", cap: "requests.manage", badge: requests, tone: "bg-accent" },
     { href: "/admin/dealers", label: "Dealers", icon: "icon-[lucide--users]", cap: "dealers.view" },
     { href: "/admin/orders", label: "Orders", icon: "icon-[lucide--receipt-text]", cap: "orders.view" },
+    { href: "/admin/products", label: "Products", icon: "icon-[lucide--package-check]", cap: "catalog.manage" },
     { href: "/admin/payments", label: "Payments", icon: "icon-[lucide--credit-card]", cap: "payments.view" },
     { href: "/admin/sync", label: "Store sync", icon: "icon-[lucide--refresh-cw]", cap: "stores.sync" },
     { href: "/admin/emails", label: "Emails", icon: "icon-[lucide--mail]", cap: "emails.view", badge: emails, tone: "bg-red-600" },

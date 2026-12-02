@@ -218,6 +218,11 @@ export const inventory = pgTable(
     /** Visible, non-variation product attributes shown as specifications. */
     specs: jsonb("specs").$type<ProductSpec[]>().notNull().default([]),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    /**
+     * When a sync first imported this row. Null for rows already here when product picking
+     * started (Admin → Products), so only later arrivals count as "New". Never updated.
+     */
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
   },
   (t) => [uniqueIndex("inventory_store_product_variation").on(t.store, t.productId, t.variationId)],
 );
@@ -386,4 +391,23 @@ export const stockAlerts = pgTable(
     uniqueIndex("stock_alerts_user_item").on(t.userId, t.store, t.productId, t.variationId),
     index("stock_alerts_item").on(t.store, t.productId),
   ],
+);
+
+/**
+ * Which WooCommerce products dealers see (Admin → Products). Sync imports every product, but
+ * the portal only shows a product once staff tick it. One row per product (all its
+ * variations go together), kept apart from `inventory` so a decision survives the sync
+ * removing and re-adding the product. No row = new, not decided yet.
+ */
+export const productListings = pgTable(
+  "product_listings",
+  {
+    store: text("store").notNull(),
+    productId: integer("product_id").notNull(),
+    /** true = dealers see it; false = staff chose to keep it off the portal. */
+    listed: boolean("listed").notNull(),
+    decidedBy: uuid("decided_by"),
+    decidedAt: timestamp("decided_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("product_listings_store_product").on(t.store, t.productId)],
 );
