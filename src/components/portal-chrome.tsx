@@ -10,6 +10,7 @@ import { PageTransition } from "@/components/page-transition";
 import { IdleTimer } from "@/components/idle-timer";
 import { IDLE_MINUTES } from "@/lib/auth/token";
 import { SiteFooter } from "@/components/site-footer";
+import { BrandLogos } from "@/components/brand-logos";
 import { UserMenu } from "@/components/user-menu";
 import { AdminBar } from "@/components/admin-bar";
 import { AnnouncementBars, HeaderSections } from "@/components/header-sections";
@@ -45,8 +46,6 @@ const HEADER_STYLE = {
   solid: "border-accent bg-ink",
   accent: "border-accent-dark bg-accent",
 } as const;
-const MENU_ALIGN = { left: "", center: "justify-center", right: "justify-end" } as const;
-
 const isExternal = (href: string) => /^https?:\/\//.test(href);
 
 function HeaderLink({ link }: { link: NavItem }) {
@@ -164,38 +163,43 @@ export async function PortalChrome({ user, children, keepContentInMaintenance = 
         style={{ viewTransitionName: "site-header" }}
         className={`${header.sticky ? "sticky top-0" : "relative"} z-40 border-b-2 ${HEADER_STYLE[header.style]} text-white shadow-md shadow-ink/10`}
       >
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-8 gap-y-2 px-4 py-3">
-          <Link href="/" className="group flex items-center gap-2.5 font-display text-lg font-bold tracking-tight">
-            {header.showLogo &&
-              (s.logoUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={s.logoUrl} alt="" className="h-9 rounded-md bg-white px-1.5 py-1 transition-transform duration-300 group-hover:scale-105" />
-              ) : (
-                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-linear-to-br from-accent-light to-accent-dark shadow-sm transition-transform duration-300 group-hover:-rotate-6 group-hover:scale-110">
-                  <span className="icon-[lucide--warehouse] h-4.5 w-4.5" aria-hidden="true" />
-                </span>
-              ))}
-            <span className="transition-colors group-hover:text-accent-light">{s.portalName ?? "Dealer Portal"}</span>
-          </Link>
-          <nav className={`flex flex-1 flex-wrap items-center gap-5 text-sm ${MENU_ALIGN[header.menuAlign]}`}>
-            {!blocked &&
-              links.map((l) =>
-                l.href === BILLING_LINK.href && billing && billing.pastDue > 0 ? (
-                  <span key="billing" className="relative inline-flex items-center">
-                    <HeaderLink link={l} />
-                    <span
-                      className="ml-1.5 animate-pop-in rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white"
-                      title={`${billing.pastDue.toFixed(2)} past due`}
-                    >
-                      Past due
-                    </span>
-                  </span>
+        {/* Wider than the page content. Wide screens: name + menu left, brand logos centered, cart + account right. */}
+        <div className="mx-auto flex max-w-screen-2xl flex-wrap items-center gap-x-8 gap-y-2 px-4 py-3 lg:grid lg:grid-cols-[1fr_auto_1fr] lg:px-6">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-8 gap-y-2">
+            <Link href="/" className="group flex items-center gap-2.5 font-display text-lg font-bold tracking-tight">
+              {header.showLogo &&
+                (s.logoUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={s.logoUrl} alt="" className="h-9 rounded-md bg-white px-1.5 py-1 transition-transform duration-300 group-hover:scale-105" />
                 ) : (
-                  <HeaderLink key={`${l.href}-${l.label}`} link={l} />
-                ),
-              )}
-          </nav>
-          <div className="flex items-center gap-3 text-sm">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-linear-to-br from-accent-light to-accent-dark shadow-sm transition-transform duration-300 group-hover:-rotate-6 group-hover:scale-110">
+                    <span className="icon-[lucide--warehouse] h-4.5 w-4.5" aria-hidden="true" />
+                  </span>
+                ))}
+              <span className="transition-colors group-hover:text-accent-light">{s.portalName ?? "Dealer Portal"}</span>
+            </Link>
+            <nav className="flex flex-wrap items-center gap-5 text-sm">
+              {!blocked &&
+                links.map((l) =>
+                  l.href === BILLING_LINK.href && billing && billing.pastDue > 0 ? (
+                    <span key="billing" className="relative inline-flex items-center">
+                      <HeaderLink link={l} />
+                      <span
+                        className="ml-1.5 animate-pop-in rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white"
+                        title={`${billing.pastDue.toFixed(2)} past due`}
+                      >
+                        Past due
+                      </span>
+                    </span>
+                  ) : (
+                    <HeaderLink key={`${l.href}-${l.label}`} link={l} />
+                  ),
+                )}
+            </nav>
+          </div>
+          {/* The brands' logos, linking to their sites. */}
+          <BrandLogos />
+          <div className="ml-auto flex items-center justify-end gap-3 text-sm">
             {!blocked && <CartLink />}
             <UserMenu user={user} twoFactorOn={twoFactorEnabled(user)} />
           </div>

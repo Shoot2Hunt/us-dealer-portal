@@ -398,6 +398,8 @@ export const headerSettings = defineType({
       title: "Menu position",
       type: "string",
       group: "look",
+      description: "No longer used: the menu is always next to the logo, with brand logos centered and the cart on the right.",
+      hidden: true,
       initialValue: "left",
       options: { list: [{ title: "Next to the logo", value: "left" }, { title: "Centered", value: "center" }, { title: "Right", value: "right" }], layout: "radio", direction: "horizontal" },
     }),

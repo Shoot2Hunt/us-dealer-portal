@@ -5,6 +5,7 @@ import { PageContent, preparePage } from "@/components/page-content";
 import { getPage, getSiteSettings } from "@/sanity/content";
 import { LEGAL_PAGES, legalPage } from "@/lib/legal";
 import { SiteFooter } from "@/components/site-footer";
+import { BrandLogos } from "@/components/brand-logos";
 import { PageTransition } from "@/components/page-transition";
 
 /**
@@ -30,7 +31,8 @@ export default async function LegalPage({ params }: PageProps<"/legal/[slug]">) 
           <Link href="/" className="font-display text-lg font-bold tracking-tight transition-colors hover:text-accent-light">
             {s.portalName ?? "Dealer Portal"}
           </Link>
-          <Link href="/" transitionTypes={["nav-back"]} className="ml-auto inline-flex items-center gap-1.5 text-sm text-white/75 transition-colors hover:text-white">
+          <BrandLogos className="ml-auto border-white/15 lg:border-l lg:pl-3" />
+          <Link href="/" transitionTypes={["nav-back"]} className="ml-auto inline-flex lg:ml-0 items-center gap-1.5 text-sm text-white/75 transition-colors hover:text-white">
             <span className="icon-[lucide--arrow-left] h-4 w-4" aria-hidden="true" /> Back to portal
           </Link>
         </div>

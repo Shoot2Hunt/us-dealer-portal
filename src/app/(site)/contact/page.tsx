@@ -3,6 +3,7 @@ import { getCurrentUser } from "@/lib/auth/session";
 import type { User } from "@/lib/db";
 import { getSiteSettings, type SiteSettings } from "@/sanity/content";
 import { SiteFooter } from "@/components/site-footer";
+import { BrandLogos } from "@/components/brand-logos";
 import { PortalChrome } from "@/components/portal-chrome";
 import { ContactForm } from "./form";
 import { captchaSiteKey } from "@/lib/recaptcha";
@@ -36,7 +37,8 @@ export default async function ContactPage() {
           <Link href="/" className="font-display text-lg font-bold tracking-tight transition-colors hover:text-accent-light">
             {s.portalName ?? "Dealer Portal"}
           </Link>
-          <Link href="/login" transitionTypes={["nav-back"]} className="ml-auto inline-flex items-center gap-1.5 text-sm text-white/75 transition-colors hover:text-white">
+          <BrandLogos className="ml-auto border-white/15 lg:border-l lg:pl-3" />
+          <Link href="/login" transitionTypes={["nav-back"]} className="ml-auto inline-flex lg:ml-0 items-center gap-1.5 text-sm text-white/75 transition-colors hover:text-white">
             <span className="icon-[lucide--arrow-left] h-4 w-4" aria-hidden="true" /> Dealer sign in
           </Link>
         </div>

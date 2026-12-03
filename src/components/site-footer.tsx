@@ -1,17 +1,6 @@
 import Link from "next/link";
-import { getBrands, getFooterPages, getFooterSettings, getSiteSettings } from "@/sanity/content";
-import { getStore, isStoreKey, STORES } from "@/lib/woo/stores";
+import { getFooterPages, getFooterSettings, getSiteSettings } from "@/sanity/content";
 import { LEGAL_PAGES } from "@/lib/legal";
-
-/**
- * Built-in light-on-dark logos in /public/brands for the dark footer. A "Logo for dark
- * backgrounds" uploaded on the brand in Sanity takes priority over these.
- */
-const FOOTER_LOGOS: Record<string, string> = {
-  "unknown-suppressors": "/brands/unknown-suppressors.png",
-  "salmon-river-solutions": "/brands/salmon-river-solutions.png",
-  shoot2hunt: "/brands/shoot2hunt.webp",
-};
 
 /** Literal classes so Tailwind keeps the icons. */
 const SOCIAL_ICON: Record<string, string> = {
@@ -23,26 +12,12 @@ const SOCIAL_ICON: Record<string, string> = {
   website: "icon-[lucide--globe]",
 };
 
-/** Brand site: the URL set in Sanity, else the store's WooCommerce URL. */
-function brandWebsite(website: string | undefined, storeKey: string): string | null {
-  if (website) return website;
-  return isStoreKey(storeKey) ? getStore(storeKey).url || null : null;
-}
-
 const isExternal = (href: string) => /^https?:\/\//.test(href);
 
 export async function SiteFooter() {
-  const [s, brands, f, footerPages] = await Promise.all([getSiteSettings(), getBrands(), getFooterSettings(), getFooterPages()]);
+  // The brand logos are in the header navigation (src/components/brand-logos.tsx).
+  const [s, f, footerPages] = await Promise.all([getSiteSettings(), getFooterSettings(), getFooterPages()]);
   const portalName = s.portalName ?? "Dealer Portal";
-  // No brands in Sanity (or Sanity unreachable): fall back to the four built-in stores.
-  const sourced = brands.length
-    ? brands
-    : STORES.map((st) => ({ name: st.name, storeKey: st.key, active: true, logoUrl: undefined, footerLogoUrl: undefined, website: undefined }));
-  const sites = f.showBrands
-    ? sourced
-        .filter((b) => b.active)
-        .map((b) => ({ ...b, logo: b.footerLogoUrl ?? FOOTER_LOGOS[b.storeKey] ?? b.logoUrl, url: brandWebsite(b.website, b.storeKey) }))
-    : [];
   const year = String(new Date().getFullYear());
   const copyright = (f.copyright ?? `© {year} ${portalName}. All rights reserved.`).replaceAll("{year}", year);
 
@@ -65,9 +40,9 @@ export async function SiteFooter() {
     <footer className="relative mt-auto overflow-hidden border-t-2 border-accent bg-linear-to-br from-ink via-ink-soft to-header-end text-sm text-white">
       <div aria-hidden="true" className="pointer-events-none absolute -right-24 -top-24 h-56 w-56 rounded-full bg-accent/15 blur-3xl" />
 
-      <div className="relative mx-auto grid max-w-7xl gap-8 px-4 py-8 lg:grid-cols-12">
+      <div className="relative mx-auto grid max-w-screen-2xl gap-8 px-4 py-8 lg:px-6 lg:grid-cols-12">
         {/* Portal + support */}
-        <div className={`space-y-3 ${sites.length ? "lg:col-span-3" : "lg:col-span-5"}`}>
+        <div className="space-y-3 lg:col-span-5">
           <Link href="/" className="group inline-flex items-center gap-2.5 font-display text-lg font-bold tracking-tight">
             {s.logoUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
@@ -117,42 +92,9 @@ export async function SiteFooter() {
           )}
         </div>
 
-        {/* Brand sites */}
-        {sites.length > 0 && (
-          <div className={columns.length ? "lg:col-span-5" : "lg:col-span-9"}>
-            <h2 className={heading}>{f.brandsHeading}</h2>
-            <ul className="grid grid-cols-4 gap-2">
-              {sites.map((b) => {
-                const tile = (
-                  <span className="flex h-12 w-full items-center justify-center rounded-lg bg-white/5 p-2 ring-1 ring-white/10 transition duration-200 group-hover:-translate-y-0.5 group-hover:bg-white/10 group-hover:shadow-lg group-hover:shadow-accent/20 group-hover:ring-accent-light/40">
-                    {b.logo ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={b.logo} alt={b.name} loading="lazy" className="max-h-full max-w-full object-contain transition-transform duration-200 group-hover:scale-105" />
-                    ) : (
-                      <span className="text-center font-display text-xs font-bold text-white">{b.name}</span>
-                    )}
-                  </span>
-                );
-                return (
-                  <li key={b.storeKey}>
-                    {b.url ? (
-                      <a href={b.url} target="_blank" rel="noopener noreferrer" className="group block" title={`Visit ${b.name}`}>
-                        {tile}
-                        <span className="sr-only">(opens in a new tab)</span>
-                      </a>
-                    ) : (
-                      <div className="block">{tile}</div>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        )}
-
         {/* Link columns */}
         {columns.length > 0 && (
-          <div className={`grid grid-cols-2 gap-6 ${sites.length ? "lg:col-span-4" : "lg:col-span-7 sm:grid-cols-3"}`}>
+          <div className="grid grid-cols-2 gap-6 sm:grid-cols-3 lg:col-span-7">
             {columns.map((c) => (
               <div key={c.title}>
                 <h2 className={heading}>{c.title}</h2>
@@ -180,7 +122,7 @@ export async function SiteFooter() {
       </div>
 
       <div className="relative border-t border-white/10">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3 text-xs text-white/50">
+        <div className="mx-auto flex max-w-screen-2xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3 lg:px-6 text-xs text-white/50">
           <p>{copyright}</p>
         </div>
       </div>
