@@ -30,7 +30,7 @@ async function dashboardData(admin: User) {
     : sql`exists (select 1 from ${storeOrders} where ${storeOrders.orderId} = ${orders.id} and ${storeOrders.store} = ${brand})`;
   const weekAgo = new Date(Date.now() - 7 * 864e5);
 
-  const [pending, dealers, ordersWeek, needAttention, failedEmails, syncRows, newProducts] = await Promise.all([
+  const [pending, dealers, ordersWeek, needAttention, failedEmails, syncRows, newProducts, toApprove] = await Promise.all([
     can(admin, "requests.manage")
       ? safe(db().select({ n: count() }).from(accessRequests).where(and(eq(accessRequests.status, "pending"), everyBrand ? undefined : eq(accessRequests.brandSlug, brand))).then(n), 0)
       : 0,
@@ -42,6 +42,7 @@ async function dashboardData(admin: User) {
       : 0,
     can(admin, "stores.sync") ? safe(db().select().from(syncState), []) : [],
     can(admin, "catalog.manage") ? safe(newProductCount(admin), 0) : 0,
+    can(admin, "orders.approve") ? safe(db().select({ n: count() }).from(orders).where(eq(orders.status, "pending_approval")).then(n), 0) : 0,
   ]);
 
   const staleBefore = new Date(Date.now() - STALE_MINUTES * 60_000);
@@ -54,13 +55,14 @@ async function dashboardData(admin: User) {
       })
     : [];
 
-  return { everyBrand, brand, pending, dealers, ordersWeek, needAttention, failedEmails, storesNeedingLook, newProducts };
+  return { everyBrand, brand, pending, dealers, ordersWeek, needAttention, failedEmails, storesNeedingLook, newProducts, toApprove };
 }
 
 export const getAdminDashboard = cache(async (admin: User) => {
   const data = await dashboardData(admin);
-  const { pending, dealers, needAttention, failedEmails, storesNeedingLook, newProducts } = data;
+  const { pending, dealers, needAttention, failedEmails, storesNeedingLook, newProducts, toApprove } = data;
   const areas: AdminArea[] = [
+    { href: "/admin/approvals", title: "Order approvals", description: "Approve new orders to charge the card and release them to the brands.", icon: "icon-[lucide--clipboard-check]", cap: "orders.approve", count: toApprove, countLabel: toApprove === 1 ? "order to approve" : "orders to approve", alert: toApprove > 0 },
     { href: "/admin/requests", title: "Access requests", description: "Verify FFL/SOT and approve or deny new dealers.", icon: "icon-[lucide--user-plus]", cap: "requests.manage", count: pending, countLabel: "pending", alert: pending > 0 },
     { href: "/admin/dealers", title: "Dealers & admins", description: "Dealer licences, brands, terms and status. Add and manage admins.", icon: "icon-[lucide--users]", cap: "dealers.view", count: dealers, countLabel: "active dealers" },
     { href: "/admin/orders", title: "Orders", description: "Search, filter and manage orders, payments and shipping.", icon: "icon-[lucide--receipt-text]", cap: "orders.view", count: needAttention, countLabel: "need attention", alert: needAttention > 0 },

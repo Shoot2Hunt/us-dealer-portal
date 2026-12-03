@@ -13,7 +13,7 @@ export const metadata = { title: "Admin" };
  */
 export default async function AdminHomePage() {
   const admin = await requireAdmin();
-  const { everyBrand, brand, pending, dealers, ordersWeek, needAttention, failedEmails, storesNeedingLook, areas: myAreas } = await getAdminDashboard(admin);
+  const { everyBrand, brand, pending, dealers, ordersWeek, needAttention, failedEmails, storesNeedingLook, toApprove, areas: myAreas } = await getAdminDashboard(admin);
 
   return (
       <div className="max-w-4xl space-y-8">
@@ -23,6 +23,7 @@ export default async function AdminHomePage() {
             <p className="text-sm text-muted">Welcome back, {admin.name.split(/\s+/)[0]}. {everyBrand ? "Across all brands." : `For ${storeName(brand)}.`}</p>
           </div>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {can(admin, "orders.approve") && <Stat href="/admin/approvals" label="Orders to approve" value={toApprove} alert={toApprove > 0} icon="icon-[lucide--clipboard-check]" />}
             {can(admin, "requests.manage") && <Stat href="/admin/requests" label="Pending requests" value={pending} alert={pending > 0} icon="icon-[lucide--user-plus]" />}
             <Stat href="/admin/orders" label="Orders this week" value={ordersWeek} icon="icon-[lucide--shopping-bag]" />
             <Stat href="/admin/orders?status=payment_problem" label="Orders needing attention" value={needAttention} alert={needAttention > 0} icon="icon-[lucide--triangle-alert]" />

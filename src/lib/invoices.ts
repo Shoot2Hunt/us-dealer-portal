@@ -170,8 +170,16 @@ export type TermsStatus =
 /** Whether the dealer can choose "Invoice me" at checkout right now, and why not. */
 export async function getTermsStatus(user: User, enabled: boolean): Promise<TermsStatus> {
   if (!enabled || user.paymentTermsDays === null) return { approved: false };
-  const s = await getInvoices(user.id);
-  const owed = s.invoices.filter((i) => i.terms).reduce((sum, i) => sum + cents(i.balance), 0) / 100;
+  const [s, pending] = await Promise.all([
+    getInvoices(user.id),
+    // Orders waiting for approval aren't on the Billing page yet, but their invoice amounts still use up credit.
+    db()
+      .select({ amount: payments.amount })
+      .from(payments)
+      .innerJoin(orders, eq(orders.id, payments.orderId))
+      .where(and(eq(orders.userId, user.id), eq(orders.status, "pending_approval"), eq(payments.status, "invoiced"))),
+  ]);
+  const owed = (s.invoices.filter((i) => i.terms).reduce((sum, i) => sum + cents(i.balance), 0) + pending.reduce((sum, p) => sum + cents(p.amount), 0)) / 100;
   const creditLimit = user.creditLimit === null ? null : Number(user.creditLimit);
   const base = { approved: true as const, days: user.paymentTermsDays, dueDate: addDays(todayIso(), user.paymentTermsDays), creditLimit, owed };
   if (s.pastDue > 0) {

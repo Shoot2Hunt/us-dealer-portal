@@ -21,7 +21,7 @@ export const ROLE_INFO: Record<Role, { label: string; description: string }> = {
   },
   admin: {
     label: "Admin",
-    description: "All brands: handles access requests, sees dealers, orders and payments, picks dealer products, runs store syncs, edits content in Studio.",
+    description: "All brands: handles access requests, approves new orders, sees dealers, orders and payments, picks dealer products, runs store syncs, edits content in Studio.",
   },
   super_admin: {
     label: "Super admin",
@@ -39,6 +39,7 @@ export const CAPABILITIES = {
   "admins.manage": "Add, change and remove admins",
   "orders.view": "See orders",
   "orders.retry_store": "Retry sending an order to a store",
+  "orders.approve": "Approve or reject new orders (charges or voids the dealer's card)",
   "orders.edit": "Edit, bulk-update and cancel/refund orders",
   "payments.view": "See the payments page",
   "payments.record": "Mark checks and invoices paid",
@@ -64,7 +65,7 @@ const ADMIN_BASE: Capability[] = [
 const ROLE_CAPS: Record<Role, ReadonlySet<Capability>> = {
   dealer: new Set(["profile.edit"]),
   brand_admin: new Set(ADMIN_BASE),
-  admin: new Set([...ADMIN_BASE, "payments.view", "stores.sync", "cache.purge"]),
+  admin: new Set([...ADMIN_BASE, "orders.approve", "payments.view", "stores.sync", "cache.purge"]),
   super_admin: new Set(Object.keys(CAPABILITIES) as Capability[]),
 };
 

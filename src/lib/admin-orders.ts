@@ -8,7 +8,7 @@ import { updateWooOrderDetails, WOO_STATUS_FOR } from "@/lib/woo/orders";
 import { isStoreKey, storeName } from "@/lib/woo/stores";
 import { usd } from "@/lib/money";
 
-export const ORDER_STATUSES = ["processing", "awaiting_payment", "payment_problem", "failed", "cancelled"] as const;
+export const ORDER_STATUSES = ["pending_approval", "processing", "awaiting_payment", "payment_problem", "failed", "cancelled"] as const;
 export type OrderStatusValue = (typeof ORDER_STATUSES)[number];
 
 /** Payment states where money was taken and not given back: these block a delete. */
@@ -51,6 +51,15 @@ export async function bulkSetStatus(ids: string[], status: OrderStatusValue, opt
       continue;
     }
     if (order.status === status) continue;
+    // Approval captures the cards (src/lib/approve-order.ts), so it can't be skipped or redone by a status change.
+    if (order.status === "pending_approval") {
+      problems.push(`#${order.number} is waiting for approval. Approve or reject it on the Order approvals page.`);
+      continue;
+    }
+    if (status === "pending_approval") {
+      problems.push(`#${order.number}: only new orders can be pending approval.`);
+      continue;
+    }
     await db().update(orders).set({ status }).where(eq(orders.id, order.id));
     if (opts.syncWoo && WOO_STATUS_FOR[status]) await pushToWoo(order, { status: WOO_STATUS_FOR[status]! }, opts.by, problems);
     done.push(`#${order.number} → ${status.replace("_", " ")}`);

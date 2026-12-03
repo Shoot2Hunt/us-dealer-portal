@@ -18,6 +18,7 @@ export const roleEnum = pgEnum("role", ["dealer", "brand_admin", "admin", "super
 export const userStatusEnum = pgEnum("user_status", ["active", "suspended"]);
 export const requestStatusEnum = pgEnum("request_status", ["pending", "approved", "denied"]);
 export const orderStatusEnum = pgEnum("order_status", [
+  "pending_approval", // just placed: cards authorized (not charged), Woo orders On hold until staff approve
   "processing", // fully paid, sent to the brands
   "awaiting_payment", // check or eCheck not yet cleared; Woo orders On hold
   "payment_problem", // eCheck returned, etc.
@@ -266,6 +267,9 @@ export const orders = pgTable("orders", {
    * the brands) but still owe money, so they don't count toward volume tiers.
    */
   invoiceOpen: boolean("invoice_open").notNull().default(false),
+  /** When staff approved the order (Admin → Order approvals), and who. Null until then. */
+  approvedAt: timestamp("approved_at", { withTimezone: true }),
+  approvedBy: text("approved_by"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

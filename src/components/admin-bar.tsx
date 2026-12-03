@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { and, count, eq, gt } from "drizzle-orm";
-import { accessRequests, db, emailLog, type User } from "@/lib/db";
+import { accessRequests, db, emailLog, orders, type User } from "@/lib/db";
 import { allBrands, can, roleLabel, type Capability } from "@/lib/auth/roles";
 import { AdminBarPurge } from "./admin-bar-purge";
 
@@ -30,8 +30,16 @@ async function counts(user: User) {
         .then(([r]) => r?.n ?? 0)
         .catch(() => 0)
     : 0;
-  const [requests, emails] = await Promise.all([pending, failed]);
-  return { requests, emails };
+  const approve = can(user, "orders.approve")
+    ? db()
+        .select({ n: count() })
+        .from(orders)
+        .where(eq(orders.status, "pending_approval"))
+        .then(([r]) => r?.n ?? 0)
+        .catch(() => 0)
+    : 0;
+  const [requests, emails, approvals] = await Promise.all([pending, failed, approve]);
+  return { requests, emails, approvals };
 }
 
 /**
@@ -40,8 +48,9 @@ async function counts(user: User) {
  * "+ New" content in Studio, Purge cache, and a maintenance-mode warning.
  */
 export async function AdminBar({ user, maintenance, portalName }: { user: User; maintenance: boolean; portalName: string }) {
-  const { requests, emails } = await counts(user);
+  const { requests, emails, approvals } = await counts(user);
   const links: { href: string; label: string; icon: string; cap: Capability; badge?: number; tone?: string }[] = [
+    { href: "/admin/approvals", label: "Approvals", icon: "icon-[lucide--clipboard-check]", cap: "orders.approve", badge: approvals, tone: "bg-accent" },
     { href: "/admin/requests", label: "Access requests", icon: "icon-[lucide--user-plus]", cap: "requests.manage", badge: requests, tone: "bg-accent" },
     { href: "/admin/dealers", label: "Dealers", icon: "icon-[lucide--users]", cap: "dealers.view" },
     { href: "/admin/orders", label: "Orders", icon: "icon-[lucide--receipt-text]", cap: "orders.view" },

@@ -71,8 +71,12 @@ export function EditOrderForm({ order }: { order: EditableOrder }) {
             <div>
               <label className="label" htmlFor="status">Order status</label>
               <select id="status" name="status" className="input" value={status} onChange={(e) => setStatus(e.target.value)}>
-                {STATUSES.map((s) => <option key={s} value={s}>{orderStatusLabel(s)}</option>)}
+                {/* A pending order is approved on its order page (that charges the card), so here it can only stay pending or be cancelled. */}
+                {(order.status === "pending_approval" ? (["pending_approval", "cancelled"] as const) : STATUSES).map((s) => <option key={s} value={s}>{orderStatusLabel(s)}</option>)}
               </select>
+              {order.status === "pending_approval" && status === "pending_approval" && (
+                <p className="mt-1 text-xs text-muted">Approve or reject this order from its order page.</p>
+              )}
               {status === "cancelled" && order.status !== "cancelled" && (
                 <p className="mt-1 text-xs text-amber-800">Saving cancels the order: payments are voided in Authorize.net and the WooCommerce orders are cancelled.</p>
               )}

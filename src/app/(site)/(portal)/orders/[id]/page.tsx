@@ -13,6 +13,7 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
       {placed && (
         <div className="rounded-lg bg-green-50 px-4 py-3 text-sm text-green-900">
           Thanks — your order was placed. A confirmation email is on its way.
+          {detail.order.status === "pending_approval" && " We'll review it and email you once it's approved."}
         </div>
       )}
       <OrderDetail detail={detail} />

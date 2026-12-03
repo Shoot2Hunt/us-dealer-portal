@@ -1,4 +1,5 @@
 const ORDER: Record<string, [string, string]> = {
+  pending_approval: ["Pending approval", "bg-sky-50 text-sky-800"],
   processing: ["Processing", "bg-green-50 text-green-800"],
   awaiting_payment: ["Waiting for payment", "bg-amber-50 text-amber-800"],
   payment_problem: ["Payment problem", "bg-red-50 text-red-700"],

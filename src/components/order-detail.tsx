@@ -22,12 +22,14 @@ export function OrderDetail({ detail, admin = false }: { detail: Detail; admin?:
   const byStore = Map.groupBy(lines, (l) => l.store);
   const a = order.shippingAddress;
   const owed = ["failed", "cancelled"].includes(order.status) ? null : balanceOf(order, payments);
-  const pastDue = Boolean(owed && owed.balance > 0 && order.dueDate && order.dueDate < todayIso());
+  const pastDue = Boolean(owed && owed.balance > 0 && order.dueDate && order.dueDate < todayIso() && order.status !== "pending_approval");
   // "Paid another way" rows are bookkeeping for admins; dealers see what they paid and owe.
   const shown = admin ? payments : payments.filter((p) => p.status !== "superseded");
   // Card fees actually charged (not on declined or voided attempts). On top of the order total.
   const fees = payments.filter((p) => ["authorized", "captured", "pending_settlement", "settled"].includes(p.status)).reduce((s, p) => s + Number(p.fee), 0);
   const brands = new Set(payments.map((p) => p.store).filter(Boolean)).size;
+  // Nothing is billed until staff approve the order.
+  const pending = order.status === "pending_approval";
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-3">
@@ -35,6 +37,16 @@ export function OrderDetail({ detail, admin = false }: { detail: Detail; admin?:
         <OrderStatus status={order.status} />
         <span className="text-sm text-muted">{order.createdAt.toLocaleString()}</span>
       </div>
+      {pending && !admin && (
+        <p className="flex items-start gap-2 rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+          <span className="icon-[lucide--clock] mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>
+            We&apos;re reviewing this order. {payments.some((p) => p.method === "card" && p.status === "authorized") && "Your card is authorized but won't be charged until it's approved. "}
+            We&apos;ll email you when it&apos;s approved.
+          </span>
+        </p>
+      )}
+      {order.approvedAt && admin && <p className="text-xs text-muted">Approved {order.approvedAt.toLocaleString()} by {order.approvedBy}</p>}
 
       <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
         <div className="space-y-4">
@@ -107,15 +119,15 @@ export function OrderDetail({ detail, admin = false }: { detail: Detail; admin?:
                   <span>Balance due</span>
                   <span>{usd(owed.balance / 100)}</span>
                 </div>
-                <p className="text-xs">{order.dueDate ? `${pastDue ? "Was due" : "Due"} ${formatDue(order.dueDate)}` : "Due on receipt"}</p>
-                {!admin && (
+                <p className="text-xs">{pending ? "Payable once the order is approved" : order.dueDate ? `${pastDue ? "Was due" : "Due"} ${formatDue(order.dueDate)}` : "Due on receipt"}</p>
+                {!admin && !pending && (
                   <Link href={`/billing?pay=${order.id}`} className="btn-accent w-full justify-center text-sm">
                     <span className="icon-[lucide--credit-card] h-4 w-4" aria-hidden="true" /> Pay this invoice
                   </Link>
                 )}
               </div>
             )}
-            {owed && owed.clearing > 0 && <p className="text-xs text-muted">{usd(owed.clearing / 100)} is still clearing.</p>}
+            {owed && owed.clearing > 0 && <p className="text-xs text-muted">{usd(owed.clearing / 100)} {pending ? "is held until the order is approved" : "is still clearing"}.</p>}
           </div>
           <div className="card text-sm">
             <h2 className="mb-1 font-semibold">Ship to</h2>

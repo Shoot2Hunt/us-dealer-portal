@@ -7,6 +7,7 @@ import { OrderDetail } from "@/components/order-detail";
 import { storeName } from "@/lib/woo/stores";
 import { cancelOrder, markCheckReceived, retryStoreOrder } from "../../actions";
 import { usd } from "@/lib/money";
+import { ApprovalButtons } from "../../approvals/approval-buttons";
 
 const LIVE = new Set(["authorized", "captured", "pending_settlement"]);
 
@@ -26,6 +27,9 @@ export default async function AdminOrderPage({ params, searchParams }: PageProps
   const livePayments = detail.payments.filter((p) => LIVE.has(p.status));
   const cancelled = detail.order.status === "cancelled";
   const canCancel = canEdit && (!cancelled || livePayments.length > 0);
+  const pending = detail.order.status === "pending_approval";
+  const canApprove = pending && can(admin, "orders.approve");
+  const toCharge = detail.payments.filter((p) => p.method === "card" && p.status === "authorized").reduce((s, p) => s + Number(p.amount) + Number(p.fee), 0);
 
   const list = (v: string | string[] | undefined) => (Array.isArray(v) ? v : v ? [v] : []);
   const done = list(sp.done);
@@ -48,6 +52,18 @@ export default async function AdminOrderPage({ params, searchParams }: PageProps
         </div>
       )}
 
+      {pending && (
+        <div className="card flex flex-wrap items-start justify-between gap-3 border-sky-200 bg-sky-50">
+          <div className="text-sm text-sky-900">
+            <p className="font-semibold">Waiting for approval</p>
+            <p>
+              {toCharge > 0 ? `${usd(toCharge)} is authorized on the dealer's card and is charged when you approve. ` : ""}
+              The brands&apos; WooCommerce orders stay On hold until then.
+            </p>
+          </div>
+          {canApprove && <ApprovalButtons orderId={detail.order.id} number={detail.order.number} charge={toCharge > 0 ? usd(toCharge) : null} from="order" />}
+        </div>
+      )}
       {canEdit && (
         <div className="flex justify-end">
           <Link href={`/admin/orders/${detail.order.id}/edit`} className="btn-ghost inline-flex items-center gap-1.5">

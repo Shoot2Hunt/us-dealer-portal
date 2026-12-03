@@ -5,7 +5,7 @@ import { requireUser } from "@/lib/auth/session";
 import { OrderStatus, orderStatusLabel } from "@/components/status";
 import { usd } from "@/lib/money";
 
-const STATUSES = ["processing", "awaiting_payment", "payment_problem", "failed", "cancelled"] as const;
+const STATUSES = ["pending_approval", "processing", "awaiting_payment", "payment_problem", "failed", "cancelled"] as const;
 const PAGE_SIZE = 50;
 
 /** The dealer's own orders, with search, status chips and a date range. */

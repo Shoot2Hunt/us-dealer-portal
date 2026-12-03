@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { phoneField } from "@/lib/phone";
 import { cardholderSchema } from "@/lib/cardholder";
@@ -13,7 +13,7 @@ import {
   type Address,
   type User,
 } from "@/lib/db";
-import { authorizeCard, captureAuthorized, debitBank, merchantByKey, merchantForStore, voidTransaction, type Merchant, type OpaqueData } from "@/lib/authnet";
+import { authorizeCard, debitBank, merchantByKey, merchantForStore, voidTransaction, type Merchant, type OpaqueData } from "@/lib/authnet";
 import { cardFeeCents, feeLabel } from "@/lib/card-fee";
 import { licenseProblems } from "@/lib/auth/session";
 import { loadCatalogContext, shippingBlock, toCatalogItem } from "@/lib/catalog";
@@ -175,15 +175,16 @@ export async function placeOrder(user: User, input: CheckoutInput): Promise<Chec
   }
   const feeTotalCents = parts.reduce((s, p) => s + p.feeCents, 0);
 
-  // 4. Create the portal order. Anything left unpaid (terms or a mailed check) gets a due date
-  //    and shows on the dealer's Billing page. The order total is the goods; card fees are on
-  //    the payments.
+  // 4. Create the portal order, pending approval: staff approve it at Admin → Order approvals
+  //    (src/lib/approve-order.ts), which captures the cards. Anything left unpaid (terms or a
+  //    mailed check) gets a due date and shows on the dealer's Billing page once approved. The
+  //    order total is the goods; card fees are on the payments.
   const address: Address = input.shipping;
   const dueDate = terms?.approved ? terms.dueDate : parts.some((p) => p.method === "check") ? addDays(todayIso(), settings.checkDueDays) : null;
   const [order] = await db()
     .insert(orders)
     .values({
-      userId: user.id, status: "awaiting_payment", total: dollars(totalCents), shippingAddress: address, poNumber: input.poNumber, notes: input.notes,
+      userId: user.id, status: "pending_approval", total: dollars(totalCents), shippingAddress: address, poNumber: input.poNumber, notes: input.notes,
       discountCode: discount?.code ?? null, discountTotal: dollars(discount?.cents ?? 0), dueDate,
     })
     .returning();
@@ -191,8 +192,10 @@ export async function placeOrder(user: User, input: CheckoutInput): Promise<Chec
     lines.map((l) => ({ orderId: order.id, store: l.store, productId: l.productId, variationId: l.variationId, sku: l.sku, name: l.name, quantity: l.quantity, unitPrice: dollars(l.unitCents), discount: dollars(l.discountCents) })),
   );
 
-  // 5. Take payment. Cards are authorized first, then eChecks debited, then cards captured,
-  //    so any decline can be rolled back (in every brand's account) before anyone is charged.
+  // 5. Hold payment. Cards are only authorized: the funds are held but not charged until staff
+  //    approve the order, which captures them (a reject voids them). eCheck has no
+  //    authorize-only step, so ACH is debited now and voided if the order is rejected. Cards go
+  //    first so a declined eCheck can still roll everything back before anything is taken.
   const txCtx = (store: StoreKey) => ({
     invoiceNumber: `DP${order.number}`,
     description: `Dealer portal order #${order.number} (${storeName(store)})`,
@@ -233,33 +236,20 @@ export async function placeOrder(user: User, input: CheckoutInput): Promise<Chec
     if (!r.ok) return fail(`Bank payment declined for ${storeName(p.store)}: ${r.error}`, { ...base, status: "declined", transId: r.transId, error: r.error });
     done.push({ ...base, transId: r.transId, last4: r.last4, status: "pending_settlement" });
   }
-  for (const d of done.filter((x) => x.method === "card" && !x.error)) {
-    const r = await captureAuthorized(merchantByKey(d.merchant), d.transId!, (d.cents + d.feeCents) / 100);
-    if (!r.ok) return fail(`Card capture failed for ${storeName(d.store)}: ${r.error}`, { ...d, status: "declined", error: r.error });
-    d.status = "captured";
-  }
   for (const p of owing.filter((x) => x.method === "check")) done.push({ store: p.store, merchant: null, method: "check", cents: p.cents, feeCents: 0, status: "awaiting_check" });
   for (const p of owing.filter((x) => x.method === "terms")) done.push({ store: p.store, merchant: null, method: "terms", cents: p.cents, feeCents: 0, status: "invoiced" });
 
+  // The order stays pending_approval; approveOrder sets invoiceOpen and releases what's paid.
   if (done.length) await db().insert(payments).values(done.map(row));
-  // Net terms ship now and are paid later; checks and eChecks wait until the money clears.
-  const clear = (ds: Done[]) => ds.every((d) => d.status === "captured" || d.status === "invoiced");
-  const shipNow = clear(done);
-  await db()
-    .update(orders)
-    .set({ status: shipNow ? "processing" : "awaiting_payment", invoiceOpen: termsCents > 0 })
-    .where(eq(orders.id, order.id));
 
-  // 6. One WooCommerce order per brand, each with only its own payment. A brand whose payment
-  //    is done ships now even if another brand is still waiting on a check. Payment is already
-  //    taken, so failures here are recorded for an admin to retry, not shown as a failed checkout.
+  // 6. One WooCommerce order per brand, each with only its own payment, all On hold (which
+  //    reserves the stock) until the order is approved. Payment is already held, so failures
+  //    here are recorded for an admin to retry, not shown as a failed checkout.
   const METHOD_NAME = { ach: "ACH", card: "Card", check: "Check", terms: "Invoice" } as const;
   const feeName = `Card processing fee (${feeLabel(settings.cardFeePercent)})`;
   for (const [store, storeLines] of byStore) {
     const mine = done.filter((d) => d.store === store);
     const subtotal = dollars(storeLines.reduce((s, l) => s + l.unitCents * l.quantity - l.discountCents, 0));
-    const paid = mine.every((d) => d.status === "captured");
-    const release = clear(mine);
     const fee = mine.reduce((s, d) => s + d.feeCents, 0);
     const summary =
       mine
@@ -267,8 +257,8 @@ export async function placeOrder(user: User, input: CheckoutInput): Promise<Chec
         .join(" + ") || "Nothing owed (fully discounted)";
     try {
       const wooOrder = await createWooOrder({
-        storeKey: store, user, address, portalOrderId: order.id, portalOrderNumber: order.number, poNumber: input.poNumber, paid, release,
-        paymentSummary: release ? (paid ? summary : `${summary} — OK to ship, dealer pays the invoice through the portal`) : `${summary} — waiting for payment to clear`,
+        storeKey: store, user, address, portalOrderId: order.id, portalOrderNumber: order.number, poNumber: input.poNumber, paid: false, release: false,
+        paymentSummary: `${summary} — waiting for approval in the dealer portal. Do not ship yet.`,
         discountCode: discount?.code,
         cardFee: fee ? { label: feeName, amount: dollars(fee) } : undefined,
         lines: storeLines.map((l) => ({ productId: l.productId, variationId: l.variationId, quantity: l.quantity, unitPrice: dollars(l.unitCents), discount: dollars(l.discountCents) })),
@@ -281,12 +271,15 @@ export async function placeOrder(user: User, input: CheckoutInput): Promise<Chec
     }
   }
 
-  const waiting = [...byStore.keys()].filter((s) => !clear(done.filter((d) => d.store === s)));
-  const invoiceNote =
-    (termsCents && dueDate ? ` $${dollars(termsCents)} is invoiced, due ${formatDue(dueDate)}. Pay any time on the Billing page: ${appUrl("/billing")}` : "") +
-    (waiting.length ? ` ${waiting.map(storeName).join(" and ")} ${waiting.length === 1 ? "ships" : "ship"} once your payment clears.` : "") +
+  const cardCents = done.filter((d) => d.method === "card").reduce((s, d) => s + d.cents + d.feeCents, 0);
+  const achCents = done.filter((d) => d.method === "ach").reduce((s, d) => s + d.cents, 0);
+  const note =
+    " We'll review it and email you once it's approved." +
+    (cardCents ? ` Your card has been authorized for $${dollars(cardCents)} but won't be charged until then.` : "") +
+    (achCents ? ` Your $${dollars(achCents)} bank payment has been submitted and will be voided if the order isn't approved.` : "") +
+    (termsCents && dueDate ? ` $${dollars(termsCents)} will be invoiced, due ${formatDue(dueDate)}.` : "") +
     (feeTotalCents ? ` Includes a $${dollars(feeTotalCents)} card processing fee.` : "");
-  await notifyOrderPlaced(user, order.id, order.number, dollars(totalCents + feeTotalCents), [...byStore.keys()], invoiceNote, ctx.brands);
+  await notifyOrderPlaced(user, order.id, order.number, dollars(totalCents + feeTotalCents), [...byStore.keys()], note, ctx.brands);
   return { ok: true, orderId: order.id };
 }
 
@@ -302,11 +295,18 @@ async function notifyOrderPlaced(user: User, orderId: string, number: number, to
     });
   }
   const brandEmails = brands.filter((b) => stores.includes(b.storeKey)).flatMap((b) => b.notificationEmails ?? []);
-  await sendEmail({ kind: "order.brand_notice", to: brandEmails, subject: `New dealer order #${number} from ${user.company ?? user.name}`, text: appUrl(`/admin/orders/${orderId}`) });
+  const who = user.company ?? user.name;
+  await sendEmail({ kind: "order.brand_notice", to: brandEmails, subject: `New dealer order #${number} from ${who} (pending approval)`, text: appUrl(`/admin/orders/${orderId}`) });
+  await sendEmail({
+    kind: "order.needs_approval",
+    to: await adminNotifyEmails(),
+    subject: `Approve order #${number} from ${who} ($${total})`,
+    text: `A new dealer order is waiting for approval. Cards are authorized, not charged, until it's approved.\n\n${appUrl("/admin/approvals")}`,
+  });
 }
 
 /** Nothing left owing except an approved invoice amount, and nothing still clearing. */
-const isClear = (b: ReturnType<typeof balanceOf>) => b.balance - b.invoiced <= 0 && b.clearing <= 0;
+export const isClear = (b: ReturnType<typeof balanceOf>) => b.balance - b.invoiced <= 0 && b.clearing <= 0;
 
 /**
  * Call after any payment on an order changes (taken, settled, check received). Closes a
@@ -317,7 +317,8 @@ const isClear = (b: ReturnType<typeof balanceOf>) => b.balance - b.invoiced <= 0
  */
 export async function releaseIfPaid(orderId: string) {
   const [order] = await db().select().from(orders).where(eq(orders.id, orderId));
-  if (!order) return false;
+  // Nothing ships before staff approve the order; approveOrder calls this afterwards.
+  if (!order || order.status === "pending_approval") return false;
   const [ps, sos] = await Promise.all([
     db().select().from(payments).where(eq(payments.orderId, orderId)),
     db().select().from(storeOrders).where(eq(storeOrders.orderId, orderId)),
@@ -352,7 +353,12 @@ export async function releaseIfPaid(orderId: string) {
  */
 export async function markPaymentProblem(orderId: string, paymentId: number, reason: string) {
   const [payment] = await db().update(payments).set({ status: "returned", error: reason, updatedAt: new Date() }).where(eq(payments.id, paymentId)).returning();
-  const [order] = await db().update(orders).set({ status: "payment_problem" }).where(eq(orders.id, orderId)).returning();
+  // A pending order keeps waiting for approval (approving it then marks the problem).
+  const [order] = await db()
+    .update(orders)
+    .set({ status: sql`case when ${orders.status} = 'pending_approval' then ${orders.status} else 'payment_problem' end` })
+    .where(eq(orders.id, orderId))
+    .returning();
   const sos = await db().select().from(storeOrders).where(eq(storeOrders.orderId, orderId));
   for (const so of sos) {
     if (payment?.store && so.store !== payment.store) continue;
