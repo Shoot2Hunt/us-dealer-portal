@@ -1,8 +1,11 @@
 import "server-only";
-import { and, asc, count, desc, eq, ilike, isNull, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import { db, inventory, productListings, type User } from "@/lib/db";
 import { allBrands } from "@/lib/auth/roles";
-import { isStoreKey } from "@/lib/woo/stores";
+import { isStoreKey, STORES } from "@/lib/woo/stores";
+
+/** Only this portal's stores; rows left from any other store's old sync are ignored. */
+const portalStores = () => inArray(inventory.store, STORES.map((s) => s.key));
 
 /**
  * Admin → Products: which synced WooCommerce products dealers see. Sync imports everything;
@@ -70,7 +73,7 @@ function grouped(f: Omit<ProductFilters, "view">) {
     })
     .from(inventory)
     .leftJoin(productListings, and(eq(productListings.store, inventory.store), eq(productListings.productId, inventory.productId)))
-    .where(f.brand ? eq(inventory.store, f.brand) : undefined)
+    .where(and(portalStores(), f.brand ? eq(inventory.store, f.brand) : undefined))
     .groupBy(inventory.store, inventory.productId, productListings.listed)
     .having(having.length ? and(...having) : undefined);
 }
@@ -165,7 +168,7 @@ export async function newProductCount(admin: User): Promise<number> {
     .select({ store: inventory.store })
     .from(inventory)
     .leftJoin(productListings, and(eq(productListings.store, inventory.store), eq(productListings.productId, inventory.productId)))
-    .where(and(isNull(productListings.listed), brand))
+    .where(and(isNull(productListings.listed), portalStores(), brand))
     .groupBy(inventory.store, inventory.productId)
     .having(arrivedLater)
     .as("n");

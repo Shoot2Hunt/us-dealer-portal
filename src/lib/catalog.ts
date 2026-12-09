@@ -80,12 +80,13 @@ export async function loadCatalogContext(user: User): Promise<CatalogContext> {
   };
 }
 
-function visibleStores(user: User, ctx: CatalogContext): string[] | null {
+/** The stores this portal sells (src/lib/brands.ts). Rows synced earlier from any other store stay hidden. */
+const PORTAL_STORES: string[] = BRANDS.map((b) => b.key);
+
+function visibleStores(user: User, ctx: CatalogContext): string[] {
   const inactive = new Set(ctx.brands.filter((b) => !b.active).map((b) => b.storeKey));
-  const allowed = user.allowedBrands?.length ? user.allowedBrands : null;
-  if (!allowed && !inactive.size) return null; // everything
-  const all: string[] = BRANDS.map((b) => b.key);
-  return (allowed ?? all).filter((s) => !inactive.has(s));
+  const allowed = user.allowedBrands?.length ? user.allowedBrands : PORTAL_STORES;
+  return allowed.filter((s) => PORTAL_STORES.includes(s) && !inactive.has(s));
 }
 
 /** Columns the list view needs; the detail-page fields stay out of the 10-second poll. */
@@ -98,6 +99,8 @@ const listColumns = Object.fromEntries(
 export function toCatalogItem(row: CatalogRow, user: User, ctx: CatalogContext): CatalogItem | null {
   // Not chosen for dealers in Admin → Products: hidden everywhere, checkout included.
   if (!ctx.listed.has(listingKey(row.store, row.productId))) return null;
+  // Not one of this portal's brands (e.g. left over from an old sync): hidden everywhere.
+  if (!PORTAL_STORES.includes(row.store)) return null;
   const brand = ctx.brands.find((b) => b.storeKey === row.store);
   // Match by WooCommerce product/variation id (unique, always present), then by SKU.
   const o = ctx.overrides.get(overrideKey.byId(row.store, row.productId, row.variationId)) ?? (row.sku ? ctx.overrides.get(overrideKey.bySku(row.store, row.sku)) : undefined);
@@ -152,7 +155,7 @@ export async function getCatalog(user: User, ctx?: CatalogContext): Promise<Cata
     .select(listColumns)
     .from(inventory)
     .innerJoin(productListings, isListed)
-    .where(stores ? inArray(inventory.store, stores.length ? stores : ["__none__"]) : undefined);
+    .where(inArray(inventory.store, stores.length ? stores : ["__none__"]));
   return rows
     .map((r) => toCatalogItem(r, user, c))
     .filter((x): x is CatalogItem => x !== null)
@@ -193,7 +196,7 @@ export type ProductDetail = {
 export async function getProduct(user: User, store: string, productId: number): Promise<ProductDetail | null> {
   const ctx = await loadCatalogContext(user);
   const stores = visibleStores(user, ctx);
-  if (stores && !stores.includes(store)) return null;
+  if (!stores.includes(store)) return null;
 
   const rows = await db()
     .select()

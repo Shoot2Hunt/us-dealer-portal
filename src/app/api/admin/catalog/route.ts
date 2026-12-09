@@ -46,7 +46,7 @@ export async function POST(req: NextRequest) {
   if (!parsed.success) return NextResponse.json({ error: "bad request" }, { status: 400 });
   const f = parsed.data;
 
-  const where: SQL[] = [];
+  const where: SQL[] = [inArray(inventory.store, STORES.map((s) => s.key))];
   if (user.role === "brand_admin") where.push(eq(inventory.store, user.brandSlug ?? "__none__"));
   if (f.brand) where.push(eq(inventory.store, f.brand));
   if (f.q) {
