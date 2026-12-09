@@ -57,7 +57,7 @@ export function OrderDetail({ detail, admin = false }: { detail: Detail; admin?:
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <h2 className="font-semibold">{storeName(store)}</h2>
                   <span className="text-sm text-muted">
-                    {so?.wooStatus ? WOO_STATUS[so.wooStatus] ?? so.wooStatus : "Sending to brand…"}
+                    {so?.wooStatus ? WOO_STATUS[so.wooStatus] ?? (/dealer/i.test(so.wooStatus) ? "Dealer order" : so.wooStatus) : "Sending to brand…"}
                     {admin && so?.wooOrderId && ` · Woo #${so.wooOrderId}`}
                   </span>
                 </div>

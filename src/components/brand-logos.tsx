@@ -7,8 +7,6 @@ import { getStore, isStoreKey, STORES } from "@/lib/woo/stores";
  */
 const DARK_LOGOS: Record<string, string> = {
   "unknown-suppressors": "/brands/unknown-suppressors.png",
-  "salmon-river-solutions": "/brands/salmon-river-solutions.png",
-  shoot2hunt: "/brands/shoot2hunt.webp",
 };
 
 /** Brand site: the URL set in Sanity, else the store's WooCommerce URL. */
@@ -25,7 +23,7 @@ function brandWebsite(website: string | undefined, storeKey: string): string | n
 export async function BrandLogos({ className = "" }: { className?: string }) {
   const [brands, f] = await Promise.all([getBrands(), getFooterSettings()]);
   if (!f.showBrands) return null;
-  // No brands in Sanity (or Sanity unreachable): fall back to the four built-in stores.
+  // No brands in Sanity (or Sanity unreachable): fall back to the built-in stores (src/lib/brands.ts).
   const sourced = brands.length
     ? brands
     : STORES.map((st) => ({ name: st.name, storeKey: st.key, active: true, logoUrl: undefined, footerLogoUrl: undefined, website: undefined }));

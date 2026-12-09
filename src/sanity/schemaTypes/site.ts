@@ -150,7 +150,7 @@ export const menuLink = defineType({
     defineField({
       name: "url",
       title: "Web address",
-      description: "https://…, mailto:… or tel:…, or a portal path like /inventory?brand=shoot2hunt.",
+      description: "https://…, mailto:… or tel:…, or a portal path like /inventory?sale=1.",
       type: "string",
       hidden: isKind("url"),
       validation: (r) =>

@@ -58,14 +58,16 @@ export default async function DealersPage({ searchParams }: PageProps<"/admin/de
                 </label>
               </div>
             </div>
-            <div className="space-y-1">
-              <p className="font-medium">Brands (none checked = all)</p>
-              {STORES.map((s) => (
-                <label key={s.key} className="flex items-center gap-2">
-                  <input type="checkbox" name="allowedBrands" value={s.key} defaultChecked={d.allowedBrands?.includes(s.key)} /> {s.name}
-                </label>
-              ))}
-            </div>
+            {STORES.length > 1 && (
+              <div className="space-y-1">
+                <p className="font-medium">Brands (none checked = all)</p>
+                {STORES.map((s) => (
+                  <label key={s.key} className="flex items-center gap-2">
+                    <input type="checkbox" name="allowedBrands" value={s.key} defaultChecked={d.allowedBrands?.includes(s.key)} /> {s.name}
+                  </label>
+                ))}
+              </div>
+            )}
             </fieldset>
             <div className="flex flex-col gap-2">
               <select name="status" defaultValue={d.status} className="input" disabled={!canEdit}>

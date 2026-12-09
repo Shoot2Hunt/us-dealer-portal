@@ -3,6 +3,7 @@ import { cache } from "react";
 import { createClient } from "next-sanity";
 import { apiVersion, dataset, projectId } from "./env";
 import type { ThemeSettings } from "@/lib/theme";
+import { BRANDS } from "@/lib/brands";
 
 /**
  * Reads go straight to Sanity's live API, not its CDN. The CDN keeps answers for 60s+,
@@ -167,10 +168,15 @@ export async function getPaymentSettings(): Promise<PaymentSettings> {
   };
 }
 
+/**
+ * The Brands in Studio that this portal sells (src/lib/brands.ts). Brand documents for other
+ * stores, for example ones another portal shares this Sanity dataset with, are left out.
+ */
 export async function getBrands(): Promise<Brand[]> {
   return (
     (await q<Brand[]>(
-      `*[_type == "brand"] | order(sortOrder asc){name, storeKey, "active": coalesce(active, true), "logoUrl": logo.asset->url, "footerLogoUrl": footerLogo.asset->url, color, website, description, notificationEmails, dealerDiscountPercent, sotRequiredCategories, shippingRestrictions[]{categorySlug, states, message}}`,
+      `*[_type == "brand" && storeKey in $keys] | order(sortOrder asc){name, storeKey, "active": coalesce(active, true), "logoUrl": logo.asset->url, "footerLogoUrl": footerLogo.asset->url, color, website, description, notificationEmails, dealerDiscountPercent, sotRequiredCategories, shippingRestrictions[]{categorySlug, states, message}}`,
+      { keys: BRANDS.map((b) => b.key) },
     )) ?? []
   );
 }

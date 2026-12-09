@@ -40,7 +40,7 @@ export default async function ApprovalsPage({ searchParams }: PageProps<"/admin/
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Order approvals</h1>
         <p className="text-sm text-muted">
-          New orders wait here. Cards are authorized, not charged, until you approve; WooCommerce orders stay On hold. Authorizations expire after {AUTH_EXPIRES_DAYS} days.
+          New orders wait here. Cards are authorized, not charged, until you approve; WooCommerce orders wait as Dealer Orders. Authorizations expire after {AUTH_EXPIRES_DAYS} days.
         </p>
       </div>
 

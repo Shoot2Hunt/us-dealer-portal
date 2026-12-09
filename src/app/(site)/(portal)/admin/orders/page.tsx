@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { MULTI_BRAND } from "@/lib/brands";
 import { and, count, desc, eq, gte, ilike, inArray, lt, or, sql, type SQL } from "drizzle-orm";
 import { db, orders, storeOrders, users } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth/session";
@@ -114,7 +115,7 @@ export default async function AdminOrdersPage({ searchParams }: PageProps<"/admi
             <input id="q" name="q" defaultValue={q} className="input pl-9" placeholder="Order #, dealer, email, PO, Woo order #" />
           </div>
         </div>
-        {everyBrand && (
+        {everyBrand && MULTI_BRAND && (
           <div>
             <label className="label" htmlFor="brand">Brand</label>
             <select id="brand" name="brand" defaultValue={brand} className="input">

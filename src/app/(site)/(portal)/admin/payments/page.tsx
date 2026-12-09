@@ -185,7 +185,7 @@ export default async function PaymentsSetupPage() {
           <li>
             Add them in Vercel → Settings → Environment Variables (and <span className="font-mono">.env.local</span> for local testing), using that
             brand&apos;s names, for example:
-            <pre className="mt-2 overflow-x-auto rounded-md bg-panel p-3 font-mono text-xs">{[...STORES.filter((s) => s.key === "unknown-suppressors" || s.key === "salmon-river-solutions").flatMap((s) => {
+            <pre className="mt-2 overflow-x-auto rounded-md bg-panel p-3 font-mono text-xs">{[...STORES.flatMap((s) => {
               const n = merchantEnvNames(s.key);
               return [`# ${s.name}`, `${n.apiLoginId}=…`, `${n.transactionKey}=…`, `${n.clientKey}=…`, ""];
             }), `AUTHNET_ENV=sandbox        # "production" only for live keys (all brands)`, `CRON_SECRET=…              # any long random string`].join("\n")}</pre>

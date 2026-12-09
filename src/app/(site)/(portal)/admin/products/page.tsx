@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { MULTI_BRAND } from "@/lib/brands";
 import { requireCapability } from "@/lib/auth/session";
 import { allBrands } from "@/lib/auth/roles";
 import { getBrands } from "@/sanity/content";
@@ -66,7 +67,7 @@ export default async function AdminProductsPage({ searchParams }: PageProps<"/ad
             <input id="q" name="q" defaultValue={f.q} className="input pl-9" placeholder="Product name or SKU" />
           </div>
         </div>
-        {everyBrand && (
+        {everyBrand && MULTI_BRAND && (
           <div>
             <label className="label" htmlFor="brand">Brand</label>
             <select id="brand" name="brand" defaultValue={f.brand} className="input">

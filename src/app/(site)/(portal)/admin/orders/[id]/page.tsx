@@ -58,7 +58,7 @@ export default async function AdminOrderPage({ params, searchParams }: PageProps
             <p className="font-semibold">Waiting for approval</p>
             <p>
               {toCharge > 0 ? `${usd(toCharge)} is authorized on the dealer's card and is charged when you approve. ` : ""}
-              The brands&apos; WooCommerce orders stay On hold until then.
+              The brands&apos; WooCommerce orders stay as Dealer Orders until then.
             </p>
           </div>
           {canApprove && <ApprovalButtons orderId={detail.order.id} number={detail.order.number} charge={toCharge > 0 ? usd(toCharge) : null} from="order" />}

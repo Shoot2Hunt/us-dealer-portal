@@ -1,12 +1,6 @@
 import { defineArrayMember, defineField, defineType } from "sanity";
-
-/** Store keys, matching src/lib/woo/stores.ts (that file is server-only, so listed here too). */
-export const BRAND_OPTIONS = [
-  { title: "Unknown Suppressors", value: "unknown-suppressors" },
-  { title: "Unknown Munitions", value: "unknown-munitions" },
-  { title: "Salmon River Solutions", value: "salmon-river-solutions" },
-  { title: "Shoot2Hunt", value: "shoot2hunt" },
-];
+// Store keys, from the portal's one list of brands.
+import { BRAND_OPTIONS } from "../../lib/brands";
 
 /** "What does this apply to?" fields shared by promotions and discount codes. */
 const scopeFields = (what: string) => [

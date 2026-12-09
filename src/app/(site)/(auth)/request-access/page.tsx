@@ -18,7 +18,9 @@ export default async function RequestAccessPage() {
       <h1 className="text-lg font-semibold">Request dealer access</h1>
       <p className="mt-1 text-sm text-muted">
         {s.requestAccessIntro ??
-          "Choose the brand you work with. Their team will verify your license and email you a link to set your password."}
+          (options.length === 1
+            ? "Our team will verify your license and email you a link to set your password."
+            : "Choose the brand you work with. Their team will verify your license and email you a link to set your password.")}
       </p>
       <RequestAccessForm brands={options} initialDraft={draft} captchaKey={captchaKey} />
       <p className="mt-6 border-t border-line pt-4 text-sm text-muted">

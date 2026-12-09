@@ -18,9 +18,9 @@ export const roleEnum = pgEnum("role", ["dealer", "brand_admin", "admin", "super
 export const userStatusEnum = pgEnum("user_status", ["active", "suspended"]);
 export const requestStatusEnum = pgEnum("request_status", ["pending", "approved", "denied"]);
 export const orderStatusEnum = pgEnum("order_status", [
-  "pending_approval", // just placed: cards authorized (not charged), Woo orders On hold until staff approve
+  "pending_approval", // just placed: cards authorized (not charged), Woo orders are Dealer Orders until staff approve
   "processing", // fully paid, sent to the brands
-  "awaiting_payment", // check or eCheck not yet cleared; Woo orders On hold
+  "awaiting_payment", // check or eCheck not yet cleared; Woo orders still Dealer Orders
   "payment_problem", // eCheck returned, etc.
   "failed",
   "cancelled",

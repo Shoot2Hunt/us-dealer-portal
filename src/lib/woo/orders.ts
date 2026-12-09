@@ -1,7 +1,7 @@
 import "server-only";
 import { and, eq } from "drizzle-orm";
 import { db, storeCustomers, type Address, type User } from "@/lib/db";
-import { woo, type WooOrder } from "./client";
+import { woo, WooError, type WooOrder } from "./client";
 import { billingAddressFor } from "@/lib/billing";
 import { getStore, type StoreKey } from "./stores";
 
@@ -70,17 +70,76 @@ export type NewStoreOrder = {
   cardFee?: { label: string; amount: string };
 };
 
+/** The order status's name in WooCommerce, from the store's own plugin. The portal looks up its slug by this name. */
+export const DEALER_ORDER_STATUS_NAME = "Dealer Order";
+
+/** Found slugs (or null: the store has no such status), per store, for this server instance. */
+const dealerStatusCache = new Map<StoreKey, { slug: string | null; at: number }>();
+const CACHE_MS = 60 * 60_000;
+
 /**
- * Create the brand's WooCommerce order. Dealer prices are sent as explicit line totals.
- * Paid orders go to Processing; anything waiting on a check or eCheck goes On hold.
+ * The slug of the store's "Dealer Order" status (added by a plugin on the store, not by the
+ * portal), e.g. "dealer-order". WooCommerce lists every status with its name and slug at
+ * /reports/orders/totals. Null if the store has none, so callers fall back to On hold.
+ */
+export async function dealerOrderStatus(storeKey: StoreKey): Promise<string | null> {
+  const hit = dealerStatusCache.get(storeKey);
+  if (hit && Date.now() - hit.at < CACHE_MS) return hit.slug;
+  try {
+    const { data } = await woo<{ slug: string; name: string }[]>(getStore(storeKey), "/reports/orders/totals");
+    const want = DEALER_ORDER_STATUS_NAME.toLowerCase();
+    const slug = data.find((s) => s.name.trim().toLowerCase() === want)?.slug.replace(/^wc-/, "") ?? null;
+    dealerStatusCache.set(storeKey, { slug, at: Date.now() });
+    return slug;
+  } catch (err) {
+    console.error(`[woo] couldn't look up the ${DEALER_ORDER_STATUS_NAME} status for ${storeKey}`, err);
+    return hit?.slug ?? null;
+  }
+}
+
+/** Is the brand's WooCommerce order still held by the portal (a Dealer Order, On hold or Pending), waiting to go to Processing? */
+export async function isHeldWooStatus(storeKey: StoreKey, status: string | null | undefined): Promise<boolean> {
+  if (!status) return false;
+  if (status === "on-hold" || status === "pending") return true;
+  return status === (await dealerOrderStatus(storeKey));
+}
+
+/** WooCommerce refused the status (the store's Dealer Order plugin was turned off, say). */
+function statusRejected(err: unknown) {
+  if (!(err instanceof WooError) || err.status !== 400) return false;
+  const b = err.body as { code?: string; data?: { params?: Record<string, unknown> } } | null;
+  return b?.code === "rest_invalid_param" && Boolean(b.data?.params?.status);
+}
+
+/**
+ * Create the brand's WooCommerce order with the store's "Dealer Order" status. Dealer prices
+ * are sent as explicit line totals. Only an order created already paid or released (a retry
+ * after approval) goes straight to Processing. A store without that status gets On hold, with
+ * a note saying why.
  */
 export async function createWooOrder(o: NewStoreOrder): Promise<WooOrder> {
   const store = getStore(o.storeKey);
   const customerId = await ensureWooCustomer(o.storeKey, o.user, o.address);
+  if (o.paid || o.release) return postOrder(o, store, customerId, "processing");
+  const dealer = await dealerOrderStatus(o.storeKey);
+  if (dealer) {
+    try {
+      return await postOrder(o, store, customerId, dealer);
+    } catch (err) {
+      if (!statusRejected(err)) throw err;
+      dealerStatusCache.delete(o.storeKey);
+    }
+  }
+  const data = await postOrder(o, store, customerId, "on-hold");
+  await addOrderNote(o.storeKey, data.id, `Dealer portal: created On hold because this store has no "${DEALER_ORDER_STATUS_NAME}" order status.`);
+  return data;
+}
+
+async function postOrder(o: NewStoreOrder, store: ReturnType<typeof getStore>, customerId: number, status: string): Promise<WooOrder> {
   const { data } = await woo<WooOrder>(store, "/orders", {
     method: "POST",
     body: {
-      status: o.paid || o.release ? "processing" : "on-hold",
+      status,
       set_paid: o.paid,
       customer_id: customerId,
       payment_method: "dealer_portal",
@@ -104,6 +163,9 @@ export async function createWooOrder(o: NewStoreOrder): Promise<WooOrder> {
       // So the Woo order total matches what this brand's Authorize.net account charged.
       ...(o.cardFee && Number(o.cardFee.amount) > 0 ? { fee_lines: [{ name: o.cardFee.label, total: o.cardFee.amount, tax_status: "none" }] } : {}),
       meta_data: [
+        // Dealers are tax-exempt resellers: WooCommerce skips tax when it totals an order with
+        // this set, so the order matches what the portal charged (no tax).
+        { key: "is_vat_exempt", value: "yes" },
         { key: "_dealer_portal_order_id", value: o.portalOrderId },
         { key: "_dealer_portal_order_number", value: String(o.portalOrderNumber) },
         { key: "_dealer_portal_payment", value: o.paymentSummary },

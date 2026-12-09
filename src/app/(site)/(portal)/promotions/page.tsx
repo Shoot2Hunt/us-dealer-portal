@@ -3,15 +3,11 @@ import { requireUser } from "@/lib/auth/session";
 import { getPromotions, type Promotion } from "@/sanity/content";
 import { isCurrent } from "@/lib/pricing";
 import { categoryLabel } from "../inventory/filters";
+import { BRANDS } from "@/lib/brands";
 
 export const metadata = { title: "Promotions" };
 
-const BRAND_NAMES: Record<string, string> = {
-  "unknown-suppressors": "Unknown Suppressors",
-  "unknown-munitions": "Unknown Munitions",
-  "salmon-river-solutions": "Salmon River Solutions",
-  shoot2hunt: "Shoot2Hunt",
-};
+const BRAND_NAMES: Record<string, string> = Object.fromEntries(BRANDS.map((b) => [b.key, b.name]));
 
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 

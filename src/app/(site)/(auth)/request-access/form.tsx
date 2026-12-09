@@ -73,15 +73,20 @@ export function RequestAccessForm({ brands, initialDraft, captchaKey }: { brands
   return (
     <form onSubmit={submit} className="mt-5 space-y-4">
       <Captcha siteKey={captchaKey} action="requestAccess" />
-      <div>
-        <label className="label" htmlFor="brandSlug">Brand you work with</label>
-        <select className="input" id="brandSlug" name="brandSlug" required value={fields.brandSlug} onChange={(e) => set("brandSlug", e.target.value)}>
-          <option value="" disabled>Choose a brand</option>
-          {brands.map((b) => (
-            <option key={b.value} value={b.value}>{b.label}</option>
-          ))}
-        </select>
-      </div>
+      {/* A one-brand portal has nothing to choose: the request goes to that brand. */}
+      {brands.length === 1 ? (
+        <input type="hidden" name="brandSlug" value={brands[0]!.value} />
+      ) : (
+        <div>
+          <label className="label" htmlFor="brandSlug">Brand you work with</label>
+          <select className="input" id="brandSlug" name="brandSlug" required value={fields.brandSlug} onChange={(e) => set("brandSlug", e.target.value)}>
+            <option value="" disabled>Choose a brand</option>
+            {brands.map((b) => (
+              <option key={b.value} value={b.value}>{b.label}</option>
+            ))}
+          </select>
+        </div>
+      )}
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label className="label" htmlFor="name">Your name</label>

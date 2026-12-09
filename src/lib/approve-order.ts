@@ -5,7 +5,7 @@ import { captureAuthorized, merchantByKey } from "@/lib/authnet";
 import { cancelPortalOrder, type CancelResult } from "@/lib/cancel-order";
 import { isClear } from "@/lib/orders";
 import { balanceOf } from "@/lib/invoices";
-import { addOrderNote, setWooOrderStatus, updateWooOrderDetails } from "@/lib/woo/orders";
+import { addOrderNote, isHeldWooStatus, setWooOrderStatus, updateWooOrderDetails } from "@/lib/woo/orders";
 import { isStoreKey, storeName } from "@/lib/woo/stores";
 import { appUrl, sendEmail } from "@/lib/email";
 import { billingRecipients } from "@/lib/billing";
@@ -14,10 +14,10 @@ import { usd } from "@/lib/money";
 /*
  * Every new order waits for staff approval (status pending_approval). At checkout its cards
  * are only authorized, eChecks are debited (they have no authorize-only step) and each brand's
- * WooCommerce order is created On hold, which reserves the stock.
+ * WooCommerce order is created as a Dealer Order, which reserves the stock.
  *
  * Approving captures the cards, then releases each brand that is paid (or on net terms) to
- * ship, exactly as checkout used to. Brands waiting on a check or an eCheck stay On hold and
+ * ship, exactly as checkout used to. Brands waiting on a check or an eCheck stay a Dealer Order and
  * are released later by releaseIfPaid. Rejecting is a cancel: authorizations and eChecks are
  * voided and the WooCommerce orders are cancelled, which puts the stock back.
  *
@@ -74,13 +74,13 @@ export async function approveOrder(orderId: string, opts: { by: string }): Promi
   const sos = await db().select().from(storeOrders).where(eq(storeOrders.orderId, orderId));
   for (const so of sos) {
     if (!so.wooOrderId || !isStoreKey(so.store)) continue;
-    if (so.wooStatus !== "on-hold" && so.wooStatus !== "pending") continue;
+    if (!(await isHeldWooStatus(so.store, so.wooStatus))) continue;
     const mine = ps.filter((p) => p.store === so.store);
     const name = storeName(so.store);
     try {
       if (!isClear(balanceOf({ total: so.subtotal }, mine))) {
-        await addOrderNote(so.store, so.wooOrderId, `Dealer portal: order approved by ${opts.by}. Keep on hold until the payment clears.`);
-        done.push(`${name}: approved, on hold until the payment clears`);
+        await addOrderNote(so.store, so.wooOrderId, `Dealer portal: order approved by ${opts.by}. Do not ship until the payment clears (the portal moves it to Processing).`);
+        done.push(`${name}: approved, waiting for the payment to clear`);
         continue;
       }
       const note = `Dealer portal: order approved by ${opts.by}. OK to ship.`;

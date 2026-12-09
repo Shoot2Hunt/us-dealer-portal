@@ -421,7 +421,7 @@ export function CheckoutForm({
           <span>Total</span>
           <span key={total} className="animate-fade-in">{usd(total)}</span>
         </div>
-        <p className="text-xs text-muted">Shipping and any applicable tax are invoiced by each brand.</p>
+        <p className="text-xs text-muted">Dealer orders are tax-exempt. Shipping is invoiced separately.</p>
         {error && <p className="rounded bg-red-50 p-2 text-sm text-red-800">{error}</p>}
         <button className="btn-accent w-full" disabled={submitting || unpayable.length > 0}>{submitting ? "Placing order…" : "Place order"}</button>
         <p className="text-xs text-muted">Card and bank details go straight to Authorize.net and are never stored by the portal.</p>

@@ -1,22 +1,19 @@
 import "server-only";
+import { BRANDS } from "@/lib/brands";
 
 /**
- * The four WooCommerce stores. The `key` must match the brand's slug in Sanity.
- * Secrets come from env vars: WOO_<PREFIX>_URL, _KEY, _SECRET, _WEBHOOK_SECRET.
+ * The WooCommerce stores, one per brand in src/lib/brands.ts (edit the list there). The `key`
+ * must match the brand's slug in Sanity. Secrets come from env vars: WOO_<PREFIX>_URL, _KEY,
+ * _SECRET, _WEBHOOK_SECRET.
  */
-export const STORES = [
-  { key: "unknown-suppressors", name: "Unknown Suppressors", envPrefix: "UNKNOWN_SUPPRESSORS" },
-  { key: "unknown-munitions", name: "Unknown Munitions", envPrefix: "UNKNOWN_MUNITIONS" },
-  { key: "salmon-river-solutions", name: "Salmon River Solutions", envPrefix: "SALMON_RIVER" },
-  { key: "shoot2hunt", name: "Shoot2Hunt", envPrefix: "SHOOT2HUNT" },
-] as const;
+export const STORES = BRANDS;
 
 export type StoreKey = (typeof STORES)[number]["key"];
 
 export type StoreConfig = {
   key: StoreKey;
   name: string;
-  /** Env var prefix, e.g. UNKNOWN_MUNITIONS → WOO_UNKNOWN_MUNITIONS_URL. */
+  /** Env var prefix, e.g. UNKNOWN_SUPPRESSORS → WOO_UNKNOWN_SUPPRESSORS_URL. */
   envPrefix: string;
   url: string;
   consumerKey: string;

@@ -7,6 +7,7 @@ import useSWR from "swr";
 import type { CatalogItem } from "@/lib/catalog";
 import { flyToCart, useCart } from "@/components/cart";
 import { usd } from "@/lib/money";
+import { MULTI_BRAND } from "@/lib/brands";
 import {
   applyFilters, categoryLabel, countBy, DEFAULT_FILTERS, DEFAULT_PAGE_SIZE, filtersFromParams, filtersToQuery, pageList,
   SORT_OPTIONS, sortItems, STOCK_OPTIONS, VIEW_PAGE_SIZES, type Filters, type ViewMode,
@@ -117,11 +118,13 @@ export function InventoryTable({ initial, savedView }: { initial: Data; savedVie
       <div className="grid gap-6 md:grid-cols-[15rem_1fr]">
         {/* Filter sidebar */}
         <aside className={`${showFilters ? "block" : "hidden"} space-y-5 text-sm md:block`}>
-          <FilterSection title="Brand">
-            {[...brandNames.entries()].sort((a, b) => a[1].localeCompare(b[1])).map(([key, name]) => (
-              <CheckRow key={key} label={name} count={brandCounts.get(key) ?? 0} checked={filters.brands.includes(key)} onChange={() => toggle("brands", key)} />
-            ))}
-          </FilterSection>
+          {MULTI_BRAND && (
+            <FilterSection title="Brand">
+              {[...brandNames.entries()].sort((a, b) => a[1].localeCompare(b[1])).map(([key, name]) => (
+                <CheckRow key={key} label={name} count={brandCounts.get(key) ?? 0} checked={filters.brands.includes(key)} onChange={() => toggle("brands", key)} />
+              ))}
+            </FilterSection>
+          )}
 
           <CategoryFilter counts={catCounts} selected={filters.cats} onToggle={(c) => toggle("cats", c)} />
 
@@ -199,7 +202,7 @@ export function InventoryTable({ initial, savedView }: { initial: Data; savedVie
               <thead className="bg-linear-to-r from-panel to-accent-soft/60 text-left font-display text-xs uppercase tracking-wide text-muted">
                 <tr>
                   <th className="px-3 py-2">Product</th>
-                  <th className="px-3 py-2">Brand</th>
+                  {MULTI_BRAND && <th className="px-3 py-2">Brand</th>}
                   <th className="px-3 py-2">Stock</th>
                   <th className="px-3 py-2 text-right">Retail</th>
                   <th className="px-3 py-2 text-right">Dealer</th>
@@ -212,7 +215,7 @@ export function InventoryTable({ initial, savedView }: { initial: Data; savedVie
                 ))}
                 {!shown.length && (
                   <tr>
-                    <td colSpan={6} className="px-3 py-10 text-center text-muted">
+                    <td colSpan={MULTI_BRAND ? 6 : 5} className="px-3 py-10 text-center text-muted">
                       No products match these filters.{" "}
                       {chips.length > 0 && <button onClick={clearAll} className="text-accent hover:underline">Clear all filters</button>}
                     </td>
@@ -364,12 +367,14 @@ function Row({ item }: { item: CatalogItem }) {
           </div>
         </div>
       </td>
-      <td className="px-3 py-2 text-muted">
-        <span className="inline-flex items-center gap-1.5">
-          {item.brandColor && <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: item.brandColor }} aria-hidden="true" />}
-          {item.brandName}
-        </span>
-      </td>
+      {MULTI_BRAND && (
+        <td className="px-3 py-2 text-muted">
+          <span className="inline-flex items-center gap-1.5">
+            {item.brandColor && <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: item.brandColor }} aria-hidden="true" />}
+            {item.brandName}
+          </span>
+        </td>
+      )}
       <td className="px-3 py-2">
         {!item.inStock ? (
           <span className="badge bg-red-50 text-red-700">Out of stock</span>

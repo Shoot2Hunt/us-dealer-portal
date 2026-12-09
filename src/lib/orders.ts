@@ -19,7 +19,7 @@ import { licenseProblems } from "@/lib/auth/session";
 import { loadCatalogContext, shippingBlock, toCatalogItem } from "@/lib/catalog";
 import { getPaymentSettings } from "@/sanity/content";
 import { refreshProduct } from "@/lib/woo/sync";
-import { createWooOrder, setWooOrderStatus } from "@/lib/woo/orders";
+import { createWooOrder, isHeldWooStatus, setWooOrderStatus } from "@/lib/woo/orders";
 import { evaluateDiscount } from "@/lib/discounts";
 import { isStoreKey, storeName, STORES, type StoreKey } from "@/lib/woo/stores";
 import { adminNotifyEmails, appUrl, sendEmail } from "@/lib/email";
@@ -242,7 +242,7 @@ export async function placeOrder(user: User, input: CheckoutInput): Promise<Chec
   // The order stays pending_approval; approveOrder sets invoiceOpen and releases what's paid.
   if (done.length) await db().insert(payments).values(done.map(row));
 
-  // 6. One WooCommerce order per brand, each with only its own payment, all On hold (which
+  // 6. One WooCommerce order per brand, each with only its own payment, all Dealer Orders (which
   //    reserves the stock) until the order is approved. Payment is already held, so failures
   //    here are recorded for an admin to retry, not shown as a failed checkout.
   const METHOD_NAME = { ach: "ACH", card: "Card", check: "Check", terms: "Invoice" } as const;
@@ -333,7 +333,7 @@ export async function releaseIfPaid(orderId: string) {
   let released = false;
   for (const so of sos) {
     // Only orders the portal put on hold: never move a shipped (completed) order back.
-    if (!so.wooOrderId || !isStoreKey(so.store) || (so.wooStatus !== "on-hold" && so.wooStatus !== "pending")) continue;
+    if (!so.wooOrderId || !isStoreKey(so.store) || !(await isHeldWooStatus(so.store, so.wooStatus))) continue;
     const clear = perStore ? isClear(balanceOf({ total: so.subtotal }, ps.filter((p) => p.store === so.store))) : orderClear;
     if (!clear) continue;
     await setWooOrderStatus(so.store, so.wooOrderId, "processing", "Dealer portal: payment cleared — OK to ship.");

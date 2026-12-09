@@ -6,16 +6,11 @@ import { useClient } from "sanity";
 import { usePaneRouter } from "sanity/structure";
 import { SearchIcon } from "@sanity/icons/Search";
 import type { CatalogPage, CatalogRow } from "@/app/api/admin/catalog/route";
+import { BRANDS } from "../../lib/brands";
 
 const API_VERSION = "2026-11-01";
 const usd = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
-const BRANDS = [
-  { key: "unknown-suppressors", name: "Unknown Suppressors" },
-  { key: "unknown-munitions", name: "Unknown Munitions" },
-  { key: "salmon-river-solutions", name: "Salmon River Solutions" },
-  { key: "shoot2hunt", name: "Shoot2Hunt" },
-];
 
 // --- IDs for Product settings that don't exist yet ---------------------------------
 // "po-<store>-<productId>-<variationId>": WooCommerce ids are unique and every product has

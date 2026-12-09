@@ -1,6 +1,7 @@
 import { defineArrayMember, defineField, defineType } from "sanity";
 import { contactSubmission, footerSettings, headerSettings, menuLink, pluginSettings, securitySettings, themeSettings } from "./site";
 import { discountCode, promotion } from "./promotions";
+import { BRAND_OPTIONS } from "../../lib/brands";
 import { customPlugin } from "./plugins";
 import { DealerPriceInput } from "../components/product-pricing";
 import { CodeInput } from "../components/code-input";
@@ -103,16 +104,9 @@ export const brand = defineType({
     defineField({
       name: "storeKey",
       title: "Store key",
-      description: "Must match the store in the portal config: unknown-suppressors, unknown-munitions, salmon-river-solutions or shoot2hunt.",
+      description: "Must match a store in the portal's brand list (src/lib/brands.ts).",
       type: "string",
-      options: {
-        list: [
-          { title: "Unknown Suppressors", value: "unknown-suppressors" },
-          { title: "Unknown Munitions", value: "unknown-munitions" },
-          { title: "Salmon River Solutions", value: "salmon-river-solutions" },
-          { title: "Shoot2Hunt", value: "shoot2hunt" },
-        ],
-      },
+      options: { list: BRAND_OPTIONS },
       validation: (r) => r.required(),
     }),
     defineField({ name: "active", title: "Show in portal", type: "boolean", initialValue: true }),

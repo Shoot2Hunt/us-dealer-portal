@@ -5,6 +5,7 @@ import { getBrands, getProductOverrides, getPromotions, type Brand, type Product
 import { bestPromotion, computePrice, isCurrent, type PriceReason } from "@/lib/pricing";
 import { hasCurrentSot } from "@/lib/auth/session";
 import { storeName } from "@/lib/woo/stores";
+import { BRANDS } from "@/lib/brands";
 import { getTierStatus, type Tier } from "@/lib/tiers";
 
 /** What a dealer sees for one product or variation. Safe to send to the browser. */
@@ -83,7 +84,7 @@ function visibleStores(user: User, ctx: CatalogContext): string[] | null {
   const inactive = new Set(ctx.brands.filter((b) => !b.active).map((b) => b.storeKey));
   const allowed = user.allowedBrands?.length ? user.allowedBrands : null;
   if (!allowed && !inactive.size) return null; // everything
-  const all = ["unknown-suppressors", "unknown-munitions", "salmon-river-solutions", "shoot2hunt"];
+  const all: string[] = BRANDS.map((b) => b.key);
   return (allowed ?? all).filter((s) => !inactive.has(s));
 }
 
