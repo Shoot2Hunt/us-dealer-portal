@@ -1,5 +1,6 @@
 import "server-only";
 import { and, eq, inArray, sql } from "drizzle-orm";
+import { after } from "next/server";
 import { z } from "zod";
 import { phoneField } from "@/lib/phone";
 import { cardholderSchema } from "@/lib/cardholder";
@@ -84,9 +85,8 @@ export async function placeOrder(user: User, input: CheckoutInput): Promise<Chec
   const before = await db().select().from(inventory).where(inArray(inventory.id, ids));
   if (before.length !== new Set(ids).size) return { ok: false, error: "Some items are no longer available. Refresh your cart." };
   const products = new Map(before.map((r) => [`${r.store}:${r.productId}`, r]));
-  for (const r of products.values()) {
-    if (isStoreKey(r.store)) await refreshProduct(r.store, r.productId);
-  }
+  // All at once: one at a time, a big cart waited on each product's round trip in turn.
+  await Promise.all([...products.values()].map((r) => (isStoreKey(r.store) ? refreshProduct(r.store, r.productId) : null)));
   const rows = await db().select().from(inventory).where(inArray(inventory.id, ids));
   // Includes the dealer's volume tier, so checkout charges exactly what the inventory page showed.
   const ctx = await loadCatalogContext(user);
@@ -279,7 +279,8 @@ export async function placeOrder(user: User, input: CheckoutInput): Promise<Chec
     (achCents ? ` Your $${dollars(achCents)} bank payment has been submitted and will be voided if the order isn't approved.` : "") +
     (termsCents && dueDate ? ` $${dollars(termsCents)} will be invoiced, due ${formatDue(dueDate)}.` : "") +
     (feeTotalCents ? ` Includes a $${dollars(feeTotalCents)} card processing fee.` : "");
-  await notifyOrderPlaced(user, order.id, order.number, dollars(totalCents + feeTotalCents), [...byStore.keys()], note, ctx.brands);
+  // After the response: the dealer doesn't wait on the mail provider. sendEmail logs its own failures.
+  after(() => notifyOrderPlaced(user, order.id, order.number, dollars(totalCents + feeTotalCents), [...byStore.keys()], note, ctx.brands));
   return { ok: true, orderId: order.id };
 }
 

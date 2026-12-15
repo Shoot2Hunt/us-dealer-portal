@@ -76,6 +76,8 @@ export const DEALER_ORDER_STATUS_NAME = "Dealer Order";
 /** Found slugs (or null: the store has no such status), per store, for this server instance. */
 const dealerStatusCache = new Map<StoreKey, { slug: string | null; at: number }>();
 const CACHE_MS = 60 * 60_000;
+/** What the Dealer Order plugin normally registers; tried before looking the slug up. */
+const USUAL_DEALER_ORDER_SLUG = "dealer-order";
 
 /**
  * The slug of the store's "Dealer Order" status (added by a plugin on the store, not by the
@@ -121,10 +123,19 @@ export async function createWooOrder(o: NewStoreOrder): Promise<WooOrder> {
   const store = getStore(o.storeKey);
   const customerId = await ensureWooCustomer(o.storeKey, o.user, o.address);
   if (o.paid || o.release) return postOrder(o, store, customerId, "processing");
-  const dealer = await dealerOrderStatus(o.storeKey);
-  if (dealer) {
+  // The status lookup (/reports/orders/totals) is slow and its cache is per server instance, so
+  // a cold checkout tries the usual slug first and only looks it up if the store refuses it.
+  const hit = dealerStatusCache.get(o.storeKey);
+  const guess = hit && Date.now() - hit.at < CACHE_MS ? hit.slug : USUAL_DEALER_ORDER_SLUG;
+  const tried = new Set<string>();
+  for (const next of [async () => guess, () => dealerOrderStatus(o.storeKey)]) {
+    const slug = await next();
+    if (!slug || tried.has(slug)) continue;
+    tried.add(slug);
     try {
-      return await postOrder(o, store, customerId, dealer);
+      const data = await postOrder(o, store, customerId, slug);
+      dealerStatusCache.set(o.storeKey, { slug, at: Date.now() });
+      return data;
     } catch (err) {
       if (!statusRejected(err)) throw err;
       dealerStatusCache.delete(o.storeKey);
