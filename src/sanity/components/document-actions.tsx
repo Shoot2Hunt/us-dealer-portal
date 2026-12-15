@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback } from "react";
-import { useDocumentOperation, type DocumentFieldAction } from "sanity";
+import { getDraftId, getPublishedId, useDocumentOperation, useEditState, type DocumentFieldAction } from "sanity";
 import { useRouter } from "sanity/router";
 import { usePaneRouter } from "sanity/structure";
 import { TrashIcon } from "@sanity/icons/Trash";
@@ -21,16 +21,21 @@ const newId = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? c
  * Delete and duplicate for one document, shared by the header buttons and the list rows.
  * Delete removes both the draft and the published version, after a confirmation.
  */
-export function useQuickActions(publishedId: string, type: string, onDeleted?: () => void) {
+export function useQuickActions(documentId: string, type: string, onDeleted?: () => void) {
+  const publishedId = getPublishedId(documentId);
   const { delete: del, duplicate } = useDocumentOperation(publishedId, type);
+  const { draft } = useEditState(publishedId, type);
+  const hasDraft = !!draft;
   const { navigateIntent } = useRouter();
 
   const remove = useCallback(() => {
     if (del.disabled) return;
     if (!window.confirm("Delete this document? This removes the draft and the published version, and can't be undone.")) return;
-    del.execute();
+    // Name the draft explicitly: called with no list, Sanity deletes only the published
+    // version, which fails while a draft exists (and does nothing for a never-published draft).
+    del.execute(hasDraft ? [getDraftId(publishedId)] : []);
     onDeleted?.();
-  }, [del, onDeleted]);
+  }, [del, hasDraft, publishedId, onDeleted]);
 
   const copy = useCallback(() => {
     if (duplicate.disabled) return;
