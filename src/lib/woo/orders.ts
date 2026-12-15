@@ -1,4 +1,5 @@
 import "server-only";
+import { randomBytes } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { db, storeCustomers, type Address, type User } from "@/lib/db";
 import { woo, WooError, type WooOrder } from "./client";
@@ -40,6 +41,10 @@ export async function ensureWooCustomer(storeKey: StoreKey, user: User, address:
         first_name: address.firstName,
         last_name: address.lastName,
         username: user.email,
+        // Stores set not to generate account passwords refuse a customer without one ("Missing
+        // parameter(s): password"). Dealers don't log in to the store through the portal; they can
+        // use "Lost password" there if they ever want to.
+        password: randomBytes(24).toString("base64url"),
         billing: wooAddress(billingAddressFor(user) ?? address, user.billingEmail ?? user.email),
         shipping: wooAddress(address),
         meta_data: [{ key: "_dealer_portal_user_id", value: user.id }],

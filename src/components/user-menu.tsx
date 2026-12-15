@@ -42,13 +42,6 @@ export function UserMenu({ user, twoFactorOn }: { user: User; twoFactorOn: boole
               )}
             </div>
           )}
-          <Link href="/account#profile" role="menuitem" className={item}><span className={`icon-[lucide--user-round] ${icon}`} aria-hidden="true" />Profile</Link>
-          <Link href="/account#password" role="menuitem" className={item}><span className={`icon-[lucide--key-round] ${icon}`} aria-hidden="true" />Change password</Link>
-          <Link href="/account#two-factor" role="menuitem" className={item}>
-            <span className={`icon-[lucide--shield-check] ${icon}`} aria-hidden="true" />
-            Two-step verification
-            <span className={`badge ml-auto ${twoFactorOn ? "bg-green-100 text-green-800" : "bg-panel text-muted"}`}>{twoFactorOn ? "On" : "Off"}</span>
-          </Link>
           {user.role === "dealer" && <Link href="/orders" role="menuitem" className={item}><span className={`icon-[lucide--receipt-text] ${icon}`} aria-hidden="true" />Your orders</Link>}
           <form action={logout} className="border-t border-line">
             <button role="menuitem" className={`${item} w-full text-left text-muted hover:bg-red-50! hover:text-red-700!`}><span className={`icon-[lucide--log-out] ${icon}`} aria-hidden="true" />Sign out</button>
