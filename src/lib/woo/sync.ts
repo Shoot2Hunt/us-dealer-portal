@@ -7,6 +7,17 @@ import { sendRestockAlerts } from "@/lib/stock-alerts";
 
 type Row = typeof inventory.$inferInsert;
 
+/**
+ * Product statuses the portal imports. Private products are hidden from the public store but
+ * can still be sold to dealers (e.g. dealer-only or test items); like everything else they only
+ * show once ticked in Admin → Products.
+ */
+const SYNCED_STATUSES = new Set(["publish", "private"]);
+const isSynced = (p: WooProduct) => SYNCED_STATUSES.has(p.status);
+
+/** A private product has no public page on the store, so there is nothing to link dealers to. */
+const publicUrl = (p: WooProduct, url: string | undefined) => (p.status === "publish" ? url || null : null);
+
 /** Product-level fields for the detail page, shared by a product's variations. */
 function details(p: WooProduct) {
   return {
@@ -33,7 +44,7 @@ function productRow(store: StoreKey, p: WooProduct): Row {
     stockStatus: p.stock_status,
     retailPrice: p.price || p.regular_price || null,
     imageUrl: p.images[0]?.src ?? null,
-    permalink: p.permalink,
+    permalink: publicUrl(p, p.permalink),
     ...details(p),
     attributes: [],
     updatedAt: new Date(),
@@ -56,7 +67,7 @@ function variationRow(store: StoreKey, parent: WooProduct, v: WooVariation): Row
     stockStatus: v.stock_status,
     retailPrice: v.price || v.regular_price || null,
     imageUrl: v.image?.src ?? parent.images[0]?.src ?? null,
-    permalink: v.permalink || parent.permalink,
+    permalink: publicUrl(parent, v.permalink || parent.permalink),
     ...details(parent),
     // A variation's own description (often a one-liner) replaces the parent's short one.
     shortDescription: v.description?.trim() || parent.short_description?.trim() || null,
@@ -78,7 +89,7 @@ async function fetchVariations(store: StoreConfig, productId: number): Promise<W
 }
 
 async function rowsForProduct(store: StoreConfig, p: WooProduct): Promise<Row[]> {
-  if (p.status !== "publish") return [];
+  if (!isSynced(p)) return [];
   if (p.type === "variable") {
     const variations = await fetchVariations(store, p.id);
     return variations.filter((v) => v.status === "publish").map((v) => variationRow(store.key, p, v));
@@ -138,7 +149,7 @@ export async function refreshProduct(storeKey: StoreKey, id: number): Promise<vo
   }
   const rows = await rowsForProduct(store, product);
   await upsert(rows);
-  // Drop variations that no longer exist (or the whole product if unpublished).
+  // Drop variations that no longer exist (or the whole product if no longer published/private).
   const keep = rows.map((r) => r.variationId ?? 0);
   await db()
     .delete(inventory)
@@ -158,7 +169,7 @@ export async function removeProduct(storeKey: StoreKey, productId: number) {
 }
 
 /**
- * Sync a store. `full` re-reads every product and removes anything no longer published;
+ * Sync a store. `full` re-reads every product and removes anything no longer published/private;
  * otherwise only products modified since the last sync are read.
  */
 export async function syncStore(storeKey: StoreKey, { full = false } = {}): Promise<{ products: number; rows: number }> {
@@ -176,7 +187,8 @@ export async function syncStore(storeKey: StoreKey, { full = false } = {}): Prom
         query: {
           per_page: 100,
           page,
-          status: full ? "publish" : "any",
+          // WooCommerce filters on one status only, so read them all and keep the synced ones below.
+          status: "any",
           modified_after: since?.toISOString(),
           dates_are_gmt: since ? true : undefined,
         },
@@ -184,7 +196,7 @@ export async function syncStore(storeKey: StoreKey, { full = false } = {}): Prom
       for (const p of data) {
         products++;
         seen.add(p.id);
-        if (p.status !== "publish") {
+        if (!isSynced(p)) {
           await removeProduct(storeKey, p.id);
           continue;
         }
