@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { requireUser } from "@/lib/auth/session";
 import { acceptJsConfig, onlineStores } from "@/lib/authnet";
 import { formatDue, getInvoices, getTermsStatus } from "@/lib/invoices";
-import { getPaymentSettings } from "@/sanity/content";
+import { getPaymentSettings } from "@/lib/portal-data";
 import { usd } from "@/lib/money";
 import { PayInvoices, type InvoiceRow } from "./pay-invoices";
 import { BillingDetails } from "./billing-details";

@@ -425,3 +425,140 @@ export const productListings = pgTable(
   },
   (t) => [uniqueIndex("product_listings_store_product").on(t.store, t.productId)],
 );
+
+// ---------------------------------------------------------------- Admin-edited data
+// Edited in Studio through /api/admin/data (src/lib/admin-data). Kept here, not in Sanity,
+// because Sanity's free plan only has public datasets: anything stored there can be read by
+// anyone who knows the project ID. Ids are text: rows copied from Sanity keep their Sanity id.
+
+const editedTimestamps = {
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+};
+
+/** Payment, security and plugin settings: one JSON object per key. */
+export const portalSettings = pgTable("portal_settings", {
+  key: text("key").primaryKey(),
+  value: jsonb("value").$type<Record<string, unknown>>().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Messages from the contact form (Studio → Inbox). */
+export const contactMessages = pgTable(
+  "contact_messages",
+  {
+    id: text("id").primaryKey(),
+    status: text("status").notNull().default("new"),
+    internalNotes: text("internal_notes"),
+    submittedAt: timestamp("submitted_at", { withTimezone: true }).notNull().defaultNow(),
+    name: text("name").notNull(),
+    email: text("email").notNull(),
+    company: text("company"),
+    phone: text("phone"),
+    topic: text("topic"),
+    message: text("message").notNull(),
+    isDealer: boolean("is_dealer").notNull().default(false),
+    page: text("page"),
+    /** Hashed IP for rate limiting only. Never shown. */
+    ipHash: text("ip_hash"),
+    ...editedTimestamps,
+  },
+  (t) => [index("contact_messages_submitted_at").on(t.submittedAt), index("contact_messages_ip_hash").on(t.ipHash, t.submittedAt)],
+);
+
+/** Private codes dealers type at checkout. `code` is stored upper-case. */
+export const discountCodes = pgTable(
+  "discount_codes",
+  {
+    id: text("id").primaryKey(),
+    code: text("code").notNull(),
+    active: boolean("active").notNull().default(true),
+    description: text("description"),
+    type: text("type").notNull().default("percent"),
+    value: numeric("value", { precision: 12, scale: 2, mode: "number" }).notNull(),
+    startsAt: timestamp("starts_at", { withTimezone: true }),
+    endsAt: timestamp("ends_at", { withTimezone: true }),
+    minSubtotal: numeric("min_subtotal", { precision: 12, scale: 2, mode: "number" }),
+    maxUses: integer("max_uses"),
+    maxUsesPerDealer: integer("max_uses_per_dealer"),
+    brands: text("brands").array().notNull().default([]),
+    categories: text("categories").array().notNull().default([]),
+    skus: text("skus").array().notNull().default([]),
+    ...editedTimestamps,
+  },
+  (t) => [uniqueIndex("discount_codes_code").on(t.code)],
+);
+
+/** Promotions shown to dealers, optionally with an automatic % off. */
+export const promotions = pgTable("promotions", {
+  id: text("id").primaryKey(),
+  title: text("title").notNull(),
+  active: boolean("active").notNull().default(true),
+  summary: text("summary"),
+  /** Banner image, uploaded to Sanity's asset CDN (shown to dealers anyway). */
+  imageUrl: text("image_url"),
+  startsAt: timestamp("starts_at", { withTimezone: true }),
+  endsAt: timestamp("ends_at", { withTimezone: true }),
+  percentOff: numeric("percent_off", { precision: 5, scale: 2, mode: "number" }),
+  brands: text("brands").array().notNull().default([]),
+  categories: text("categories").array().notNull().default([]),
+  skus: text("skus").array().notNull().default([]),
+  sortOrder: integer("sort_order").notNull().default(0),
+  ...editedTimestamps,
+});
+
+/** Dealer-only settings for one WooCommerce product (dealer price, hidden, featured…). */
+export const productSettings = pgTable(
+  "product_settings",
+  {
+    id: text("id").primaryKey(),
+    store: text("store").notNull(),
+    /** WooCommerce product + variation (0 = simple product). Preferred match; SKU is a fallback. */
+    productId: integer("product_id"),
+    variationId: integer("variation_id").notNull().default(0),
+    sku: text("sku"),
+    label: text("label"),
+    hidden: boolean("hidden").notNull().default(false),
+    dealerPrice: numeric("dealer_price", { precision: 12, scale: 2, mode: "number" }),
+    saleStarts: timestamp("sale_starts", { withTimezone: true }),
+    saleEnds: timestamp("sale_ends", { withTimezone: true }),
+    minQuantity: integer("min_quantity"),
+    featured: boolean("featured").notNull().default(false),
+    dealerNote: text("dealer_note"),
+    ...editedTimestamps,
+  },
+  (t) => [uniqueIndex("product_settings_product").on(t.store, t.productId, t.variationId)],
+);
+
+export type ShippingRestriction = { categorySlug?: string; states?: string[]; message?: string };
+
+/** Per-brand dealer rules. The brand's name, logo and colors stay in Sanity (public). */
+export const brandRules = pgTable("brand_rules", {
+  id: text("id").primaryKey(), // the store key, e.g. "silencerco"
+  notificationEmails: text("notification_emails").array().notNull().default([]),
+  dealerDiscountPercent: numeric("dealer_discount_percent", { precision: 5, scale: 2, mode: "number" }).notNull().default(0),
+  sotRequiredCategories: text("sot_required_categories").array().notNull().default([]),
+  shippingRestrictions: jsonb("shipping_restrictions").$type<ShippingRestriction[]>().notNull().default([]),
+  ...editedTimestamps,
+});
+
+/** Admin-added programs: sandboxed apps and site scripts. The code itself is stored here. */
+export const customPlugins = pgTable("custom_plugins", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  enabled: boolean("enabled").notNull().default(false),
+  description: text("description"),
+  kind: text("kind").notNull().default("app"),
+  code: text("code").notNull().default(""),
+  showAsPage: boolean("show_as_page").notNull().default(true),
+  slug: text("slug"),
+  menuLabel: text("menu_label"),
+  menuIcon: text("menu_icon"),
+  embeds: text("embeds").array().notNull().default([]),
+  audience: text("audience").notNull().default("all"),
+  height: integer("height").notNull().default(600),
+  shareProfile: boolean("share_profile").notNull().default(false),
+  scriptScope: text("script_scope").notNull().default("portal"),
+  acknowledged: boolean("acknowledged").notNull().default(false),
+  ...editedTimestamps,
+});

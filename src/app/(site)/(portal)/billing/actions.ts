@@ -6,7 +6,7 @@ import { z } from "zod";
 import { db, users } from "@/lib/db";
 import { requireUser } from "@/lib/auth/session";
 import { addressSchema } from "@/lib/orders";
-import { getPaymentSettings } from "@/sanity/content";
+import { getPaymentSettings } from "@/lib/portal-data";
 import { onlineStores } from "@/lib/authnet";
 import { errorMessage, reportError } from "@/lib/errors";
 

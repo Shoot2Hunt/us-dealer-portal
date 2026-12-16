@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import type { Address } from "@/lib/db/schema";
-import type { PaymentSettings } from "@/sanity/content";
+import type { PaymentSettings } from "@/lib/portal-data";
 import type { AcceptJsConfig } from "@/lib/authnet";
 import { useCart } from "@/components/cart";
 import { usd } from "@/lib/money";

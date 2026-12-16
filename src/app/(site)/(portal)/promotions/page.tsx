@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/auth/session";
-import { getPromotions, type Promotion } from "@/sanity/content";
+import { getPromotions, type Promotion } from "@/lib/portal-data";
 import { isCurrent } from "@/lib/pricing";
 import { categoryLabel } from "../inventory/filters";
 import { BRANDS } from "@/lib/brands";

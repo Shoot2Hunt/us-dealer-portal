@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Box, Button, Card, Container, Flex, Grid, Heading, Spinner, Stack, Text } from "@sanity/ui";
 import { ChartUpwardIcon } from "@sanity/icons/ChartUpward";
-import { useClient, type Tool } from "sanity";
+import type { Tool } from "sanity";
+import { newMessageCount } from "../data/api";
 import type { StatsResponse } from "@/app/api/admin/stats/route";
 
 const RANGES = [7, 30, 90] as const;
@@ -28,7 +29,6 @@ function StatisticsTool() {
   const [error, setError] = useState<"signin" | "forbidden" | "failed" | null>(null);
   const [loading, setLoading] = useState(true);
   const [newMessages, setNewMessages] = useState<number | null>(null);
-  const client = useClient({ apiVersion: "2026-11-01" });
 
   const load = useCallback(async (range: number) => {
     setLoading(true);
@@ -52,8 +52,8 @@ function StatisticsTool() {
   }, [days, load]);
 
   useEffect(() => {
-    client.fetch<number>(`count(*[_type == "contactSubmission" && status == "new"])`).then(setNewMessages, () => setNewMessages(null));
-  }, [client]);
+    void newMessageCount().then((r) => setNewMessages(r.ok ? r.data.count : null));
+  }, []);
 
   return (
     <Container width={4} padding={4} sizing="border">
@@ -118,7 +118,7 @@ function StatisticsTool() {
                 <Text size={1}>
                   {/* Studio route, not a Next page, so a plain link is right here. */}
                   {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-                  {newMessages} new contact message{newMessages === 1 ? "" : "s"} waiting in the <a href="/studio/structure/inbox">Inbox</a>.
+                  {newMessages} new contact message{newMessages === 1 ? "" : "s"} waiting in the <a href="/studio/structure/new">Inbox</a>.
                 </Text>
               </Card>
             )}

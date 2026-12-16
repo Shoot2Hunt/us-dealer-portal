@@ -5,7 +5,7 @@ import { db, loginThrottle, orders, payments, storeOrders, type Order, type Paym
 import { chargeCard, debitBank, merchantForStore, voidTransaction, type OpaqueData, type TxResult } from "@/lib/authnet";
 import { cardFeeCents } from "@/lib/card-fee";
 import { storeName } from "@/lib/woo/stores";
-import { getPaymentSettings } from "@/sanity/content";
+import { getPaymentSettings } from "@/lib/portal-data";
 import { releaseIfPaid } from "@/lib/orders";
 import { cardholderSchema } from "@/lib/cardholder";
 import { adminNotifyEmails, appUrl, sendEmail } from "@/lib/email";

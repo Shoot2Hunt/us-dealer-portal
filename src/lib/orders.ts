@@ -18,7 +18,7 @@ import { authorizeCard, debitBank, merchantByKey, merchantForStore, voidTransact
 import { cardFeeCents, feeLabel } from "@/lib/card-fee";
 import { licenseProblems } from "@/lib/auth/session";
 import { loadCatalogContext, shippingBlock, toCatalogItem } from "@/lib/catalog";
-import { getPaymentSettings } from "@/sanity/content";
+import { getPaymentSettings } from "@/lib/portal-data";
 import { refreshProduct } from "@/lib/woo/sync";
 import { createWooOrder, isHeldWooStatus, setWooOrderStatus } from "@/lib/woo/orders";
 import { evaluateDiscount } from "@/lib/discounts";

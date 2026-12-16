@@ -1,7 +1,7 @@
 import "server-only";
 import { and, count, eq, notInArray } from "drizzle-orm";
 import { db, orders, type User } from "@/lib/db";
-import { findDiscountCode } from "@/sanity/content";
+import { findDiscountCode } from "@/lib/portal-data";
 import { allocateDiscount, inScope, isCurrent } from "@/lib/pricing";
 
 /** A priced cart line, in cents, after sale/promotion/tier pricing. */

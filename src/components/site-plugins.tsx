@@ -3,7 +3,7 @@
 import Link from "next/link";
 import Script from "next/script";
 import { useEffect, useState } from "react";
-import type { PluginSettings } from "@/sanity/content";
+import type { PluginSettings } from "@/lib/portal-data";
 
 const CONSENT_KEY = "dp-cookie-consent";
 type Consent = "granted" | "denied" | null;

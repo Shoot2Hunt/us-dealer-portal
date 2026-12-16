@@ -1,7 +1,8 @@
 import { requireUser } from "@/lib/auth/session";
 import { getCatalog } from "@/lib/catalog";
 import Link from "next/link";
-import { getPromotions, getSiteSettings } from "@/sanity/content";
+import { getSiteSettings } from "@/sanity/content";
+import { getPromotions } from "@/lib/portal-data";
 import { isCurrent } from "@/lib/pricing";
 import { getTierStatus } from "@/lib/tiers";
 import { TierProgress } from "@/components/tier-progress";

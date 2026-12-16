@@ -1,6 +1,7 @@
 import { requireCapability } from "@/lib/auth/session";
 import { authnetEnv, checkMerchant, merchantEnvNames, merchantSetup, type MerchantCheck } from "@/lib/authnet";
-import { getBrands, getPaymentSettings, type PaymentSettings } from "@/sanity/content";
+import { getBrands } from "@/sanity/content";
+import { getPaymentSettings, type PaymentSettings } from "@/lib/portal-data";
 import { storeName, STORES } from "@/lib/woo/stores";
 import { feeLabel } from "@/lib/card-fee";
 

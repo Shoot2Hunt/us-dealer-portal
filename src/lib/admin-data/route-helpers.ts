@@ -1,0 +1,44 @@
+import "server-only";
+import { NextResponse } from "next/server";
+import { getApiUser } from "@/lib/auth/session";
+import { can } from "@/lib/auth/roles";
+import type { User } from "@/lib/db";
+import { reportError } from "@/lib/errors";
+import { getCollection, type CollectionDef } from "./defs";
+import type { SaveResult } from "./server";
+
+/**
+ * Shared checks for /api/admin/data: the portal session (Studio runs on this site, so its
+ * cookie comes along), the content.edit capability, and a known collection. Cross-site
+ * writes are already refused by src/proxy.ts.
+ */
+export async function authorize(collection: string): Promise<{ user: User; def: CollectionDef } | NextResponse> {
+  const user = await getApiUser();
+  if (!user) return NextResponse.json({ error: "signin" }, { status: 401 });
+  if (!can(user, "content.edit")) return NextResponse.json({ error: "forbidden" }, { status: 403 });
+  const def = getCollection(collection);
+  if (!def) return NextResponse.json({ error: "unknown collection" }, { status: 404 });
+  return { user, def };
+}
+
+export function respond(r: SaveResult) {
+  return r.ok ? NextResponse.json({ id: r.id, record: r.record }) : NextResponse.json({ error: r.error, errors: r.errors }, { status: r.status });
+}
+
+/** The JSON body as { values, baseUpdatedAt }, or null when it isn't an object. */
+export async function readBody(req: Request): Promise<{ values: Record<string, unknown>; baseUpdatedAt?: string } | null> {
+  const body = (await req.json().catch(() => null)) as { values?: unknown; baseUpdatedAt?: unknown } | null;
+  if (!body || typeof body.values !== "object" || body.values === null || Array.isArray(body.values)) return null;
+  return { values: body.values as Record<string, unknown>, baseUpdatedAt: typeof body.baseUpdatedAt === "string" ? body.baseUpdatedAt : undefined };
+}
+
+export const badBody = () => NextResponse.json({ error: "Send { values: {...} }" }, { status: 400 });
+
+export async function guard(scope: string, fn: () => Promise<NextResponse>): Promise<NextResponse> {
+  try {
+    return await fn();
+  } catch (err) {
+    const ref = reportError(scope, err);
+    return NextResponse.json({ error: `Something went wrong saving this (ref ${ref}). Try again in a moment.` }, { status: 500 });
+  }
+}

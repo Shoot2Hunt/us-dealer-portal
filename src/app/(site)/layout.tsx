@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { Barlow_Condensed, Inter, Montserrat, Open_Sans, Oswald, Roboto, Roboto_Slab } from "next/font/google";
 import "./globals.css";
-import { getPluginSettings, getSiteSettings, getThemeSettings } from "@/sanity/content";
+import { getSiteSettings, getThemeSettings } from "@/sanity/content";
+import { getPluginSettings } from "@/lib/portal-data";
 import { themeCss } from "@/lib/theme";
 import { SitePlugins } from "@/components/site-plugins";
 import { PageViewTracker } from "@/components/page-view-tracker";

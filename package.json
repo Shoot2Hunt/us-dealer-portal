@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "db:push": "drizzle-kit push",
     "db:generate": "drizzle-kit generate",
-    "create-admin": "tsx scripts/create-admin.ts"
+    "create-admin": "tsx scripts/create-admin.ts",
+    "move-private-data": "tsx scripts/move-private-data.ts"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.1",

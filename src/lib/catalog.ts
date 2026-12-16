@@ -1,7 +1,8 @@
 import "server-only";
 import { and, eq, getTableColumns, inArray } from "drizzle-orm";
 import { db, inventory, productListings, type InventoryRow, type ProductAttribute, type ProductSpec, type User } from "@/lib/db";
-import { getBrands, getProductOverrides, getPromotions, type Brand, type ProductOverride, type Promotion } from "@/sanity/content";
+import { getBrands, type Brand } from "@/sanity/content";
+import { getProductOverrides, getPromotions, type ProductOverride, type Promotion } from "@/lib/portal-data";
 import { bestPromotion, computePrice, isCurrent, type PriceReason } from "@/lib/pricing";
 import { hasCurrentSot } from "@/lib/auth/session";
 import { storeName } from "@/lib/woo/stores";
@@ -236,7 +237,7 @@ export async function getProduct(user: User, store: string, productId: number): 
   };
 }
 
-/** Shipping restrictions from the brand settings in Sanity. */
+/** Shipping restrictions from the brand rules (Studio → Catalog → Brand rules). */
 export function shippingBlock(item: CatalogItem, state: string, ctx: CatalogContext): string | null {
   const brand = ctx.brands.find((b) => b.storeKey === item.store);
   for (const r of brand?.shippingRestrictions ?? []) {

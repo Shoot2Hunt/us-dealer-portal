@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getApiUser, isAdmin } from "@/lib/auth/session";
-import { getPluginSettings } from "@/sanity/content";
+import { getPluginSettings } from "@/lib/portal-data";
 import { checkoutSchema, placeOrder } from "@/lib/orders";
 
 export const maxDuration = 60;

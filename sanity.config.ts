@@ -8,29 +8,30 @@ import { AddIcon } from "@sanity/icons/Add";
 import { BlockElementIcon } from "@sanity/icons/BlockElement";
 import { CheckmarkCircleIcon } from "@sanity/icons/CheckmarkCircle";
 import { ClockIcon } from "@sanity/icons/Clock";
+import { CogIcon } from "@sanity/icons/Cog";
 import { ColorWheelIcon } from "@sanity/icons/ColorWheel";
 import { ControlsIcon } from "@sanity/icons/Controls";
+import { CreditCardIcon } from "@sanity/icons/CreditCard";
 import { EnvelopeIcon } from "@sanity/icons/Envelope";
 import { InboxIcon } from "@sanity/icons/Inbox";
 import { LockIcon } from "@sanity/icons/Lock";
 import { MenuIcon } from "@sanity/icons/Menu";
+import { PackageIcon } from "@sanity/icons/Package";
 import { PlugIcon } from "@sanity/icons/Plug";
+import { ResetIcon } from "@sanity/icons/Reset";
 import { SparklesIcon } from "@sanity/icons/Sparkles";
 import { TagIcon } from "@sanity/icons/Tag";
 import { apiVersion, dataset, projectId } from "./src/sanity/env";
-import { PORTAL_CREATED, schemaTypes, SINGLETONS } from "./src/sanity/schemaTypes";
+import { schemaTypes, SINGLETONS } from "./src/sanity/schemaTypes";
 import { statisticsTool } from "./src/sanity/tools/statistics";
 import { QUICK_ACTION_RULES, quickHeaderActions } from "./src/sanity/components/document-actions";
 import { DocumentListPane, type DocumentListOptions } from "./src/sanity/components/document-list-pane";
-import { fetchProductName, parseNewOverrideId, ProductsPane } from "./src/sanity/components/products-pane";
-import { PackageIcon } from "@sanity/icons/Package";
-import { ResetIcon } from "@sanity/icons/Reset";
+import { ProductsPane } from "./src/sanity/components/products-pane";
 import { CachePane } from "./src/sanity/components/cache-pane";
-
-const PRODUCT_SETTINGS_TEMPLATE = "productOverride-for-product";
+import { DataListPane, DataRecordPane, DataSettingsPane } from "./src/sanity/data/panes";
+import { COLLECTIONS, type CollectionKey } from "./src/lib/admin-data/defs";
 
 for (const t of SINGLETONS) QUICK_ACTION_RULES.noActions.add(t);
-for (const t of PORTAL_CREATED) QUICK_ACTION_RULES.noDuplicate.add(t);
 
 const singleton = (S: StructureBuilder, type: string, title: string, icon?: React.ComponentType) =>
   S.listItem().title(title).id(type).icon(icon).child(S.document().schemaType(type).documentId(type).title(title));
@@ -59,20 +60,47 @@ function docList(S: StructureBuilder, id: string, title: string, options: Docume
     );
 }
 
+// --- Data kept in Postgres (src/lib/admin-data), not in Sanity's public dataset ---------
+
+/** One record of a Postgres collection, in the pane to the right of its list. */
+const recordPane = (S: StructureBuilder, collection: CollectionKey) => (id: string) =>
+  S.component(DataRecordPane)
+    .id(id)
+    .title(COLLECTIONS[collection].singular)
+    .options({ collection, id });
+
+/**
+ * A list of Postgres records. `id` is part of Studio's URL: /studio/structure/<id>;new opens a
+ * blank one (the portal's "New discount code" links use this).
+ */
+function dataList(S: StructureBuilder, id: string, collection: CollectionKey, icon: React.ComponentType, extra: { title?: string; filter?: string; emptyText?: string } = {}) {
+  const title = extra.title ?? COLLECTIONS[collection].title;
+  return S.listItem()
+    .id(id)
+    .title(title)
+    .icon(icon)
+    .child(
+      S.component(DataListPane)
+        .id(id)
+        .title(title)
+        .options({ collection, filter: extra.filter, emptyText: extra.emptyText })
+        .child(recordPane(S, collection)),
+    );
+}
+
+const dataSettings = (S: StructureBuilder, collection: CollectionKey, icon: React.ComponentType) =>
+  S.listItem()
+    .id(collection)
+    .title(COLLECTIONS[collection].title)
+    .icon(icon)
+    .child(S.component(DataSettingsPane).id(collection).title(COLLECTIONS[collection].title).options({ collection }));
+
 const inbox = (S: StructureBuilder, title: string, status: string | null, icon: React.ComponentType) =>
-  docList(
-    S,
-    status ?? "all",
+  dataList(S, status ?? "all", "contactMessages", icon, {
     title,
-    {
-      type: "contactSubmission",
-      filter: status ? `coalesce(status, "new") == $status` : undefined,
-      params: status ? { status } : undefined,
-      emptyText: status === "new" ? "No new messages." : "No messages here.",
-    },
-    icon,
-    false,
-  );
+    filter: status ?? undefined,
+    emptyText: status === "new" ? "No new messages." : "No messages here.",
+  });
 
 export default defineConfig({
   basePath: "/studio",
@@ -81,46 +109,10 @@ export default defineConfig({
   dataset,
   schema: {
     types: schemaTypes,
-    // Settings are single documents and contact messages come from the portal: hide both from "create new".
-    templates: (templates) => [
-      ...templates.filter(({ schemaType }) => !SINGLETONS.includes(schemaType) && !PORTAL_CREATED.includes(schemaType)),
-      {
-        // Used when a product is opened from Catalog → Products and has no settings yet.
-        id: PRODUCT_SETTINGS_TEMPLATE,
-        title: "Product settings for a product",
-        schemaType: "productOverride",
-        parameters: [
-          { name: "store", type: "string" },
-          { name: "productId", type: "string" },
-          { name: "variationId", type: "string" },
-        ],
-        value: async (
-          params: { store: string; productId: string; variationId: string },
-          { getClient }: { getClient: (o: { apiVersion: string }) => { fetch: <T>(query: string, params?: Record<string, unknown>) => Promise<T> } },
-        ) => {
-          const client = getClient({ apiVersion });
-          const brandId = await client.fetch<string | null>(`*[_type == "brand" && storeKey == $k][0]._id`, { k: params.store });
-          // Name (as the label) and SKU, when it has one, from the portal's synced catalog.
-          let product: { name: string; sku: string | null } | undefined;
-          try {
-            const res = await fetch(`/api/admin/products?${new URLSearchParams(params)}`, { credentials: "same-origin" });
-            if (res.ok) product = ((await res.json()) as { products: { name: string; sku: string | null }[] }).products[0];
-          } catch {}
-          return {
-            // Linked by WooCommerce ids: unique, and present even when there's no SKU.
-            productId: Number(params.productId),
-            variationId: Number(params.variationId),
-            ...(product?.sku ? { sku: product.sku } : {}),
-            ...(product?.name ? { label: product.name } : {}),
-            ...(brandId ? { brand: { _type: "reference", _ref: brandId.replace(/^drafts\./, "") } } : {}),
-          };
-        },
-      },
-    ],
+    // Settings are single documents: hide them from "create new".
+    templates: (templates) => templates.filter(({ schemaType }) => !SINGLETONS.includes(schemaType)),
   },
   document: {
-    // The product template needs a product; it's only used from Catalog → Products.
-    newDocumentOptions: (prev) => prev.filter((t) => t.templateId !== PRODUCT_SETTINGS_TEMPLATE),
     // Delete and Duplicate live in the document header, next to the close button
     // (see quickHeaderActions), so they're removed from the "⋯" menu at the bottom.
     actions: (actions, { schemaType }) => {
@@ -152,26 +144,17 @@ export default defineConfig({
               .title("Products")
               .icon(PackageIcon)
               .child(
-                S.component(ProductsPane)
-                  .id("products")
-                  .title("Products")
-                  // An existing settings document opens as-is; a product without one opens a
-                  // new document pre-filled with its SKU, brand and name.
-                  .child(async (id: string) => {
-                    const doc = S.document().documentId(id).schemaType("productOverride");
-                    const product = parseNewOverrideId(id);
-                    if (!product) return doc;
-                    // Titled with the product's name instead of "New Product setting".
-                    const name = await fetchProductName(product);
-                    return (name ? doc.title(name) : doc).initialValueTemplate(PRODUCT_SETTINGS_TEMPLATE, product);
-                  }),
+                // An existing product's settings open as-is; a product without any opens a
+                // blank settings form linked to it.
+                S.component(ProductsPane).id("products").title("Products").child(recordPane(S, "productSettings")),
               ),
             docList(S, "brand", "Brands", { type: "brand" }),
-            docList(S, "productOverride", "Product settings", { type: "productOverride" }, ControlsIcon),
+            dataList(S, "brandRules", "brandRules", CogIcon),
+            dataList(S, "productSettings", "productSettings", ControlsIcon),
 
             S.divider().title("Promotions & codes"),
-            docList(S, "promotion", "Promotions", { type: "promotion" }, SparklesIcon),
-            docList(S, "discountCode", "Discount codes", { type: "discountCode" }, TagIcon),
+            dataList(S, "promotion", "promotions", SparklesIcon),
+            dataList(S, "discountCode", "discountCodes", TagIcon),
 
             S.divider().title("Content"),
             docList(S, "announcement", "Announcements", { type: "announcement" }),
@@ -184,10 +167,10 @@ export default defineConfig({
 
             S.divider().title("Settings"),
             singleton(S, "siteSettings", "Portal settings"),
-            singleton(S, "paymentSettings", "Payment settings"),
-            singleton(S, "securitySettings", "Security", LockIcon),
-            singleton(S, "pluginSettings", "Plugins", PlugIcon),
-            docList(S, "customPlugin", "Custom plugins", { type: "customPlugin" }, PlugIcon),
+            dataSettings(S, "paymentSettings", CreditCardIcon),
+            dataSettings(S, "securitySettings", LockIcon),
+            dataSettings(S, "pluginSettings", PlugIcon),
+            dataList(S, "customPlugin", "customPlugins", PlugIcon),
             S.listItem().id("cache").title("Cache").icon(ResetIcon).child(S.component(CachePane).id("cache").title("Cache")),
           ]),
     }),

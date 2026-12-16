@@ -1,5 +1,5 @@
 import "server-only";
-import { getSecuritySettings } from "@/sanity/content";
+import { getSecuritySettings } from "@/lib/portal-data";
 import { MIN_PASSWORD_LENGTH } from "./session";
 
 /** Most-used passwords from public breach lists (lower-cased), plus portal-specific guesses. */

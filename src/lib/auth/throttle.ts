@@ -1,7 +1,7 @@
 import "server-only";
 import { eq, sql } from "drizzle-orm";
 import { db, loginThrottle } from "@/lib/db";
-import { getSecuritySettings } from "@/sanity/content";
+import { getSecuritySettings } from "@/lib/portal-data";
 
 /**
  * Wrong-password lockout, configured in Sanity → Security. Counted per email address

@@ -1,16 +1,8 @@
 import { defineArrayMember, defineField, defineType } from "sanity";
-import { contactSubmission, footerSettings, headerSettings, menuLink, pluginSettings, securitySettings, themeSettings } from "./site";
-import { discountCode, promotion } from "./promotions";
+import { footerSettings, headerSettings, menuLink, themeSettings } from "./site";
 import { BRAND_OPTIONS } from "../../lib/brands";
-import { customPlugin } from "./plugins";
-import { DealerPriceInput } from "../components/product-pricing";
 import { CodeInput } from "../components/code-input";
 import { PageFormInput } from "../components/page-preview";
-
-/** US state codes used for shipping restrictions. */
-const STATE_OPTIONS = "AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY"
-  .split(" ")
-  .map((s) => ({ title: s, value: s }));
 
 export const siteSettings = defineType({
   name: "siteSettings",
@@ -26,73 +18,6 @@ export const siteSettings = defineType({
     defineField({ name: "supportPhone", type: "string" }),
   ],
   preview: { prepare: () => ({ title: "Portal settings" }) },
-});
-
-export const paymentSettings = defineType({
-  name: "paymentSettings",
-  title: "Payment settings",
-  type: "document",
-  fields: [
-    defineField({
-      name: "enableCard",
-      title: "Accept credit cards",
-      description: "Only for brands with their own Authorize.net account set up (Admin → Payments). Other brands take checks and invoicing.",
-      type: "boolean",
-      initialValue: true,
-    }),
-    defineField({
-      name: "cardFeePercent",
-      title: "Card fee %",
-      description:
-        "Added on top of card payments and shown to the dealer before they pay, e.g. 3.5. Leave at 0 for no fee. Check the limits with your merchant provider first: card networks cap surcharges (Visa at 3%), don't allow them on debit or prepaid cards, need about 30 days' notice, and some states restrict them.",
-      type: "number",
-      initialValue: 3.5,
-      validation: (r) => r.min(0).max(10),
-    }),
-    defineField({
-      name: "enableAch",
-      title: "Accept ACH (eCheck)",
-      description: "Turn on once eCheck.Net is approved on each brand's Authorize.net account (Admin → Payments shows which are).",
-      type: "boolean",
-      initialValue: false,
-    }),
-    defineField({ name: "enableCheck", title: "Accept mailed checks", type: "boolean", initialValue: true }),
-    defineField({
-      name: "allowSplit",
-      title: "Let dealers pay each brand differently",
-      description: "Each brand in an order is paid separately. On: e.g. card for one brand, check for another. Off: one method for the whole order.",
-      type: "boolean",
-      initialValue: true,
-    }),
-    defineField({
-      name: "maxSplitParts",
-      title: "Most payment methods in one split",
-      description: "No longer used: each brand in an order is now paid on its own.",
-      type: "number",
-      hidden: true,
-      initialValue: 3,
-      validation: (r) => r.min(2).max(5),
-    }),
-    defineField({
-      name: "enableTerms",
-      title: "Allow invoicing (net terms)",
-      description: "Only dealers given payment terms in Admin → Dealers see the \"Invoice me\" option. They pay from the Billing page.",
-      type: "boolean",
-      initialValue: true,
-    }),
-    defineField({
-      name: "checkDueDays",
-      title: "Days to pay a check order",
-      description: "When a check order counts as past due on the dealer's Billing page.",
-      type: "number",
-      initialValue: 14,
-      validation: (r) => r.min(0).max(120).integer(),
-    }),
-    defineField({ name: "checkPayableTo", title: "Make checks payable to", type: "string" }),
-    defineField({ name: "checkMailingAddress", title: "Mail checks to", type: "text", rows: 4 }),
-    defineField({ name: "checkoutNote", title: "Note shown at checkout", type: "text", rows: 3 }),
-  ],
-  preview: { prepare: () => ({ title: "Payment settings" }) },
 });
 
 export const brand = defineType({
@@ -132,107 +57,8 @@ export const brand = defineType({
     }),
     defineField({ name: "description", type: "text", rows: 3 }),
     defineField({ name: "sortOrder", type: "number", initialValue: 0 }),
-    defineField({
-      name: "notificationEmails",
-      title: "Emails notified of access requests and orders",
-      type: "array",
-      of: [defineArrayMember({ type: "string" })],
-    }),
-    defineField({
-      name: "dealerDiscountPercent",
-      title: "Default dealer discount (%) off retail",
-      description: "Used when a product has no dealer price of its own.",
-      type: "number",
-      initialValue: 0,
-      validation: (r) => r.min(0).max(100),
-    }),
-    defineField({
-      name: "sotRequiredCategories",
-      title: "WooCommerce category slugs that need a verified SOT",
-      description: "For example: suppressors. Dealers without a current SOT can't order these.",
-      type: "array",
-      of: [defineArrayMember({ type: "string" })],
-    }),
-    defineField({
-      name: "shippingRestrictions",
-      title: "Shipping restrictions",
-      type: "array",
-      of: [
-        defineArrayMember({
-          type: "object",
-          name: "restriction",
-          fields: [
-            defineField({ name: "categorySlug", title: "Category slug (blank = every product)", type: "string" }),
-            defineField({
-              name: "states",
-              title: "Can't ship to",
-              type: "array",
-              of: [defineArrayMember({ type: "string" })],
-              options: { list: STATE_OPTIONS },
-            }),
-            defineField({ name: "message", title: "Message shown to the dealer", type: "string" }),
-          ],
-          preview: {
-            select: { c: "categorySlug", s: "states" },
-            prepare: ({ c, s }) => ({ title: `${c || "All products"} → ${(s ?? []).join(", ")}` }),
-          },
-        }),
-      ],
-    }),
   ],
   orderings: [{ title: "Sort order", name: "sort", by: [{ field: "sortOrder", direction: "asc" }] }],
-});
-
-export const productOverride = defineType({
-  name: "productOverride",
-  title: "Product setting",
-  type: "document",
-  description: "Dealer-only settings for one WooCommerce product. Open products from Catalog → Products to link them automatically.",
-  fields: [
-    defineField({ name: "brand", type: "reference", to: [{ type: "brand" }], validation: (r) => r.required() }),
-    // Which product these settings belong to. Filled in automatically from Catalog → Products
-    // and used by the portal to match settings to products, so they're kept (not shown).
-    defineField({ name: "productId", title: "WooCommerce product ID", type: "number", hidden: true, readOnly: true }),
-    defineField({ name: "variationId", title: "WooCommerce variation ID", type: "number", hidden: true, readOnly: true }),
-    defineField({ name: "sku", title: "SKU", type: "string", hidden: true }),
-    defineField({ name: "label", title: "Label", type: "string", hidden: true }),
-    defineField({ name: "hidden", title: "Hide from dealers", type: "boolean", initialValue: false }),
-    defineField({
-      name: "dealerPrice",
-      title: "Dealer price ($)",
-      description: "Replaces the regular dealer price. Lower than regular = shown to dealers as a sale, with the old price crossed out.",
-      type: "number",
-      validation: (r) => r.min(0).precision(2),
-      components: { input: DealerPriceInput },
-    }),
-    defineField({
-      name: "saleStarts",
-      title: "Price starts",
-      description: "Optional. Leave both dates blank for a permanent price.",
-      type: "datetime",
-    }),
-    defineField({
-      name: "saleEnds",
-      title: "Price ends",
-      description: "Optional. After this, dealers pay the regular price again.",
-      type: "datetime",
-      validation: (r) =>
-        r.custom((end, ctx) => {
-          const start = (ctx.parent as { saleStarts?: string } | undefined)?.saleStarts;
-          return !end || !start || new Date(end) > new Date(start) ? true : "Must be after the start";
-        }),
-    }),
-    defineField({ name: "minQuantity", title: "Minimum order quantity", type: "number", validation: (r) => r.min(1) }),
-    defineField({ name: "featured", type: "boolean", initialValue: false }),
-    defineField({ name: "dealerNote", title: "Note shown to dealers", type: "string" }),
-  ],
-  preview: {
-    select: { sku: "sku", label: "label", brand: "brand.name", hidden: "hidden", price: "dealerPrice", ends: "saleEnds", productId: "productId" },
-    prepare: ({ sku, label, brand, hidden, price, ends, productId }) => ({
-      title: `${label || sku || (productId ? `Product #${productId}` : "Product")}${hidden ? " (hidden)" : ""}`,
-      subtitle: [brand, sku, typeof price === "number" ? "$" + price.toFixed(2) : null, ends ? `until ${new Date(ends).toLocaleDateString()}` : null].filter(Boolean).join(" · "),
-    }),
-  },
 });
 
 export const announcement = defineType({
@@ -314,25 +140,12 @@ export const page = defineType({
   },
 });
 
-export const schemaTypes = [
-  siteSettings,
-  paymentSettings,
-  themeSettings,
-  headerSettings,
-  menuLink,
-  footerSettings,
-  securitySettings,
-  pluginSettings,
-  customPlugin,
-  brand,
-  productOverride,
-  promotion,
-  discountCode,
-  announcement,
-  page,
-  contactSubmission,
-];
+/**
+ * Only content that is fine to be public lives in Sanity: on the free plan a dataset can be
+ * read by anyone with the project ID. Prices, discount codes, promotions, brand rules, payment,
+ * security and plugin settings, custom plugins and contact messages are in Postgres, edited in
+ * Studio through the portal's own API (src/lib/admin-data, src/sanity/data).
+ */
+export const schemaTypes = [siteSettings, themeSettings, headerSettings, menuLink, footerSettings, brand, announcement, page];
 /** One document each, opened directly from the Studio menu. */
-export const SINGLETONS = ["siteSettings", "paymentSettings", "themeSettings", "headerSettings", "footerSettings", "securitySettings", "pluginSettings"];
-/** Created by the portal, never from Studio's "Create" menu. */
-export const PORTAL_CREATED = ["contactSubmission"];
+export const SINGLETONS = ["siteSettings", "themeSettings", "headerSettings", "footerSettings"];

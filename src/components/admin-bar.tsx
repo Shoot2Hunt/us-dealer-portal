@@ -5,11 +5,12 @@ import { allBrands, can, roleLabel, type Capability } from "@/lib/auth/roles";
 import { AdminBarPurge } from "./admin-bar-purge";
 
 /** Things the "+ New" menu can create in Studio. */
-const NEW_ITEMS: { label: string; type: string; icon: string }[] = [
-  { label: "Page", type: "page", icon: "icon-[lucide--file-text]" },
-  { label: "Announcement", type: "announcement", icon: "icon-[lucide--megaphone]" },
-  { label: "Promotion", type: "promotion", icon: "icon-[lucide--sparkles]" },
-  { label: "Discount code", type: "discountCode", icon: "icon-[lucide--ticket-percent]" },
+const NEW_ITEMS: { label: string; href: string; icon: string }[] = [
+  { label: "Page", href: "/studio/intent/create/type=page/", icon: "icon-[lucide--file-text]" },
+  { label: "Announcement", href: "/studio/intent/create/type=announcement/", icon: "icon-[lucide--megaphone]" },
+  // Promotions and codes are kept in Postgres: open a blank one in its Studio list.
+  { label: "Promotion", href: "/studio/structure/promotion;new", icon: "icon-[lucide--sparkles]" },
+  { label: "Discount code", href: "/studio/structure/discountCode;new", icon: "icon-[lucide--ticket-percent]" },
 ];
 
 /** Badge counts. Never break the page over them. */
@@ -97,7 +98,7 @@ export async function AdminBar({ user, maintenance, portalName }: { user: User; 
             <div className="invisible absolute left-0 top-full min-w-44 bg-[#2c3038] py-1 opacity-0 shadow-lg transition-opacity group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100">
               <div role="menu">
                 {NEW_ITEMS.map((n) => (
-                  <a key={n.type} role="menuitem" href={`/studio/intent/create/type=${n.type}/`} target="_blank" className="flex items-center gap-2 px-3 py-1.5 text-white/80 hover:bg-accent hover:text-white focus:bg-accent focus:outline-none">
+                  <a key={n.href} role="menuitem" href={n.href} target="_blank" className="flex items-center gap-2 px-3 py-1.5 text-white/80 hover:bg-accent hover:text-white focus:bg-accent focus:outline-none">
                     <span className={`${n.icon} ${icon}`} aria-hidden="true" /> {n.label}
                   </a>
                 ))}

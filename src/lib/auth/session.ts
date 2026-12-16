@@ -6,7 +6,7 @@ import { eq, sql } from "drizzle-orm";
 import { createHash, randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { db, users, type User } from "@/lib/db";
-import { getSecuritySettings } from "@/sanity/content";
+import { getSecuritySettings } from "@/lib/portal-data";
 import { can, isAdminRole, type Capability } from "./roles";
 import {
   readSession,

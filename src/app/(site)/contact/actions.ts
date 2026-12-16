@@ -10,7 +10,9 @@ import { CONTACT_TOPICS } from "@/lib/contact";
 import { adminNotifyEmails, appUrl, sendEmail } from "@/lib/email";
 import { reportError } from "@/lib/errors";
 import { getSiteSettings } from "@/sanity/content";
-import { sanityWriter } from "@/sanity/write";
+import { randomUUID } from "node:crypto";
+import { and, count, eq, gt } from "drizzle-orm";
+import { contactMessages, db } from "@/lib/db";
 import { rateLimit } from "@/lib/rate-limit";
 
 export type ContactState = { ok?: boolean; error?: string } | undefined;
@@ -53,34 +55,40 @@ export async function sendContactMessage(_: ContactState, form: FormData): Promi
   const h = await headers();
   const ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip") || "unknown";
   const ipHash = sign(`ip|${ip}`).slice(0, 24);
-  // Works even when Sanity isn't configured (the Sanity-side count below is a second check).
+  // Shared limiter first; the count of saved messages below is a second check.
   const limit = await rateLimit(`contact:${ipHash}`, HOURLY_LIMIT, 60);
   if (!limit.ok) return { error: "You've sent several messages recently. Please wait a while, or email us directly." };
   const [user, settings] = await Promise.all([getCurrentUser(), getSiteSettings()]);
-  const writer = sanityWriter();
 
+  // Saved in Postgres (Studio → Inbox), never in Sanity: the Sanity dataset is public.
   let savedId: string | null = null;
   try {
-    if (writer) {
-      const since = new Date(Date.now() - 60 * 60 * 1000).toISOString();
-      const recent = await writer.fetch<number>(`count(*[_type == "contactSubmission" && ipHash == $ipHash && submittedAt > $since])`, { ipHash, since });
-      if (recent >= HOURLY_LIMIT) return { error: "You've sent several messages recently. Please wait a while, or email us directly." };
-      const doc = await writer.create({
-        _type: "contactSubmission",
-        status: "new",
-        submittedAt: new Date().toISOString(),
-        ...m,
-        isDealer: Boolean(user),
-        page: "/contact",
-        ipHash,
-      });
-      savedId = doc._id;
-    }
+    const since = new Date(Date.now() - 60 * 60 * 1000);
+    const [recent] = await db()
+      .select({ n: count() })
+      .from(contactMessages)
+      .where(and(eq(contactMessages.ipHash, ipHash), gt(contactMessages.submittedAt, since)));
+    if ((recent?.n ?? 0) >= HOURLY_LIMIT) return { error: "You've sent several messages recently. Please wait a while, or email us directly." };
+    const id = randomUUID();
+    await db().insert(contactMessages).values({
+      id,
+      status: "new",
+      name: m.name,
+      email: m.email,
+      company: m.company ?? null,
+      phone: m.phone ?? null,
+      topic: m.topic,
+      message: m.message,
+      isDealer: Boolean(user),
+      page: "/contact",
+      ipHash,
+    });
+    savedId = id;
   } catch (err) {
     reportError("contact form save", err);
   }
 
-  // Email whoever handles messages, even if saving to Sanity failed.
+  // Email whoever handles messages, even if saving failed.
   const to = [...new Set([...(await adminNotifyEmails()), settings.supportEmail].filter((x): x is string => Boolean(x)))];
   let emailed = false;
   if (to.length) {
@@ -109,7 +117,7 @@ export async function sendContactMessage(_: ContactState, form: FormData): Promi
   }
 
   if (!savedId && !emailed) {
-    reportError("contact form", "Message could not be saved or emailed: set SANITY_API_WRITE_TOKEN and/or ADMIN_NOTIFY_EMAIL");
+    reportError("contact form", "Message could not be saved or emailed: check DATABASE_URL and/or set ADMIN_NOTIFY_EMAIL");
     return { error: `We couldn't send your message right now.${settings.supportEmail ? ` Please email ${settings.supportEmail} instead.` : " Please try again later."}` };
   }
   return { ok: true };

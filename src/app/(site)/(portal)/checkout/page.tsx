@@ -1,5 +1,6 @@
 import { requireUser } from "@/lib/auth/session";
-import { getBrands, getPaymentSettings } from "@/sanity/content";
+import { getBrands } from "@/sanity/content";
+import { getPaymentSettings } from "@/lib/portal-data";
 import { acceptJsConfig } from "@/lib/authnet";
 import { formatDue, getTermsStatus } from "@/lib/invoices";
 import { storeName, STORES } from "@/lib/woo/stores";

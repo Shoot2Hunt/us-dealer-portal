@@ -87,12 +87,12 @@ export default async function AdminHomePage() {
                     <span className="icon-[lucide--pencil-ruler] h-4 w-4" aria-hidden="true" /> Open Sanity Studio
                   </a>
                   {[
-                    ["page", "New page"],
-                    ["announcement", "New announcement"],
-                    ["promotion", "New promotion"],
-                    ["discountCode", "New discount code"],
-                  ].map(([type, label]) => (
-                    <a key={type} href={`/studio/intent/create/type=${type}/`} target="_blank" className="btn-ghost">
+                    ["/studio/intent/create/type=page/", "New page"],
+                    ["/studio/intent/create/type=announcement/", "New announcement"],
+                    ["/studio/structure/promotion;new", "New promotion"],
+                    ["/studio/structure/discountCode;new", "New discount code"],
+                  ].map(([href, label]) => (
+                    <a key={href} href={href} target="_blank" className="btn-ghost">
                       <span className="icon-[lucide--plus] h-4 w-4" aria-hidden="true" /> {label}
                     </a>
                   ))}

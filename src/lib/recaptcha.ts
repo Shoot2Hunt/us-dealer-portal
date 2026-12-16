@@ -1,6 +1,6 @@
 import "server-only";
 import { headers } from "next/headers";
-import { getSecuritySettings } from "@/sanity/content";
+import { getSecuritySettings } from "@/lib/portal-data";
 import { reportError } from "@/lib/errors";
 
 /**

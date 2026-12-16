@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { requireUser, isAdmin } from "@/lib/auth/session";
-import { getCustomPlugins } from "@/sanity/content";
+import { getCustomPlugins } from "@/lib/portal-data";
 import { visibleApps } from "@/components/plugin-slots";
 import { PluginAppFrame } from "@/components/plugin-app-frame";
 

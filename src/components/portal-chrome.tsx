@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { isAdmin, twoFactorEnabled } from "@/lib/auth/session";
 import type { User } from "@/lib/db";
-import { getHeaderSettings, getNavPages, getPluginSettings, getSiteSettings, type NavLink as NavItem } from "@/sanity/content";
+import { getHeaderSettings, getNavPages, getSiteSettings, type NavLink as NavItem } from "@/sanity/content";
+import { getPluginSettings } from "@/lib/portal-data";
 import { CartProvider } from "@/components/cart";
 import { CartDrawer } from "@/components/cart-drawer";
 import { CartLink } from "@/components/cart-link";
@@ -15,7 +16,8 @@ import { UserMenu } from "@/components/user-menu";
 import { AdminBar } from "@/components/admin-bar";
 import { AnnouncementBars, HeaderSections } from "@/components/header-sections";
 import { PluginScripts, visibleApps } from "@/components/plugin-slots";
-import { getAnnouncements, getCustomPlugins } from "@/sanity/content";
+import { getAnnouncements } from "@/sanity/content";
+import { getCustomPlugins } from "@/lib/portal-data";
 import { getInvoices } from "@/lib/invoices";
 
 /** Header link icons chosen in Sanity → Appearance → Header. Literal classes so Tailwind keeps them. */

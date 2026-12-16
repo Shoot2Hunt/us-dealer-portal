@@ -1,6 +1,6 @@
 import type { User } from "@/lib/db";
 import { isAdmin } from "@/lib/auth/session";
-import { getCustomPlugins, type CustomPlugin } from "@/sanity/content";
+import { getCustomPlugins, type CustomPlugin } from "@/lib/portal-data";
 import { PluginAppFrame } from "./plugin-app-frame";
 
 /** Apps this user may see (admin-only apps are for testing before going live). */

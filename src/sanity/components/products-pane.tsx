@@ -7,41 +7,14 @@ import { usePaneRouter } from "sanity/structure";
 import { SearchIcon } from "@sanity/icons/Search";
 import type { CatalogPage, CatalogRow } from "@/app/api/admin/catalog/route";
 import { BRANDS } from "../../lib/brands";
+import * as api from "../data/api";
+import { newProductSettingsId } from "../data/panes";
 
 const API_VERSION = "2026-11-01";
 const usd = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
-
-// --- IDs for Product settings that don't exist yet ---------------------------------
-// "po-<store>-<productId>-<variationId>": WooCommerce ids are unique and every product has
-// them (most variations have no SKU). Opening one creates the settings document linked to
-// the product, with brand, SKU and name filled in (productOverride-for-product template).
-
-export const newOverrideId = (store: string, productId: number, variationId: number) => `po-${store}-${productId}-${variationId}`;
-
-export function parseNewOverrideId(id: string): { store: string; productId: string; variationId: string } | null {
-  for (const b of BRANDS) {
-    const m = id.match(new RegExp(`^po-${b.key}-([0-9]+)-([0-9]+)$`));
-    if (m) return { store: b.key, productId: m[1]!, variationId: m[2]! };
-  }
-  return null;
-}
-
-/**
- * The product's name from the portal's synced catalog, for the title of a settings document
- * that doesn't exist yet (Studio would otherwise call it "New Product setting"). Null if the
- * portal can't be reached or the admin isn't signed in to it.
- */
-export async function fetchProductName(p: { store: string; productId: string; variationId: string }): Promise<string | null> {
-  try {
-    const res = await fetch(`/api/admin/products?${new URLSearchParams(p)}`, { credentials: "same-origin" });
-    if (!res.ok) return null;
-    const name = ((await res.json()) as { products?: { name?: string }[] }).products?.[0]?.name?.trim();
-    return name || null;
-  } catch {
-    return null;
-  }
-}
+// Products without settings open a blank Product settings form linked to the product
+// (newProductSettingsId in src/sanity/data/panes.tsx). Settings live in Postgres.
 
 /** Same keys as src/lib/catalog.ts (overrideKey), so the portal and Studio agree. */
 const keyById = (store: string, productId: number, variationId: number) => `id:${store}:${productId}:${variationId}`;
@@ -49,7 +22,7 @@ const keyBySku = (store: string, sku: string) => `sku:${store}:${sku.trim().toLo
 
 // --- Data -------------------------------------------------------------------------
 
-type Override = { id: string; hidden?: boolean; featured?: boolean; dealerPrice?: number; saleStarts?: string; saleEnds?: string; draft: boolean };
+type Override = { id: string; hidden?: boolean; featured?: boolean; dealerPrice?: number; saleStarts?: string; saleEnds?: string };
 type SettingsFilter = "all" | "with" | "sale" | "hidden" | "featured";
 
 const saleIsCurrent = (o: Override) => {
@@ -57,57 +30,44 @@ const saleIsCurrent = (o: Override) => {
   return (!o.saleStarts || Date.parse(o.saleStarts) <= now) && (!o.saleEnds || Date.parse(o.saleEnds) > now);
 };
 
-/** Product settings from Sanity, keyed "store:sku" (drafts included, live-updating). */
+/** Product settings from the portal (Postgres), keyed like the catalog; reloaded whenever one is saved. */
 function useOverrides() {
   const client = useClient({ apiVersion: API_VERSION });
   const [map, setMap] = useState<Map<string, Override> | null>(null);
   const [brandCount, setBrandCount] = useState<number | null>(null);
 
   const load = useCallback(async () => {
-    const r = await client.fetch<{
-      overrides: { _id: string; productId?: number; variationId?: number; sku?: string; store?: string; hidden?: boolean; featured?: boolean; dealerPrice?: number; saleStarts?: string; saleEnds?: string }[];
-      brands: number;
-    }>(
-      `{
-        "overrides": *[_type == "productOverride"]{_id, productId, variationId, sku, "store": brand->storeKey, hidden, featured, dealerPrice, saleStarts, saleEnds},
-        "brands": count(*[_type == "brand" && !(_id in path("drafts.**"))])
-      }`,
-      {},
-      { perspective: "raw" },
-    );
+    const [r, brands] = await Promise.all([
+      api.listRecords("productSettings"),
+      client.fetch<number>(`count(*[_type == "brand" && !(_id in path("drafts.**"))])`).catch(() => null),
+    ]);
+    setBrandCount(brands);
+    if (!r.ok) return;
     const m = new Map<string, Override>();
-    for (const o of r.overrides) {
-      if (!o.store || o._id.startsWith("versions.")) continue;
-      const key = typeof o.productId === "number" ? keyById(o.store, o.productId, o.variationId ?? 0) : o.sku ? keyBySku(o.store, o.sku) : null;
+    for (const o of r.data.records) {
+      const store = typeof o.store === "string" ? o.store : null;
+      if (!store) continue;
+      const key = typeof o.productId === "number" ? keyById(store, o.productId, Number(o.variationId ?? 0)) : typeof o.sku === "string" && o.sku ? keyBySku(store, o.sku) : null;
       if (!key) continue;
-      const draft = o._id.startsWith("drafts.");
-      // Prefer the draft so unpublished edits show up here too.
-      if (!m.has(key) || draft) {
-        m.set(key, { id: o._id.replace(/^drafts\./, ""), hidden: o.hidden, featured: o.featured, dealerPrice: o.dealerPrice, saleStarts: o.saleStarts, saleEnds: o.saleEnds, draft });
-      }
+      m.set(key, {
+        id: String(o.id),
+        hidden: o.hidden === true,
+        featured: o.featured === true,
+        dealerPrice: typeof o.dealerPrice === "number" ? o.dealerPrice : undefined,
+        saleStarts: typeof o.saleStarts === "string" ? o.saleStarts : undefined,
+        saleEnds: typeof o.saleEnds === "string" ? o.saleEnds : undefined,
+      });
     }
     setMap(m);
-    setBrandCount(r.brands);
   }, [client]);
 
   useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- load once, then keep in sync with Sanity
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- load once, then whenever settings are saved
     void load();
-    const sub = client.listen(`*[_type in ["productOverride", "brand"]]`, {}, { visibility: "query", includeResult: false }).subscribe({
-      next: () => {
-        clearTimeout(timer);
-        timer = setTimeout(() => void load(), 400);
-      },
-      error: () => {},
-    });
-    return () => {
-      clearTimeout(timer);
-      sub.unsubscribe();
-    };
-  }, [client, load]);
+  }, [load]);
+  api.useDataChanged("productSettings", load);
 
-  return { overrides: map, brandCount, reload: load };
+  return { overrides: map, brandCount };
 }
 
 // --- Pane -------------------------------------------------------------------------
@@ -134,7 +94,7 @@ export function ProductsPane(props: { childItemId?: string }) {
     return () => clearTimeout(t);
   }, [q]);
 
-  // Settings filters are answered from Sanity: send the matching "store:sku" keys.
+  // Settings filters are answered from the saved settings: send the matching keys.
   const keys = useMemo(() => {
     if (settings === "all" || !overrides) return undefined;
     return [...overrides.entries()]
@@ -175,7 +135,7 @@ export function ProductsPane(props: { childItemId?: string }) {
     setCreatingBrands(true);
     try {
       const tx = client.transaction();
-      BRANDS.forEach((b, i) => tx.createIfNotExists({ _id: `brand-${b.key}`, _type: "brand", name: b.name, storeKey: b.key, active: true, sortOrder: i, dealerDiscountPercent: 0 }));
+      BRANDS.forEach((b, i) => tx.createIfNotExists({ _id: `brand-${b.key}`, _type: "brand", name: b.name, storeKey: b.key, active: true, sortOrder: i }));
       await tx.commit();
     } finally {
       setCreatingBrands(false);
@@ -196,11 +156,11 @@ export function ProductsPane(props: { childItemId?: string }) {
         <Card padding={3} radius={2} tone="caution" border>
           <Stack gap={3}>
             <Text size={1}>
-              <strong>No brands yet.</strong> Product settings belong to a brand, and brands also hold the dealer discount, SOT
-              categories and shipping rules. Create the four brands, then set them up under Catalog → Brands.
+              <strong>No brands yet.</strong> Brands hold each store&apos;s name, logo and colors. Create them, then set them up
+              under Catalog → Brands (dealer discount, SOT categories and shipping rules are under Catalog → Brand rules).
             </Text>
             <Flex>
-              <Button text={creatingBrands ? "Creating…" : "Create the 4 brands"} tone="primary" fontSize={1} disabled={creatingBrands} onClick={createBrands} />
+              <Button text={creatingBrands ? "Creating…" : "Create the brands"} tone="primary" fontSize={1} disabled={creatingBrands} onClick={createBrands} />
             </Flex>
           </Stack>
         </Card>
@@ -284,7 +244,7 @@ export function ProductsPane(props: { childItemId?: string }) {
 function ProductRow({ row, override, selectedId }: { row: CatalogRow; override?: Override; selectedId?: string }) {
   const { ChildLink } = usePaneRouter();
   // Every product can be opened: existing settings by their id, new ones by the product's ids.
-  const childId = override?.id ?? newOverrideId(row.store, row.productId, row.variationId);
+  const childId = override?.id ?? newProductSettingsId(row.store, row.productId, row.variationId);
   const selected = Boolean(childId && selectedId === childId);
   const price = typeof override?.dealerPrice === "number" && saleIsCurrent(override) ? override.dealerPrice : null;
   const onSale = price !== null && row.regularPrice !== null && price < row.regularPrice;
@@ -314,7 +274,6 @@ function ProductRow({ row, override, selectedId }: { row: CatalogRow; override?:
             {override?.hidden && <Badge tone="critical" fontSize={0}>Hidden</Badge>}
             {override?.featured && <Badge tone="primary" fontSize={0}>Featured</Badge>}
             {onSale && <Badge tone="critical" fontSize={0}>Sale</Badge>}
-            {override?.draft && <Badge tone="caution" fontSize={0}>Unpublished changes</Badge>}
           </Flex>
         </Stack>
         <Stack gap={2} style={{ textAlign: "right", flexShrink: 0 }}>

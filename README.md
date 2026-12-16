@@ -17,15 +17,22 @@ a portal has more than one brand, and Sanity Brand documents for brands not in t
 | What | Where | Edited by |
 | --- | --- | --- |
 | Portal name, logo, sign-in text, support contact | Sanity → Portal settings | Admins in `/studio` |
-| Payment methods on/off, split payments, check instructions | Sanity → Payment settings | Admins |
-| Brands: dealer discount %, notification emails, SOT-required categories, shipping restrictions by state | Sanity → Brands | Admins |
-| Per-product dealer price, minimum qty, hide, featured, dealer note (matched by SKU) | Sanity → Product settings | Admins |
-| Announcements and pages (terms, FAQ…) | Sanity | Admins |
+| Brands: name, logo, colors, website | Sanity → Brands | Admins |
+| Announcements, pages (terms, FAQ…), theme, header, footer | Sanity | Admins |
+| Payment, security and plugin settings | Postgres, edited in Studio → Settings | Admins |
+| Brand rules: dealer discount %, notification emails, SOT-required categories, shipping restrictions by state | Postgres, edited in Studio → Catalog → Brand rules | Admins |
+| Per-product dealer price, minimum qty, hide, featured, dealer note | Postgres, edited in Studio → Catalog → Products | Admins |
+| Promotions, discount codes, custom plugins, contact messages (Inbox) | Postgres, edited in Studio | Admins |
 | Access requests, dealers, FFL/SOT verification, order approvals, orders, check payments, sync health | Postgres, managed at `/admin` | Admins |
 | Which products are shown to dealers | Postgres, ticked at `/admin/products` | Admins |
 | Products, stock, retail price | WooCommerce (mirrored into Postgres) | Each store |
 
-Studio edits show in the portal within 30 seconds (instantly if you add the optional Sanity webhook).
+**Private data stays out of Sanity.** On Sanity's free plan a dataset is public: anyone with the project ID can read it. So
+only content that is fine to be public lives there. Prices, codes, rules, settings, plugins and messages are in Postgres;
+Studio edits them through the portal's own API (`/api/admin/data`, admins with `content.edit` only), using forms
+defined once in `src/lib/admin-data/defs.ts`. Those changes show in the portal on the next page load.
+
+Sanity content shows in the portal within 30 seconds (instantly if you add the optional Sanity webhook).
 
 ## How it works
 
@@ -64,7 +71,7 @@ npm run create-admin -- you@example.com "Your Name"   # prints a set-password li
 1. Create a project at sanity.io/manage and put its ID in `NEXT_PUBLIC_SANITY_PROJECT_ID`.
 2. Under **API → CORS origins**, add `http://localhost:3000` and your production URL, with credentials allowed.
 3. Invite each admin as a member of the Sanity project so they can sign in to `/studio`.
-4. In `/studio`, create a **Brand** for each store in `src/lib/brands.ts`, choosing the matching **Store key**, then fill in **Portal settings** and **Payment settings**.
+4. In `/studio`, create a **Brand** for each store in `src/lib/brands.ts`, choosing the matching **Store key**, then fill in **Portal settings**, **Payment settings** and each brand's **Brand rules**. (Studio's Postgres-backed screens need you signed in to the portal as an admin in the same browser.)
 5. Optional: under **API → Webhooks**, add a webhook to `https://<your-domain>/api/revalidate` with a secret, and set `SANITY_REVALIDATE_SECRET` to the same value.
 
 ### 4. WooCommerce (on each store in `src/lib/brands.ts`)
