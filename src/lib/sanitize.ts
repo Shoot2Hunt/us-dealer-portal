@@ -61,7 +61,7 @@ export const PAGE_CSS_MAX = 100_000;
 /**
  * HTML an admin wrote for a custom page (Studio → Pages → HTML & CSS). Layout and styling are
  * kept (class, id, style, data-*, aria-*), but nothing that runs: no <script>, no on* handlers,
- * no javascript: links. Scripts belong in Custom plugins, which have their own safeguards.
+ * no javascript: links. Pages never run scripts.
  */
 export function sanitizePageHtml(html: string | null | undefined): string {
   if (!html) return "";

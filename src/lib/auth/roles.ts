@@ -47,7 +47,7 @@ export const CAPABILITIES = {
   "catalog.manage": "Choose which products dealers see",
   "emails.view": "See and retry the email log",
   "content.edit": "Edit content in Sanity Studio",
-  "settings.manage": "Edit payment, security and plugin settings and custom plugins (site scripts) in Studio",
+  "settings.manage": "Edit payment, security and site settings (analytics, cookie banner, maintenance mode) in Studio",
   "cache.purge": "Purge the site cache",
 } as const;
 export type Capability = keyof typeof CAPABILITIES;

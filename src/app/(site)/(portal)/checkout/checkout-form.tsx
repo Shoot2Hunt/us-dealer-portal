@@ -52,6 +52,8 @@ export function CheckoutForm({
   const [picked, setPicked] = useState<Record<string, Method>>({});
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  /** What the Place order button says while working: tokenizing payment details, then placing the order. */
+  const [phase, setPhase] = useState<"securing" | "placing">("placing");
 
   // Discount code. A code applied to a different cart (items or quantities changed) is set
   // aside until the dealer applies it again, so the total shown is never out of date.
@@ -148,6 +150,7 @@ export function CheckoutForm({
       return;
     }
     setSubmitting(true);
+    setPhase(needsAccept ? "securing" : "placing");
     try {
       if (needsAccept) await loadAcceptJs(acceptJs.url);
       // A card or bank token only works with the account it was made for, so the same card is
@@ -163,6 +166,7 @@ export function CheckoutForm({
           payments.push({ store: g.store, method, token, ...(method === "card" ? { cardholder: holder!.holder } : {}) });
         } else payments.push({ store: g.store, method });
       }
+      setPhase("placing");
       const res = await fetch("/api/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -423,7 +427,23 @@ export function CheckoutForm({
         </div>
         <p className="text-xs text-muted">Dealer orders are tax-exempt. Shipping is invoiced separately.</p>
         {error && <p className="rounded bg-red-50 p-2 text-sm text-red-800">{error}</p>}
-        <button className="btn-accent w-full" disabled={submitting || unpayable.length > 0}>{submitting ? "Placing order…" : "Place order"}</button>
+        <button
+          className={`btn-accent relative w-full overflow-hidden ${submitting ? "cursor-wait disabled:opacity-100" : ""}`}
+          disabled={submitting || unpayable.length > 0}
+          aria-busy={submitting}
+        >
+          {submitting ? (
+            <>
+              {/* A light sweeping across the button while the order goes through. */}
+              <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 w-1/3 animate-[sync-slide_1.4s_ease-in-out_infinite] bg-linear-to-r from-transparent via-white/30 to-transparent" />
+              <span className="icon-[lucide--loader-circle] h-4 w-4 animate-spin" aria-hidden="true" />
+              <span key={phase} className="animate-fade-in">{phase === "securing" ? "Securing payment…" : "Placing order…"}</span>
+            </>
+          ) : (
+            "Place order"
+          )}
+        </button>
+        <p className="sr-only" aria-live="polite">{submitting ? (phase === "securing" ? "Securing payment details" : "Placing your order") : ""}</p>
         <p className="text-xs text-muted">Card and bank details go straight to Authorize.net and are never stored by the portal.</p>
       </aside>
     </form>

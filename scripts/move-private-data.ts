@@ -7,15 +7,15 @@
  *   npm run move-private-data                copy Sanity → Postgres (safe to repeat: rows already copied are kept)
  *   npm run move-private-data -- --delete    copy, check every copy, then delete the originals from Sanity
  *
- * Copies: contact messages, discount codes, promotions, custom plugins (their uploaded files are
- * read into the code field), the payment, security and plugin settings, and, for this portal's
+ * Copies: contact messages, discount codes, promotions, the payment, security and site settings
+ * (Sanity's "Plugins" document: analytics, cookie banner, maintenance mode), and, for this portal's
  * brands (src/lib/brands.ts), product settings and the brands' private fields (dealer discount,
  * notification emails, SOT categories, shipping restrictions). Product settings and brand rules
  * for other stores are leftovers from before this portal was split off: not copied. Only published versions are copied. A draft that was never published is
  * copied switched off, and edits that were never published are listed so you can redo them.
  *
  * --delete removes what is confirmed in Postgres: those documents (and their drafts), the private
- * fields on each brand, and the uploaded plugin files. The other stores' leftover product settings
+ * fields on each brand, and any custom plugins with their uploaded files (a removed feature). The other stores' leftover product settings
  * and brand rules are deleted too (this dataset is used by this portal only). Promotion banner images stay in
  * Sanity (dealers see them anyway). Needs SANITY_API_WRITE_TOKEN (an Editor token).
  */
@@ -23,7 +23,7 @@ import { existsSync } from "node:fs";
 import { neon } from "@neondatabase/serverless";
 import { drizzle } from "drizzle-orm/neon-http";
 import { inArray } from "drizzle-orm";
-import { brandRules, contactMessages, customPlugins, discountCodes, portalSettings, productSettings, promotions } from "../src/lib/db/schema";
+import { brandRules, contactMessages, discountCodes, portalSettings, productSettings, promotions } from "../src/lib/db/schema";
 import { cleanValues, COLLECTIONS, valueFields, type CollectionDef, type Values } from "../src/lib/admin-data/defs";
 import { BRANDS } from "../src/lib/brands";
 
@@ -207,26 +207,6 @@ async function main() {
       .filter((r) => r !== null),
   );
 
-  // --- Custom plugins ---------------------------------------------------------------
-  const plugins = pickVersions(await fetch<Doc[]>(`*[_type == "customPlugin"]{..., "slug": slug.current, "fileUrl": file.asset->url, "fileExt": file.asset->extension}`), (d) => `Custom plugin "${String(d.name ?? d._id)}"`);
-  const pluginRows: Record<string, unknown>[] = [];
-  for (const { doc: d, draftOnly } of plugins) {
-    let code = typeof d.code === "string" ? d.code : "";
-    if (d.source !== "paste" && typeof d.fileUrl === "string") {
-      const res = await globalThis.fetch(d.fileUrl);
-      code = res.ok ? await res.text() : "";
-      if (!res.ok) warn(`Custom plugin "${String(d.name)}": couldn't download its file (${res.status}); copied without code.`);
-      if (d.kind === "script" && d.fileExt === "js") code = `<script>\n${code.replace(/<\/script/gi, "<\\/script")}\n</script>`;
-    }
-    const row = cleaned(
-      COLLECTIONS.customPlugins,
-      { ...pick(d, ["name", "description", "kind", "showAsPage", "slug", "menuLabel", "menuIcon", "embeds", "audience", "height", "shareProfile", "scriptScope", "acknowledged"]), code, enabled: d.enabled === true && !draftOnly },
-      `Custom plugin "${String(d.name ?? d._id)}"`,
-    );
-    if (row) pluginRows.push({ ...row, id: d._id });
-  }
-  await insert("Custom plugins", customPlugins, pluginRows);
-
   // --- Brand rules (the private fields on each brand) --------------------------------
   const allBrands = pickVersions(await fetch<Doc[]>(`*[_type == "brand"]`), (d) => `Brand ${String(d.name ?? d._id)}`, () => true).filter((b) => !b.draftOnly && typeof b.doc.storeKey === "string");
   const brands = allBrands.filter((b) => OWN.has(String(b.doc.storeKey)));
@@ -287,7 +267,7 @@ async function main() {
 
   // --- Delete from Sanity: only what is confirmed in Postgres -------------------------
   console.log("\nDeleting from Sanity what is now in Postgres…");
-  const has = async (table: typeof contactMessages | typeof discountCodes | typeof promotions | typeof productSettings | typeof customPlugins | typeof brandRules, ids: string[]) => {
+  const has = async (table: typeof contactMessages | typeof discountCodes | typeof promotions | typeof productSettings | typeof brandRules, ids: string[]) => {
     if (!ids.length) return new Set<string>();
     const found = new Set<string>();
     for (let i = 0; i < ids.length; i += 500) {
@@ -309,7 +289,8 @@ async function main() {
   await confirm(productSettings, overrides, "productOverride");
   // Other stores' product settings: leftovers, never copied.
   for (const o of leftoverOverrides) docIds.push(`productOverride ${o.doc._id}`);
-  await confirm(customPlugins, plugins, "customPlugin");
+  // Custom plugins were removed from the portal: their documents go, nothing to copy.
+  for (const id of await fetch<string[]>(`*[_type == "customPlugin" && !(_id in path("drafts.**"))]._id`)) docIds.push(`customPlugin ${id}`);
 
   const savedKeys = new Set((await db.select({ key: portalSettings.key }).from(portalSettings)).map((r) => r.key));
   for (const id of ["paymentSettings", "securitySettings", "pluginSettings"]) if (savedKeys.has(id)) docIds.push(`settings ${id}`);

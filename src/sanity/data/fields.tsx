@@ -18,7 +18,7 @@ import { DealerPricePreview, ProductPicker } from "../components/product-pricing
 type Props = {
   field: Field;
   value: unknown;
-  /** The whole record, for fields that depend on others (product picker, price preview, code upload). */
+  /** The whole record, for fields that depend on others (product picker, price preview). */
   values: Values;
   onChange: (value: unknown) => void;
   /** Change several fields at once (the product picker). */
@@ -37,7 +37,6 @@ function toLocalInput(iso: unknown): string {
 const fromLocalInput = (s: string) => (s ? new Date(s).toISOString() : null);
 
 const STYLES = `
-.dp-code textarea { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace !important; font-size: 13px !important; line-height: 1.5 !important; tab-size: 2; white-space: pre; overflow-x: auto; }
 .dp-field input[type="datetime-local"] { color-scheme: light dark; }
 `;
 export const FieldStyles = () => <style>{STYLES}</style>;
@@ -185,9 +184,6 @@ export function FieldInput(props: Props) {
     case "image":
       return <ImageInput {...props} />;
 
-    case "code":
-      return <CodeInput {...props} field={field} />;
-
     case "rows":
       return <RowsInput {...props} field={field} />;
   }
@@ -311,58 +307,6 @@ function ImageInput({ field, value, onChange, error }: Props) {
           const f = e.currentTarget.files?.[0];
           e.currentTarget.value = "";
           if (f) void upload(f);
-        }}
-      />
-    </Stack>
-  );
-}
-
-/** Program code: a monospace box (Tab indents), plus "Upload a file", which reads the file into it. */
-function CodeInput({ field, value, values, onChange, error }: Props & { field: Extract<Field, { type: "code" }> }) {
-  const input = useRef<HTMLInputElement>(null);
-  const [fileError, setFileError] = useState<string | null>(null);
-  const code = typeof value === "string" ? value : "";
-
-  async function load(file: File) {
-    setFileError(null);
-    if (file.size > field.max) return setFileError(`That file is too big (at most ${Math.round(field.max / 1000)} KB).`);
-    let text = await file.text();
-    // A .js file for a site script becomes a <script> block, as the portal injects HTML.
-    if (values.kind === "script" && /\.js$/i.test(file.name)) text = `<script>\n${text.replace(/<\/script/gi, "<\\/script")}\n</script>`;
-    onChange(text);
-  }
-
-  return (
-    <Stack gap={3}>
-      <Heading field={field} error={error ?? fileError ?? undefined} />
-      <div
-        className="dp-code"
-        onFocusCapture={(e) => {
-          if (e.target instanceof HTMLTextAreaElement) e.target.spellcheck = false;
-        }}
-        onKeyDown={(e) => {
-          const el = e.target as HTMLElement;
-          if (e.key !== "Tab" || e.shiftKey || el.tagName !== "TEXTAREA") return;
-          e.preventDefault();
-          // insertText keeps undo history and fires the input event.
-          document.execCommand("insertText", false, "  ");
-        }}
-      >
-        <TextArea value={code} rows={field.rows ?? 14} customValidity={error} onChange={(e) => onChange(e.currentTarget.value)} />
-      </div>
-      <Flex gap={2} align="center">
-        <Button type="button" mode="ghost" icon={UploadIcon} text="Upload a file" onClick={() => input.current?.click()} />
-        <Text size={0} muted>{code ? `${code.length.toLocaleString()} characters` : "Empty"}</Text>
-      </Flex>
-      <input
-        ref={input}
-        type="file"
-        accept={field.accept}
-        hidden
-        onChange={(e) => {
-          const f = e.currentTarget.files?.[0];
-          e.currentTarget.value = "";
-          if (f) void load(f);
         }}
       />
     </Stack>

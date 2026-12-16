@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, getTableColumns, ne, sql, type SQL } from "drizzle-orm";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import { revalidateTag } from "next/cache";
-import { brandRules, contactMessages, customPlugins, db, discountCodes, portalSettings, productSettings, promotions, type User } from "@/lib/db";
+import { brandRules, contactMessages, db, discountCodes, portalSettings, productSettings, promotions, type User } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { PORTAL_DATA_TAG } from "@/lib/portal-data";
 import { cleanValues, defaultValues, valueFields, type CollectionDef, type Values } from "./defs";
@@ -22,7 +22,6 @@ const TABLES: Record<string, Table> = {
   productSettings: { table: productSettings, order: (c) => [desc(c.updatedAt!)] },
   brandRules: { table: brandRules, order: (c) => [asc(c.id!)] },
   contactMessages: { table: contactMessages, order: (c) => [desc(c.submittedAt!)], limit: 2000 },
-  customPlugins: { table: customPlugins, order: (c) => [desc(c.updatedAt!)] },
 };
 
 export type SaveResult =
@@ -83,7 +82,7 @@ export async function getRecord(def: CollectionDef, id: string): Promise<Values 
   return null;
 }
 
-/** Things a single field can't check: unique codes, one settings row per product, unique app slugs. */
+/** Things a single field can't check: unique codes, one settings row per product. */
 async function uniqueErrors(def: CollectionDef, values: Values, id: string | null): Promise<Record<string, string>> {
   const notThis = (c: Record<string, PgColumn>) => (id ? ne(c.id!, id) : undefined);
   const taken = async (table: PgTable, where: SQL | undefined) => (await db().select({ id: cols(table).id! }).from(table).where(where).limit(1)).length > 0;
@@ -96,10 +95,6 @@ async function uniqueErrors(def: CollectionDef, values: Values, id: string | nul
     const c = cols(productSettings);
     const where = and(eq(c.store!, String(values.store)), eq(c.productId!, values.productId), eq(c.variationId!, Number(values.variationId ?? 0)), notThis(c));
     if (await taken(productSettings, where)) return { product: "This product already has settings. Open them from Catalog → Products." };
-  }
-  if (def.key === "customPlugins" && typeof values.slug === "string" && values.kind !== "script") {
-    const c = cols(customPlugins);
-    if (await taken(customPlugins, and(eq(c.slug!, values.slug), ne(c.kind!, "script"), notThis(c)))) return { slug: "Another app already uses this slug" };
   }
   return {};
 }

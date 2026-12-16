@@ -2,8 +2,8 @@ import "server-only";
 import { cache } from "react";
 import { unstable_cache } from "next/cache";
 import { and, asc, desc, eq } from "drizzle-orm";
-import { brandRules, customPlugins, db, discountCodes, portalSettings, productSettings, promotions, type ShippingRestriction } from "@/lib/db";
-import { MAX_PLUGIN_BYTES, RECAPTCHA_FORMS } from "@/lib/admin-data/defs";
+import { brandRules, db, discountCodes, portalSettings, productSettings, promotions, type ShippingRestriction } from "@/lib/db";
+import { RECAPTCHA_FORMS } from "@/lib/admin-data/defs";
 
 /**
  * Admin-edited data the portal reads from Postgres (edited in Studio through /api/admin/data).
@@ -305,55 +305,3 @@ export async function findDiscountCode(code: string): Promise<DiscountCodeDoc | 
   }
 }
 
-// ---------------------------------------------------------------- Custom plugins
-
-export type CustomPlugin = {
-  id: string;
-  name: string;
-  kind: "app" | "script";
-  /** The program: HTML for apps, an HTML snippet for site scripts. */
-  code: string;
-  slug?: string;
-  menuLabel?: string;
-  menuIcon?: string;
-  showAsPage: boolean;
-  embeds: ("inventory" | "product")[];
-  audience: "all" | "admins";
-  height: number;
-  shareProfile: boolean;
-  scriptScope: "portal" | "all";
-};
-
-/**
- * Turned-on custom plugins. Site scripts are only returned once the admin has acknowledged
- * that they run with full access.
- */
-export const getCustomPlugins = cached(
-  "custom-plugins",
-  async (): Promise<CustomPlugin[]> => {
-    const rows = await db().select().from(customPlugins).where(eq(customPlugins.enabled, true));
-    const out: CustomPlugin[] = [];
-    for (const r of rows) {
-      const kind = r.kind === "script" ? "script" : "app";
-      if (kind === "script" && !r.acknowledged) continue;
-      if (!r.code.trim() || r.code.length > MAX_PLUGIN_BYTES) continue;
-      out.push({
-        id: r.id,
-        name: r.name || "Plugin",
-        kind,
-        code: r.code,
-        slug: r.slug && /^[a-z0-9-]+$/.test(r.slug) ? r.slug : undefined,
-        menuLabel: r.menuLabel?.trim() || undefined,
-        menuIcon: r.menuIcon || undefined,
-        showAsPage: r.showAsPage,
-        embeds: r.embeds.filter((e): e is "inventory" | "product" => e === "inventory" || e === "product"),
-        audience: r.audience === "admins" ? "admins" : "all",
-        height: Math.min(4000, Math.max(100, r.height)),
-        shareProfile: r.shareProfile,
-        scriptScope: r.scriptScope === "all" ? "all" : "portal",
-      });
-    }
-    return out;
-  },
-  [],
-);

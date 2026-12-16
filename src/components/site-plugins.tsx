@@ -18,7 +18,7 @@ function readConsent(): Consent {
 }
 
 /**
- * Plugins switched on in Sanity → Plugins: analytics/tracking tags and the cookie banner.
+ * Switched on in Studio → Site settings: analytics/tracking tags and the cookie banner.
  * IDs were format-checked on the server and are JSON-encoded here, so nothing from
  * Studio can become arbitrary script.
  */

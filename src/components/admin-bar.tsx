@@ -118,7 +118,7 @@ export async function AdminBar({ user, maintenance, portalName }: { user: User; 
         {/* Right side */}
         <div className="ml-auto flex items-stretch">
           {maintenance && (
-            <a href="/studio/structure/pluginSettings" target="_blank" className="flex items-center gap-1.5 bg-amber-500 px-2.5 font-semibold text-ink hover:bg-amber-400" title="Dealers see a maintenance notice. Turn it off in Studio → Plugins.">
+            <a href="/studio/structure/site" target="_blank" className="flex items-center gap-1.5 bg-amber-500 px-2.5 font-semibold text-ink hover:bg-amber-400" title="Dealers see a maintenance notice. Turn it off in Studio → Site settings.">
               <span className={`icon-[lucide--wrench] ${icon}`} aria-hidden="true" /> <span className="hidden sm:inline">Maintenance mode on</span>
             </a>
           )}

@@ -8,7 +8,7 @@ export const maxDuration = 60;
 export async function POST(req: NextRequest) {
   const user = await getApiUser();
   if (!user) return NextResponse.json({ ok: false, error: "Please sign in again." }, { status: 401 });
-  // Maintenance mode (Sanity → Plugins): no new orders except from admins.
+  // Maintenance mode (Studio → Site settings): no new orders except from admins.
   if (!isAdmin(user) && (await getPluginSettings()).maintenance.enabled) {
     return NextResponse.json({ ok: false, error: "Ordering is paused for maintenance. Please try again soon." }, { status: 503 });
   }

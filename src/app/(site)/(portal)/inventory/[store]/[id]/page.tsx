@@ -9,7 +9,6 @@ import { configuredStores, isStoreKey } from "@/lib/woo/stores";
 import { descriptionExcerpt, sanitizeProductHtml } from "@/lib/sanitize";
 import { categoryLabel } from "../../filters";
 import { ProductView } from "./product-view";
-import { PluginEmbeds } from "@/components/plugin-slots";
 import { pendingAlerts } from "@/lib/stock-alerts";
 
 /** One lookup per request, shared by the metadata and the page. */
@@ -125,8 +124,6 @@ export default async function ProductPage({ params, searchParams }: PageProps<"/
             </section>
           )}
       </div>
-
-      <PluginEmbeds slot="product" user={await requireUser()} />
 
       {product.categories.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 text-sm">

@@ -436,7 +436,7 @@ const editedTimestamps = {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 };
 
-/** Payment, security and plugin settings: one JSON object per key. */
+/** Payment, security and site settings: one JSON object per key. */
 export const portalSettings = pgTable("portal_settings", {
   key: text("key").primaryKey(),
   value: jsonb("value").$type<Record<string, unknown>>().notNull(),
@@ -542,23 +542,3 @@ export const brandRules = pgTable("brand_rules", {
   ...editedTimestamps,
 });
 
-/** Admin-added programs: sandboxed apps and site scripts. The code itself is stored here. */
-export const customPlugins = pgTable("custom_plugins", {
-  id: text("id").primaryKey(),
-  name: text("name").notNull(),
-  enabled: boolean("enabled").notNull().default(false),
-  description: text("description"),
-  kind: text("kind").notNull().default("app"),
-  code: text("code").notNull().default(""),
-  showAsPage: boolean("show_as_page").notNull().default(true),
-  slug: text("slug"),
-  menuLabel: text("menu_label"),
-  menuIcon: text("menu_icon"),
-  embeds: text("embeds").array().notNull().default([]),
-  audience: text("audience").notNull().default("all"),
-  height: integer("height").notNull().default(600),
-  shareProfile: boolean("share_profile").notNull().default(false),
-  scriptScope: text("script_scope").notNull().default("portal"),
-  acknowledged: boolean("acknowledged").notNull().default(false),
-  ...editedTimestamps,
-});

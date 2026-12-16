@@ -15,9 +15,7 @@ import { BrandLogos } from "@/components/brand-logos";
 import { UserMenu } from "@/components/user-menu";
 import { AdminBar } from "@/components/admin-bar";
 import { AnnouncementBars, HeaderSections } from "@/components/header-sections";
-import { PluginScripts, visibleApps } from "@/components/plugin-slots";
 import { getAnnouncements } from "@/sanity/content";
-import { getCustomPlugins } from "@/lib/portal-data";
 import { getInvoices } from "@/lib/invoices";
 
 /** Header link icons chosen in Sanity → Appearance → Header. Literal classes so Tailwind keeps them. */
@@ -123,21 +121,17 @@ function HeaderDropdown({ link }: { link: NavItem }) {
 
 /**
  * The signed-in portal around a page: header with the Studio-managed menu and sections, cart,
- * account menu, footer and plugin scripts. Used by the portal layout, and by pages outside it
+ * account menu and footer. Used by the portal layout, and by pages outside it
  * (like Contact us) when someone is signed in.
  *
  * `keepContentInMaintenance`: show the page even while maintenance mode hides the portal from
  * dealers (the contact form should still work then).
  */
 export async function PortalChrome({ user, children, keepContentInMaintenance = false }: { user: User; children: React.ReactNode; keepContentInMaintenance?: boolean }) {
-  const [s, pages, header, plugins, customPlugins, billing, announcements] = await Promise.all([
-    getSiteSettings(), getNavPages(), getHeaderSettings(), getPluginSettings(), getCustomPlugins(),
+  const [s, pages, header, plugins, billing, announcements] = await Promise.all([
+    getSiteSettings(), getNavPages(), getHeaderSettings(), getPluginSettings(),
     getInvoices(user.id).catch(() => null), getAnnouncements(),
   ]);
-  // Custom apps with their own page and a menu label (Studio → Settings → Custom plugins).
-  const appLinks = visibleApps(customPlugins, user)
-    .filter((p) => p.showAsPage && p.slug && p.menuLabel)
-    .map((p) => ({ label: p.menuLabel!, href: `/apps/${p.slug}`, icon: p.menuIcon }));
   const admin = isAdmin(user);
   const maintenance = plugins.maintenance;
   const blocked = maintenance.enabled && !admin;
@@ -148,7 +142,6 @@ export async function PortalChrome({ user, children, keepContentInMaintenance = 
     ...baseLinks,
     ...(showBilling ? [BILLING_LINK] : []),
     ...(header.showPages ? pages.map((p) => ({ label: p.title, href: `/p/${p.slug}` })) : []),
-    ...appLinks,
     ...(header.showContact ? [{ label: "Contact", href: "/contact", icon: "mail" }] : []),
   ];
 
@@ -213,7 +206,6 @@ export async function PortalChrome({ user, children, keepContentInMaintenance = 
         {blocked && !keepContentInMaintenance ? <MaintenanceNotice {...maintenance} /> : <PageTransition>{children}</PageTransition>}
       </main>
       <SiteFooter />
-      <PluginScripts scope="portal" />
       {!blocked && <CartDrawer />}
       <IdleTimer idleMinutes={IDLE_MINUTES} />
     </CartProvider>

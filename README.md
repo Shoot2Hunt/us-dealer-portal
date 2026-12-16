@@ -19,17 +19,17 @@ a portal has more than one brand, and Sanity Brand documents for brands not in t
 | Portal name, logo, sign-in text, support contact | Sanity → Portal settings | Admins in `/studio` |
 | Brands: name, logo, colors, website | Sanity → Brands | Admins |
 | Announcements, pages (terms, FAQ…), theme, header, footer | Sanity | Admins |
-| Payment, security and plugin settings | Postgres, edited in Studio → Settings | Admins |
+| Payment, security and site settings (analytics, cookie banner, maintenance mode) | Postgres, edited in Studio → Settings | Admins and super admins |
 | Brand rules: dealer discount %, notification emails, SOT-required categories, shipping restrictions by state | Postgres, edited in Studio → Catalog → Brand rules | Admins |
 | Per-product dealer price, minimum qty, hide, featured, dealer note | Postgres, edited in Studio → Catalog → Products | Admins |
-| Promotions, discount codes, custom plugins, contact messages (Inbox) | Postgres, edited in Studio | Admins |
+| Promotions, discount codes, contact messages (Inbox) | Postgres, edited in Studio | Admins |
 | Access requests, dealers, FFL/SOT verification, order approvals, orders, check payments, sync health | Postgres, managed at `/admin` | Admins |
 | Which products are shown to dealers | Postgres, ticked at `/admin/products` | Admins |
 | Products, stock, retail price | WooCommerce (mirrored into Postgres) | Each store |
 
 **Private data stays out of Sanity.** On Sanity's free plan a dataset is public: anyone with the project ID can read it. So
-only content that is fine to be public lives there. Prices, codes, rules, settings, plugins and messages are in Postgres;
-Studio edits them through the portal's own API (`/api/admin/data`: admins with `content.edit`; payment, security and plugin settings and custom plugins need `settings.manage`, which only admins and super admins have), using forms
+only content that is fine to be public lives there. Prices, codes, rules, settings and messages are in Postgres;
+Studio edits them through the portal's own API (`/api/admin/data`: admins with `content.edit`; payment, security and site settings need `settings.manage`, which only admins and super admins have), using forms
 defined once in `src/lib/admin-data/defs.ts`. Those changes show in the portal on the next page load.
 
 Sanity content shows in the portal within 30 seconds (instantly if you add the optional Sanity webhook).

@@ -180,7 +180,7 @@ export function DataRecordPane(props: PaneProps) {
   return <RecordEditor key={`${id}:${String(record.updatedAt ?? "")}`} def={def} id={isNew ? null : id} initial={record} onReload={load} />;
 }
 
-/** Options: { collection }. A settings object (payment, security, plugins). */
+/** Options: { collection }. A settings object (payment, security, site settings). */
 export function DataSettingsPane(props: PaneProps) {
   const def = useDef(props.options);
   const [record, setRecord] = useState<Values | null>(null);
@@ -215,7 +215,6 @@ function copyOf(def: CollectionDef, v: Values): Values {
   delete out.updatedAt;
   if (def.key === "discountCodes") out.code = `${String(v.code ?? "")}-COPY`.slice(0, 30);
   if (def.key === "promotions") Object.assign(out, { title: `${String(v.title ?? "")} (copy)`.slice(0, 80), active: false });
-  if (def.key === "customPlugins") Object.assign(out, { name: `${String(v.name ?? "")} (copy)`.slice(0, 60), enabled: false, slug: v.slug ? `${String(v.slug)}-copy` : null });
   return out;
 }
 

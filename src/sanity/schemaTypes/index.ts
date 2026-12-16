@@ -115,7 +115,7 @@ export const page = defineType({
       name: "html",
       title: "HTML",
       description:
-        "The page's content. Layout tags, classes, inline styles, images, video and YouTube/Vimeo/Google Maps embeds work. <script> tags and on…= handlers are removed: use Custom plugins for scripts.",
+        "The page's content. Layout tags, classes, inline styles, images, video and YouTube/Vimeo/Google Maps embeds work. <script> tags and on…= handlers are removed.",
       type: "text",
       rows: 20,
       components: { input: CodeInput },
@@ -143,7 +143,7 @@ export const page = defineType({
 /**
  * Only content that is fine to be public lives in Sanity: on the free plan a dataset can be
  * read by anyone with the project ID. Prices, discount codes, promotions, brand rules, payment,
- * security and plugin settings, custom plugins and contact messages are in Postgres, edited in
+ * security and site settings and contact messages are in Postgres, edited in
  * Studio through the portal's own API (src/lib/admin-data, src/sanity/data).
  */
 export const schemaTypes = [siteSettings, themeSettings, headerSettings, menuLink, footerSettings, brand, announcement, page];

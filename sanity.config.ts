@@ -17,7 +17,6 @@ import { InboxIcon } from "@sanity/icons/Inbox";
 import { LockIcon } from "@sanity/icons/Lock";
 import { MenuIcon } from "@sanity/icons/Menu";
 import { PackageIcon } from "@sanity/icons/Package";
-import { PlugIcon } from "@sanity/icons/Plug";
 import { ResetIcon } from "@sanity/icons/Reset";
 import { SparklesIcon } from "@sanity/icons/Sparkles";
 import { TagIcon } from "@sanity/icons/Tag";
@@ -88,9 +87,9 @@ function dataList(S: StructureBuilder, id: string, collection: CollectionKey, ic
     );
 }
 
-const dataSettings = (S: StructureBuilder, collection: CollectionKey, icon: React.ComponentType) =>
+const dataSettings = (S: StructureBuilder, collection: CollectionKey, icon: React.ComponentType, id: string = collection) =>
   S.listItem()
-    .id(collection)
+    .id(id)
     .title(COLLECTIONS[collection].title)
     .icon(icon)
     .child(S.component(DataSettingsPane).id(collection).title(COLLECTIONS[collection].title).options({ collection }));
@@ -169,8 +168,8 @@ export default defineConfig({
             singleton(S, "siteSettings", "Portal settings"),
             dataSettings(S, "paymentSettings", CreditCardIcon),
             dataSettings(S, "securitySettings", LockIcon),
-            dataSettings(S, "pluginSettings", PlugIcon),
-            dataList(S, "customPlugin", "customPlugins", PlugIcon),
+            // Analytics, cookie banner, maintenance mode. /studio/structure/site (the admin bar links here).
+            dataSettings(S, "pluginSettings", CogIcon, "site"),
             S.listItem().id("cache").title("Cache").icon(ResetIcon).child(S.component(CachePane).id("cache").title("Cache")),
           ]),
     }),

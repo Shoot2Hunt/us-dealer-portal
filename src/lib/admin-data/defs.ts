@@ -9,7 +9,6 @@
  */
 import { BRAND_OPTIONS, BRANDS } from "../brands";
 import { CONTACT_TOPICS } from "../contact";
-import { NAV_ICONS } from "../nav-icons";
 import type { Capability } from "../auth/roles";
 
 export type Values = Record<string, unknown>;
@@ -39,8 +38,6 @@ export type Field = Base &
     | { type: "multi"; options: Option[]; default?: string[] }
     | { type: "tags"; lower?: boolean; email?: boolean }
     | { type: "image" }
-    /** Program code with an "Upload a file" button that reads the file into the box. */
-    | { type: "code"; max: number; rows?: number; accept?: string }
     | { type: "rows"; fields: Field[]; itemTitle: (row: Values) => string }
     /** No value of its own: the product finder for product settings. */
     | { type: "productPicker" }
@@ -323,103 +320,6 @@ export const contactMessages: CollectionDef = {
   },
 };
 
-const isApp = (v: Values) => (v.kind ?? "app") === "app";
-/** Uploaded programs are capped so one bad upload can't bloat every page. */
-export const MAX_PLUGIN_BYTES = 1_000_000;
-
-export const customPlugins: CollectionDef = {
-  key: "customPlugins",
-  title: "Custom plugins",
-  singular: "Custom plugin",
-  kind: "list",
-  // Site scripts run inside every signed-in session, super admins included.
-  capability: "settings.manage",
-  canCreate: true,
-  canDuplicate: true,
-  canDelete: true,
-  sections: [
-    {
-      title: "Plugin",
-      fields: [
-        { name: "name", title: "Name", type: "string", required: true, max: 60 },
-        { name: "enabled", title: "Turned on", type: "boolean", default: false },
-        { name: "description", title: "Notes (for admins)", type: "text", rows: 2, max: 2000 },
-        {
-          name: "kind",
-          title: "Type",
-          type: "select",
-          radio: true,
-          required: true,
-          default: "app",
-          options: [
-            { title: "App: runs in a secure sandbox (recommended)", value: "app" },
-            { title: "Site script: runs directly on portal pages with full access", value: "script" },
-          ],
-        },
-        {
-          name: "acknowledged",
-          title: "I understand this code runs with full access to signed-in dealers' and admins' sessions, and I trust its source",
-          description: "Site scripts stay off until this is ticked. Only add code from vendors you trust.",
-          type: "boolean",
-          default: false,
-          hidden: isApp,
-        },
-        {
-          name: "code",
-          title: "Code",
-          description:
-            "Apps: a full HTML document or fragment (it can include its own <script> and <style>). Site scripts: an HTML snippet as given by the vendor (e.g. <script>…</script>). Upload an .html or .js file, or paste the code.",
-          type: "code",
-          max: MAX_PLUGIN_BYTES,
-          rows: 14,
-          accept: ".html,.htm,.js,text/html,text/javascript,application/javascript",
-        },
-      ],
-    },
-    {
-      title: "Where it shows",
-      fields: [
-        { name: "showAsPage", title: "Give it its own page", description: "At /apps/<slug>, for signed-in users.", type: "boolean", default: true, hidden: (v) => !isApp(v) },
-        { name: "slug", title: "Slug", description: "Lower-case letters, numbers and dashes.", type: "string", max: 60, lower: true, pattern: /^[a-z0-9-]+$/, patternMessage: "Lower-case letters, numbers and dashes only", hidden: (v) => !isApp(v) || v.showAsPage === false },
-        { name: "menuLabel", title: "Link in the header menu", description: "Leave blank to keep the page out of the menu (link to it yourself).", type: "string", max: 40, hidden: (v) => !isApp(v) || v.showAsPage === false },
-        { name: "menuIcon", title: "Menu icon", type: "select", options: NAV_ICONS, hidden: (v) => !isApp(v) || v.showAsPage === false },
-        {
-          name: "embeds",
-          title: "Also show it on",
-          type: "multi",
-          options: [
-            { title: "Top of the Inventory page", value: "inventory" },
-            { title: "Product pages (below the details)", value: "product" },
-          ],
-          hidden: (v) => !isApp(v),
-        },
-        { name: "audience", title: "Who sees it", type: "select", radio: true, default: "all", options: [{ title: "Dealers and admins", value: "all" }, { title: "Admins only (for testing)", value: "admins" }], hidden: (v) => !isApp(v) },
-        { name: "height", title: "Height (pixels)", description: "Starting height. Apps can resize themselves (see the developer notes on the app's page).", type: "number", integer: true, min: 100, max: 4000, default: 600, hidden: (v) => !isApp(v) },
-        { name: "shareProfile", title: "Share the viewer's name and company with the app", type: "boolean", default: false, hidden: (v) => !isApp(v) },
-        {
-          name: "scriptScope",
-          title: "Run on",
-          type: "select",
-          radio: true,
-          default: "portal",
-          options: [
-            { title: "Signed-in portal pages", value: "portal" },
-            { title: "Every page, including sign-in and public pages", value: "all" },
-          ],
-          hidden: isApp,
-        },
-      ],
-    },
-  ],
-  validate: (v): Record<string, string> => (isApp(v) && v.showAsPage !== false && !v.slug ? { slug: "Needed for the app's page" } : {}),
-  row: (v) => ({
-    title: `${v.enabled ? "" : "(off) "}${String(v.name ?? "Untitled plugin")}`,
-    subtitle: v.kind === "script" ? "Site script" : "Sandboxed app",
-    muted: !v.enabled,
-  }),
-  search: ["name", "description"],
-};
-
 // ---------------------------------------------------------------- Settings (one object each)
 
 export const paymentSettings: CollectionDef = {
@@ -523,8 +423,9 @@ export const securitySettings: CollectionDef = {
 
 export const pluginSettings: CollectionDef = {
   key: "pluginSettings",
-  title: "Plugins",
-  singular: "Plugin settings",
+  title: "Site settings",
+  singular: "Site settings",
+  description: "Analytics, the cookie banner and maintenance mode.",
   kind: "singleton",
   capability: "settings.manage",
   sections: [
@@ -568,7 +469,6 @@ export const COLLECTIONS = {
   productSettings,
   brandRules,
   contactMessages,
-  customPlugins,
   paymentSettings,
   securitySettings,
   pluginSettings,
@@ -595,8 +495,6 @@ function fieldDefault(f: Field): unknown {
     case "tags":
     case "rows":
       return [];
-    case "code":
-      return "";
     default:
       return null;
   }
@@ -626,12 +524,11 @@ function cleanField(f: Field, raw: unknown): [unknown, string?] {
       if (f.email && !EMAIL.test(s)) return [s, "Not a valid email address"];
       return [s];
     }
-    case "text":
-    case "code": {
-      if (blank) return [f.type === "code" ? "" : null, f.required ? "Required" : undefined];
+    case "text": {
+      if (blank) return [null, f.required ? "Required" : undefined];
       if (typeof raw !== "string") return [null, "Must be text"];
-      const s = f.type === "code" ? raw : raw.trim();
-      if (!s.trim()) return [f.type === "code" ? "" : null, f.required ? "Required" : undefined];
+      const s = raw.trim();
+      if (!s) return [null, f.required ? "Required" : undefined];
       if (f.max && s.length > f.max) return [s, `Too long (at most ${f.max.toLocaleString()} characters)`];
       return [s];
     }

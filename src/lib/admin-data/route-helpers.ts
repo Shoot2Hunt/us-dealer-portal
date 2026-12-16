@@ -10,7 +10,7 @@ import type { SaveResult } from "./server";
 /**
  * Shared checks for /api/admin/data: the portal session (Studio runs on this site, so its
  * cookie comes along), a known collection, and the capability it needs (content.edit, or
- * settings.manage for site-wide settings and custom plugins). Cross-site
+ * settings.manage for payment, security and site settings). Cross-site
  * writes are already refused by src/proxy.ts.
  */
 export async function authorize(collection: string): Promise<{ user: User; def: CollectionDef } | NextResponse> {
