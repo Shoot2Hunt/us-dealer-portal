@@ -99,7 +99,7 @@ export const page = defineType({
     }),
     defineField({ name: "title", type: "string", validation: (r) => r.required() }),
     defineField({ name: "slug", type: "slug", options: { source: "title" }, validation: (r) => r.required() }),
-    defineField({ name: "showInNav", title: "Link in the portal menu", type: "boolean", initialValue: false }),
+    defineField({ name: "showInNav", title: "Link in the header", type: "boolean", initialValue: false }),
     defineField({ name: "showInFooter", title: "Link in the footer", type: "boolean", initialValue: false }),
     defineField({ name: "description", title: "Search/preview description", type: "string", validation: (r) => r.max(160) }),
     defineField({ name: "body", type: "array", of: [defineArrayMember({ type: "block" })], hidden: ({ parent }) => parent?.format === "html" }),

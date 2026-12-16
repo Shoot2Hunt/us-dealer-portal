@@ -336,7 +336,7 @@ export const headerSettings = defineType({
           return items?.[0]?.nested ? "The first item can't be a dropdown link: there's no item above it to nest under" : true;
         }),
     }),
-    defineField({ name: "showPages", title: "Also add Pages marked \"Link in the portal menu\"", type: "boolean", initialValue: true, group: "menu" }),
+    defineField({ name: "showPages", title: "Also add Pages marked \"Link in the header\"", type: "boolean", initialValue: true, group: "menu" }),
     defineField({ name: "showContact", title: "Add a Contact link", type: "boolean", initialValue: false, group: "menu" }),
     defineField({
       name: "links",
