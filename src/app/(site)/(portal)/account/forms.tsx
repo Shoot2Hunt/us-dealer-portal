@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { clearHandedOffCodes, useHandedOffCodes } from "@/lib/recovery-handoff";
 import { useFormStatus } from "react-dom";
 import type { Address } from "@/lib/db/schema";
 import { PhoneInput } from "@/components/phone-input";
@@ -124,7 +125,10 @@ export function TwoFactorPanel(p: {
   const [regenState, regenAction] = useActionState(regenerateRecoveryCodes, undefined);
   const [disableState, disableAction] = useActionState(disableTwoFactor, undefined);
   const [showDisable, setShowDisable] = useState(false);
-  const codes = p.enabled ? (regenState?.codes ?? confirmState?.codes) : undefined;
+  // Codes from the first-sign-in setup screen, handed over in this tab.
+  const handedOff = useHandedOffCodes();
+  const fresh = regenState?.codes ?? confirmState?.codes;
+  const codes = p.enabled ? (fresh ?? handedOff ?? undefined) : undefined;
 
   if (p.enabled) {
     return (
@@ -136,7 +140,13 @@ export function TwoFactorPanel(p: {
           </span>
         </div>
 
-        {codes && <RecoveryCodes codes={codes} message={(regenState?.codes ? regenState : confirmState)?.message} />}
+        {codes && (
+          <RecoveryCodes
+            codes={codes}
+            message={fresh ? (regenState?.codes ? regenState : confirmState)?.message : undefined}
+            onDone={fresh ? undefined : clearHandedOffCodes}
+          />
+        )}
         {!codes && p.codesLeft <= 3 && (
           <p className="rounded-md bg-amber-50 px-3 py-2 text-amber-900">You&apos;re running low on recovery codes. Create a new set below.</p>
         )}
@@ -230,7 +240,7 @@ function CodeInput({ className = "", ...rest }: { name: string; id?: string; cla
 }
 
 /** Shown once, right after they're created. Only hashes are stored. */
-function RecoveryCodes({ codes, message }: { codes: string[]; message?: string }) {
+function RecoveryCodes({ codes, message, onDone }: { codes: string[]; message?: string; onDone?: () => void }) {
   const [copied, setCopied] = useState(false);
   const text = codes.join("\n");
   const download = () => {
@@ -261,6 +271,9 @@ function RecoveryCodes({ codes, message }: { codes: string[]; message?: string }
           {copied ? "Copied" : "Copy"}
         </button>
         <button type="button" className="btn-ghost" onClick={download}>Download .txt</button>
+        {onDone && (
+          <button type="button" className="btn" onClick={onDone}>I&apos;ve saved them</button>
+        )}
       </div>
     </div>
   );

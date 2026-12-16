@@ -87,6 +87,8 @@ export const users = pgTable("users", {
   notifyPromotions: boolean("notify_promotions").notNull().default(true),
   passwordChangedAt: timestamp("password_changed_at", { withTimezone: true }),
   // --- Two-step verification (authenticator app, TOTP). Secrets are encrypted (src/lib/auth/totp.ts). ---
+  /** Set on accounts created since 2FA onboarding: they must set up 2FA (at /setup-2fa) before using the portal. */
+  twoFactorRequired: boolean("two_factor_required").notNull().default(false),
   totpSecret: text("totp_secret"),
   /** Secret shown during setup, until the user confirms it with a code. */
   totpPendingSecret: text("totp_pending_secret"),

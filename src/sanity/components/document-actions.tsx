@@ -7,6 +7,7 @@ import { useRouter } from "sanity/router";
 import { usePaneRouter } from "sanity/structure";
 import { TrashIcon } from "@sanity/icons/Trash";
 import { CopyIcon } from "@sanity/icons/Copy";
+import { EyeOpenIcon } from "@sanity/icons/EyeOpen";
 
 /** Studio menus: set by sanity.config.ts so this file has no schema import cycle. */
 export const QUICK_ACTION_RULES = {
@@ -110,4 +111,33 @@ function headerAction(kind: "delete" | "duplicate"): DocumentFieldAction {
   };
 }
 
-export const quickHeaderActions: DocumentFieldAction[] = [headerAction("duplicate"), headerAction("delete")];
+/** Document types with a Preview button, and where their preview lives in the portal. */
+const PREVIEW_PATHS: Record<string, (id: string) => string> = {
+  page: (id) => `/preview/page/${encodeURIComponent(id)}`,
+};
+
+/**
+ * Preview: opens the document in the portal in a new tab, unpublished edits included
+ * (src/app/(site)/(portal)/preview). Studio saves drafts as you type, so it's never stale for long.
+ */
+const previewAction: DocumentFieldAction = {
+  name: "quick-preview",
+  useAction(props) {
+    const path = PREVIEW_PATHS[props.documentType];
+    const { draft, published } = useEditState(getPublishedId(props.documentId), props.documentType);
+    const exists = !!(draft ?? published);
+    return {
+      type: "action",
+      title: exists ? "Preview" : "Preview (type something first)",
+      icon: EyeOpenIcon,
+      renderAsButton: true,
+      hidden: !path || props.path.length !== 0,
+      disabled: !exists,
+      onAction: () => {
+        if (path) window.open(path(getPublishedId(props.documentId)), "_blank", "noopener");
+      },
+    };
+  },
+};
+
+export const quickHeaderActions: DocumentFieldAction[] = [previewAction, headerAction("duplicate"), headerAction("delete")];

@@ -15,12 +15,13 @@ import {
   getTwoFactorUser,
   hashPassword,
   issueSetupToken,
-
   RESET_LINK_TTL_MS,
   signOutOtherSessions,
   startSession,
   startTwoFactor,
   twoFactorEnabled,
+  twoFactorSetupRequired,
+  TWO_FACTOR_SETUP_PATH,
 } from "@/lib/auth/session";
 import { checkSecondFactor } from "@/lib/auth/two-factor";
 import { passwordProblem } from "@/lib/auth/password-policy";
@@ -59,6 +60,7 @@ export async function login(_: FormState, form: FormData): Promise<FormState> {
   if (!password) return { error: "Enter your password." };
   let user: User | undefined;
   let needsCode = false;
+  let needsSetup = false;
   try {
     // Per network, across all emails: stops password spraying. Per-email lockout follows.
     const limit = await rateLimit(`login:${await clientKey()}`, 30, 15);
@@ -75,12 +77,16 @@ export async function login(_: FormState, form: FormData): Promise<FormState> {
     await clearLoginFailures(email);
     needsCode = twoFactorEnabled(user);
     if (needsCode) await startTwoFactor(user, next);
-    else await startSession(user);
+    else {
+      await startSession(user);
+      // 2FA still to set up (a new account, or required by Studio → Security): straight to the QR code.
+      needsSetup = await twoFactorSetupRequired(user);
+    }
   } catch (err) {
     return failure("login", err);
   }
   // redirect() throws on purpose, so it stays outside the try/catch.
-  redirect(needsCode ? "/login/verify" : next || homeFor(user));
+  redirect(needsCode ? "/login/verify" : needsSetup ? TWO_FACTOR_SETUP_PATH : next || homeFor(user));
 }
 
 /**
@@ -262,6 +268,7 @@ export async function setPassword(_: FormState, form: FormData): Promise<FormSta
 
   let user: User | null;
   let needsCode = false;
+  let needsSetup = false;
   try {
     const limit = await rateLimit(`setpw:${await clientKey()}`, 20, 60);
     if (!limit.ok) return { error: tooManyMessage(limit.retryMinutes) };
@@ -276,11 +283,16 @@ export async function setPassword(_: FormState, form: FormData): Promise<FormSta
       passwordChangedAt: new Date(),
       setupTokenHash: null,
       setupTokenExpires: null,
+      // A new account: two-step verification is set up as part of signing in the first time.
+      ...(user.passwordHash ? {} : { twoFactorRequired: true }),
     });
     // An emailed link proves the inbox, not the phone, so 2FA accounts still need their code.
     needsCode = twoFactorEnabled(updated);
     if (needsCode) await startTwoFactor(updated, "");
-    else await startSession(updated);
+    else {
+      await startSession(updated);
+      needsSetup = await twoFactorSetupRequired(updated);
+    }
   } catch (err) {
     return failure("set password", err);
   }
@@ -296,5 +308,5 @@ export async function setPassword(_: FormState, form: FormData): Promise<FormSta
       reportError("set password email", err);
     }
   });
-  redirect(needsCode ? "/login/verify" : homeFor(user));
+  redirect(needsCode ? "/login/verify" : needsSetup ? TWO_FACTOR_SETUP_PATH : homeFor(user));
 }

@@ -138,6 +138,24 @@ export async function getPage(slug: string): Promise<Page | null> {
   return q<Page | null>(`*[_type == "page" && slug.current == $slug][0]{"id": _id, title, "slug": slug.current, format, body, html, css, showTitle}`, { slug });
 }
 
+/**
+ * A page as it is in Studio right now, unpublished edits included, for the Preview button. Never
+ * cached, and only for people who can edit content (the preview route checks). Takes the published id.
+ */
+export async function getPageDraft(id: string): Promise<Page | null> {
+  if (projectId === "replaceme" || !/^[A-Za-z0-9._-]{1,128}$/.test(id) || id.startsWith("drafts.")) return null;
+  try {
+    return await sanity.fetch<Page | null>(
+      `*[_type == "page" && _id == $id][0]{"id": _id, title, "slug": slug.current, format, body, html, css, showTitle}`,
+      { id },
+      { perspective: "drafts", cache: "no-store" },
+    );
+  } catch (err) {
+    console.error("Sanity draft fetch failed", err);
+    return null;
+  }
+}
+
 export async function getFooterPages(): Promise<{ title: string; slug: string }[]> {
   return (await q<{ title: string; slug: string }[]>(`*[_type == "page" && showInFooter == true] | order(title asc){title, "slug": slug.current}`)) ?? [];
 }

@@ -22,7 +22,7 @@ import {
 const cookieBase = SESSION_COOKIE_OPTIONS;
 
 export async function startSession(user: User) {
-  // Length comes from Sanity → Security (clamped to 1–30 days).
+  // Length comes from Studio → Security (clamped to 1–30 days).
   const { sessionDays } = await getSecuritySettings();
   const token = await signSession({ sub: user.id, role: user.role, v: user.sessionVersion }, sessionDays);
   const jar = await cookies();
@@ -88,9 +88,16 @@ export async function requireSignedIn(): Promise<User> {
   return user;
 }
 
-/** True when Sanity → Security requires 2FA for this user's role and they haven't set it up. */
+/** Where people go to set up 2FA when it's required: a guided QR-code screen. */
+export const TWO_FACTOR_SETUP_PATH = "/setup-2fa";
+
+/**
+ * True when this user must set up 2FA before using the portal: every account created since 2FA
+ * onboarding, plus any role that Studio → Security requires it for.
+ */
 export async function twoFactorSetupRequired(user: User): Promise<boolean> {
   if (twoFactorEnabled(user)) return false;
+  if (user.twoFactorRequired) return true;
   const policy = await getSecuritySettings();
   return isAdmin(user) ? policy.requireTwoFactorAdmins : policy.requireTwoFactorDealers;
 }
@@ -98,7 +105,7 @@ export async function twoFactorSetupRequired(user: User): Promise<boolean> {
 /** Signed in and meeting the security policy; otherwise sent to sign in or to set up 2FA. */
 export async function requireUser(): Promise<User> {
   const user = await requireSignedIn();
-  if (await twoFactorSetupRequired(user)) redirect("/account?setup=2fa#two-factor");
+  if (await twoFactorSetupRequired(user)) redirect(TWO_FACTOR_SETUP_PATH);
   return user;
 }
 

@@ -12,8 +12,10 @@ export const metadata = { title: "Your account" };
 const fmtDate = (d: Date | string | null | undefined) =>
   d ? new Date(d).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" }) : null;
 
-export default async function AccountPage() {
+export default async function AccountPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await requireSignedIn();
+  // Arriving from the first-sign-in setup screen.
+  const justEnabled = (await searchParams)["2fa"] === "enabled" && twoFactorEnabled(user);
   const isDealer = user.role === "dealer";
   const [s, tier, mustSetUp2fa] = await Promise.all([getSiteSettings(), isDealer ? getTierStatus(user.id) : null, twoFactorSetupRequired(user)]);
 
@@ -45,6 +47,21 @@ export default async function AccountPage() {
       </aside>
 
       <div className="max-w-3xl space-y-8">
+        {justEnabled && (
+          <div role="status" className="flex items-start gap-3 rounded-lg border border-green-300 bg-green-50 px-4 py-3 text-sm text-green-900">
+            <span className="icon-[lucide--shield-check] mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+            <div>
+              <p className="font-semibold">Two-step verification is set up</p>
+              <p className="mt-0.5">
+                From now on you&apos;ll enter a code from your authenticator app when you sign in. Save your recovery codes below,
+                then you&apos;re ready to go.
+              </p>
+              <a href={isDealer ? "/inventory" : "/admin"} className="btn-accent mt-3 inline-flex text-sm">
+                <span className="icon-[lucide--arrow-right] h-4 w-4" aria-hidden="true" /> Go to the portal
+              </a>
+            </div>
+          </div>
+        )}
         {mustSetUp2fa && (
           <div role="alert" className="flex items-start gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
             <span className="icon-[lucide--shield-alert] mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
@@ -55,7 +72,7 @@ export default async function AccountPage() {
                 rest of the portal sends you back here. It takes about a minute with an authenticator app (Google Authenticator,
                 Microsoft Authenticator, 1Password…).
               </p>
-              <a href="#two-factor" className="btn-accent mt-3 inline-flex text-sm">
+              <a href="/setup-2fa" className="btn-accent mt-3 inline-flex text-sm">
                 <span className="icon-[lucide--shield-check] h-4 w-4" aria-hidden="true" /> Set it up now
               </a>
             </div>

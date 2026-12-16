@@ -148,6 +148,20 @@ export async function cancelTwoFactorSetup(): Promise<void> {
 
 /** Step 2: the user proves their app is set up by entering a code. Then it's on. */
 export async function confirmTwoFactorSetup(_: AccountState, form: FormData): Promise<AccountState> {
+  const result = await enableTwoFactor(form);
+  if (result?.ok) refresh();
+  return result;
+}
+
+/**
+ * The first-sign-in setup screen. Same as confirmTwoFactorSetup, minus the refresh: the screen moves on
+ * to the profile itself, after handing over the recovery codes.
+ */
+export async function confirmFirstTwoFactor(_: AccountState, form: FormData): Promise<AccountState> {
+  return enableTwoFactor(form);
+}
+
+async function enableTwoFactor(form: FormData): Promise<AccountState> {
   const user = await requireSignedIn();
   if (twoFactorEnabled(user)) return { error: "Two-step verification is already on." };
   if (!user.totpPendingSecret) return { error: "Setup expired. Start again." };
@@ -169,6 +183,8 @@ export async function confirmTwoFactorSetup(_: AccountState, form: FormData): Pr
         totpFailedAttempts: 0,
         totpLockedUntil: null,
         recoveryCodeHashes: recovery.hashes,
+        // First-sign-in setup is done; from here the Studio → Security policy decides.
+        twoFactorRequired: false,
       })
       .where(eq(users.id, user.id));
   } catch (err) {
@@ -177,7 +193,6 @@ export async function confirmTwoFactorSetup(_: AccountState, form: FormData): Pr
   notify("2fa enabled email", async () =>
     sendEmail({ to: user.email, kind: "2fa.enabled", ...(await twoFactorEnabledEmail({ name: user.name })) }),
   );
-  refresh();
   return { ok: true, codes, message: "Two-step verification is on." };
 }
 
