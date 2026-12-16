@@ -27,7 +27,7 @@ async function call<T>(method: string, url: string, body?: unknown): Promise<Api
       res.status === 401
         ? "Sign in to the dealer portal as an admin in this browser, then try again."
         : res.status === 403
-          ? "Your portal account can't edit this."
+          ? "Your portal role can't open this. Only admins and super admins can change site-wide settings and custom plugins."
           : json?.error ?? `Something went wrong (error ${res.status}). Try again in a moment.`;
     return { ok: false, status: res.status, error, errors: json?.errors };
   } catch {

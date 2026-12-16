@@ -9,15 +9,16 @@ import type { SaveResult } from "./server";
 
 /**
  * Shared checks for /api/admin/data: the portal session (Studio runs on this site, so its
- * cookie comes along), the content.edit capability, and a known collection. Cross-site
+ * cookie comes along), a known collection, and the capability it needs (content.edit, or
+ * settings.manage for site-wide settings and custom plugins). Cross-site
  * writes are already refused by src/proxy.ts.
  */
 export async function authorize(collection: string): Promise<{ user: User; def: CollectionDef } | NextResponse> {
   const user = await getApiUser();
   if (!user) return NextResponse.json({ error: "signin" }, { status: 401 });
-  if (!can(user, "content.edit")) return NextResponse.json({ error: "forbidden" }, { status: 403 });
   const def = getCollection(collection);
   if (!def) return NextResponse.json({ error: "unknown collection" }, { status: 404 });
+  if (!can(user, def.capability ?? "content.edit")) return NextResponse.json({ error: "forbidden" }, { status: 403 });
   return { user, def };
 }
 

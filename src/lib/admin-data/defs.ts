@@ -10,6 +10,7 @@
 import { BRAND_OPTIONS, BRANDS } from "../brands";
 import { CONTACT_TOPICS } from "../contact";
 import { NAV_ICONS } from "../nav-icons";
+import type { Capability } from "../auth/roles";
 
 export type Values = Record<string, unknown>;
 export type Option = { title: string; value: string | number };
@@ -56,6 +57,8 @@ export type CollectionDef = {
   /** "list": many rows. "singleton": one settings object. "keyed": one row per fixed id (brands). */
   kind: "list" | "singleton" | "keyed";
   description?: string;
+  /** Who may read and save it (src/lib/auth/roles.ts). Default: content.edit. */
+  capability?: Capability;
   sections: Section[];
   canCreate?: boolean;
   canDuplicate?: boolean;
@@ -329,6 +332,8 @@ export const customPlugins: CollectionDef = {
   title: "Custom plugins",
   singular: "Custom plugin",
   kind: "list",
+  // Site scripts run inside every signed-in session, super admins included.
+  capability: "settings.manage",
   canCreate: true,
   canDuplicate: true,
   canDelete: true,
@@ -422,6 +427,7 @@ export const paymentSettings: CollectionDef = {
   title: "Payment settings",
   singular: "Payment settings",
   kind: "singleton",
+  capability: "settings.manage",
   sections: [
     {
       fields: [
@@ -462,6 +468,7 @@ export const securitySettings: CollectionDef = {
   title: "Security",
   singular: "Security settings",
   kind: "singleton",
+  capability: "settings.manage",
   description: "Limits are enforced in the portal too, so values outside the allowed range are clamped.",
   sections: [
     {
@@ -519,6 +526,7 @@ export const pluginSettings: CollectionDef = {
   title: "Plugins",
   singular: "Plugin settings",
   kind: "singleton",
+  capability: "settings.manage",
   sections: [
     {
       title: "Analytics & tracking",

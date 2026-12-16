@@ -29,7 +29,7 @@ a portal has more than one brand, and Sanity Brand documents for brands not in t
 
 **Private data stays out of Sanity.** On Sanity's free plan a dataset is public: anyone with the project ID can read it. So
 only content that is fine to be public lives there. Prices, codes, rules, settings, plugins and messages are in Postgres;
-Studio edits them through the portal's own API (`/api/admin/data`, admins with `content.edit` only), using forms
+Studio edits them through the portal's own API (`/api/admin/data`: admins with `content.edit`; payment, security and plugin settings and custom plugins need `settings.manage`, which only admins and super admins have), using forms
 defined once in `src/lib/admin-data/defs.ts`. Those changes show in the portal on the next page load.
 
 Sanity content shows in the portal within 30 seconds (instantly if you add the optional Sanity webhook).
