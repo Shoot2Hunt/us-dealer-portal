@@ -261,6 +261,28 @@ export function passwordChanged(p: { name: string }) {
   });
 }
 
+// --- Account email ---
+
+/** Sent to both the old and the new address when an admin changes someone's sign-in email. */
+export function emailChanged(p: { name: string; from: string; to: string; toOldAddress: boolean }) {
+  return build({
+    subject: "Your dealer portal email was changed",
+    preheader: `You now sign in with ${p.to}.`,
+    heading: "Your sign-in email was changed",
+    blocks: [
+      { p: `Hi ${p.name},` },
+      { p: `Our team changed the email on your dealer portal account (${new Date().toUTCString()}).` },
+      { details: [["Old email", p.from], ["New email", p.to]] },
+      {
+        p: p.toOldAddress
+          ? `From now on, sign in and get portal emails at ${p.to}. This address won't get them any more.`
+          : "From now on, sign in with this address. Your password and two-step verification haven't changed.",
+      },
+      { p: "Didn't ask for this? Reply to this email straight away so we can secure your account." },
+    ],
+  });
+}
+
 // --- Two-step verification ---
 
 export function twoFactorEnabled(p: { name: string }) {

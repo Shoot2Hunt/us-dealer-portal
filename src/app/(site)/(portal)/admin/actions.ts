@@ -8,7 +8,7 @@ import { can, canManageBrand, isAdminRole, roleLabel, type AdminRole } from "@/l
 import { inviteStudioMember, removeStudioMember } from "@/sanity/members";
 import { CLEARED_TWO_FACTOR } from "@/lib/auth/two-factor";
 import { appUrl, resendLoggedEmail, sendEmail, type EmailMessage } from "@/lib/email";
-import { accessDenied, adminInvite, setupLinkResent, twoFactorDisabled, welcomeApproved } from "@/lib/email-templates";
+import { accessDenied, adminInvite, emailChanged, setupLinkResent, twoFactorDisabled, welcomeApproved } from "@/lib/email-templates";
 import { errorMessage } from "@/lib/errors";
 import { releaseIfPaid } from "@/lib/orders";
 import { cancelPortalOrder } from "@/lib/cancel-order";
@@ -36,18 +36,31 @@ async function sendSetupLink(user: User, kind: string, template: (setPasswordUrl
   return sendEmail({ to: user.email, kind, sensitive: true, ...(await template(appUrl(`/set-password?token=${token}`))) });
 }
 
+/** Back to the requests list with a message, like the order approvals screen. */
+function backToRequests(kind: "done" | "problem", message: string): never {
+  revalidatePath("/admin/requests");
+  revalidatePath("/admin");
+  redirect(`/admin/requests?${new URLSearchParams({ [kind]: message })}`);
+}
+
 export async function approveRequest(form: FormData) {
   const admin = await requireCapability("requests.manage");
   const id = String(form.get("id"));
-  if (!UUID.test(id)) return;
+  if (!UUID.test(id)) backToRequests("problem", "That request link is broken. Reload the page and try again.");
   const [req] = await db().select().from(accessRequests).where(eq(accessRequests.id, id));
-  if (!req || req.status !== "pending" || !canManageBrand(admin, req.brandSlug)) return;
+  if (!req || req.status !== "pending") backToRequests("problem", "That request was already handled, maybe by another admin.");
+  if (!canManageBrand(admin, req.brandSlug)) backToRequests("problem", `You can only approve requests for your own brand, not ${storeName(req.brandSlug)}.`);
 
   const sotVerified = form.get("sotVerified") === "on";
   const sotExpires = formDate(form.get("sotExpires"));
   const [existing] = await db().select().from(users).where(eq(users.email, req.email));
   // Anyone can submit a request with any email. Never let one touch an admin account.
-  if (existing && existing.role !== "dealer") return;
+  if (existing && existing.role !== "dealer") {
+    backToRequests(
+      "problem",
+      `${req.email} already belongs to a ${roleLabel(existing.role)} account, so this request can't be approved: that would turn the admin account into a dealer account. Deny it, and ask them to apply with a different email.`,
+    );
+  }
   const [user] = existing
     ? await db().update(users).set({ status: "active", fflNumber: req.fflNumber, fflExpires: req.fflExpires, sotVerified, sotExpires }).where(eq(users.id, existing.id)).returning()
     : await db()
@@ -62,23 +75,47 @@ export async function approveRequest(form: FormData) {
   await db().update(licenseDocuments).set({ userId: user.id }).where(eq(licenseDocuments.accessRequestId, id));
   await sendSetupLink(user, "onboarding.welcome", (setPasswordUrl) => welcomeApproved({ name: user.name, brandName: storeName(req.brandSlug), setPasswordUrl }));
   await audit(admin, "access_request.approve", `user:${user.id}`, { requestId: id, brand: req.brandSlug, email: req.email, sotVerified });
-  revalidatePath("/admin/requests");
-  revalidatePath("/admin");
+  backToRequests("done", `${req.company} approved. We emailed ${req.email} a link to set their password.`);
+}
+
+/** A sign-in email from a form: trimmed, lower-case and valid, or null. */
+function formEmail(v: FormDataEntryValue | null): string | null {
+  const s = String(v ?? "").trim().toLowerCase();
+  return s.length <= 200 && z.email().safeParse(s).success ? s : null;
+}
+
+/**
+ * Fix the email on a pending request (a typo, or one that clashes with an admin account) before
+ * approving. The welcome email and the account then use the new address.
+ */
+export async function changeRequestEmail(form: FormData) {
+  const admin = await requireCapability("requests.manage");
+  const id = String(form.get("id"));
+  if (!UUID.test(id)) backToRequests("problem", "That request link is broken. Reload the page and try again.");
+  const [req] = await db().select().from(accessRequests).where(eq(accessRequests.id, id));
+  if (!req || req.status !== "pending") backToRequests("problem", "That request was already handled, maybe by another admin.");
+  if (!canManageBrand(admin, req.brandSlug)) backToRequests("problem", `You can only change requests for your own brand, not ${storeName(req.brandSlug)}.`);
+  const email = formEmail(form.get("email"));
+  if (!email) backToRequests("problem", "Enter a valid email address.");
+  if (email === req.email.toLowerCase()) backToRequests("problem", `${email} is already the email on ${req.company}'s request.`);
+  await db().update(accessRequests).set({ email }).where(eq(accessRequests.id, id));
+  await audit(admin, "access_request.change_email", `request:${id}`, { brand: req.brandSlug, from: req.email, to: email });
+  backToRequests("done", `${req.company}'s request now uses ${email}. Approving will email that address.`);
 }
 
 export async function denyRequest(form: FormData) {
   const admin = await requireCapability("requests.manage");
   const id = String(form.get("id"));
-  if (!UUID.test(id)) return;
+  if (!UUID.test(id)) backToRequests("problem", "That request link is broken. Reload the page and try again.");
   const [req] = await db().select().from(accessRequests).where(eq(accessRequests.id, id));
-  if (!req || !canManageBrand(admin, req.brandSlug)) return;
+  if (!req || req.status !== "pending") backToRequests("problem", "That request was already handled, maybe by another admin.");
+  if (!canManageBrand(admin, req.brandSlug)) backToRequests("problem", `You can only handle requests for your own brand, not ${storeName(req.brandSlug)}.`);
   await db().update(accessRequests).set({ status: "denied", handledBy: admin.id, handledAt: new Date() }).where(eq(accessRequests.id, id));
   if (form.get("notify") === "on") {
     await sendEmail({ to: req.email, kind: "access_request.denied", ...(await accessDenied({ name: req.name, brandName: storeName(req.brandSlug) })) });
   }
   await audit(admin, "access_request.deny", `request:${id}`, { brand: req.brandSlug, email: req.email });
-  revalidatePath("/admin/requests");
-  revalidatePath("/admin");
+  backToRequests("done", `${req.company}'s request was denied${form.get("notify") === "on" ? " and they were emailed" : ""}.`);
 }
 
 /**
@@ -107,6 +144,68 @@ export async function updateDealer(form: FormData) {
   const [updated] = await db().update(users).set(changes).where(and(eq(users.id, id), eq(users.role, "dealer"))).returning({ id: users.id });
   if (updated) await audit(admin, "dealer.update", `user:${id}`, changes);
   revalidatePath("/admin/dealers");
+}
+
+/** Back to the Dealers section with a message, scrolled to the dealer it's about. */
+function dealersNotice(message: string, ok: boolean, dealerId?: string): never {
+  revalidatePath("/admin/dealers");
+  redirect(`/admin/dealers?${new URLSearchParams({ [ok ? "notice" : "error"]: message, at: "dealers" })}#${dealerId ? `dealer-${dealerId}` : "dealers"}`);
+}
+
+/**
+ * Change the email someone signs in with. A dealer's needs dealers.edit, an admin's admins.manage
+ * (both super admins); nobody changes their own here. Both addresses are told, any unused
+ * password link dies with the old address, and admins' Studio access moves to the new one.
+ */
+export async function changeUserEmail(form: FormData) {
+  const admin = await requireAdmin();
+  const id = String(form.get("id"));
+  if (!UUID.test(id)) dealersNotice("That account link is broken. Reload the page and try again.", false);
+  const [user] = await db().select().from(users).where(eq(users.id, id));
+  if (!user) dealersNotice("That account no longer exists.", false);
+  const isDealer = user.role === "dealer";
+  const back: (message: string, ok: boolean) => never = (message, ok) => (isDealer ? dealersNotice(message, ok, user.id) : adminsNotice(message, ok));
+
+  if (!can(admin, isDealer ? "dealers.edit" : "admins.manage")) back(`Only super admins can change ${isDealer ? "a dealer's" : "an admin's"} email.`, false);
+  if (user.id === admin.id) back("You can't change your own sign-in email. Ask another super admin.", false);
+  const email = formEmail(form.get("email"));
+  if (!email) back("Enter a valid email address.", false);
+  const from = user.email;
+  if (email === from.toLowerCase()) back(`${email} is already ${user.name}'s email.`, false);
+  const [taken] = await db().select({ role: users.role }).from(users).where(eq(users.email, email));
+  if (taken) back(`${email} already belongs to another ${roleLabel(taken.role)} account. Each account needs its own email.`, false);
+
+  // A password link sent to the old address must not keep working.
+  const [updated] = await db()
+    .update(users)
+    .set({ email, setupTokenHash: null, setupTokenExpires: null })
+    .where(eq(users.id, user.id))
+    .returning()
+    .catch(() => [] as User[]); // unique clash with an account made a moment ago
+  if (!updated) back(`${email} already belongs to another account.`, false);
+
+  await Promise.all([
+    sendEmail({ to: from, kind: "account.email_changed", ...(await emailChanged({ name: user.name, from, to: email, toOldAddress: true })) }),
+    sendEmail({ to: email, kind: "account.email_changed", ...(await emailChanged({ name: user.name, from, to: email, toOldAddress: false })) }),
+  ]);
+  // Never set a password? Their invite went to the old address, so send a fresh one to the new.
+  const link = updated.passwordHash
+    ? null
+    : await sendSetupLink(updated, "onboarding.setup_link", (setPasswordUrl) => setupLinkResent({ name: updated.name, setPasswordUrl }));
+  // Studio membership is by email: move it, so the old address loses access.
+  let studio: { ok: boolean; message: string } | null = null;
+  if (!isDealer && can(user, "content.edit")) {
+    const [removed, invited] = await Promise.all([removeStudioMember(from), inviteStudioMember(email)]);
+    studio = { ok: removed.ok && invited.ok, message: `Sanity Studio: ${invited.message} ${removed.ok ? "The old address lost Studio access." : removed.message}` };
+  }
+  await audit(admin, "user.change_email", `user:${user.id}`, { from, to: email, role: user.role });
+
+  const parts = [
+    `${user.name} now signs in with ${email}. We emailed both the old and the new address.`,
+    link && (link.ok ? "They hadn't set a password yet, so we sent a new password link to the new address." : "Their new password link failed to send: use \"Send password link\"."),
+    studio?.message,
+  ];
+  back(parts.filter(Boolean).join(" "), (link?.ok ?? true) && (studio?.ok ?? true));
 }
 
 /** Any admin may resend links to dealers; only those who manage admins to other admins. */

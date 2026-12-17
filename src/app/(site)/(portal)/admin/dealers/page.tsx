@@ -8,7 +8,7 @@ import { getTierStatuses, type TierStatus } from "@/lib/tiers";
 import { MANAGE_URL } from "@/sanity/members";
 import { LicenseDocPreview } from "@/components/license-doc-preview";
 import { ConfirmButton } from "@/components/confirm-button";
-import { createAdmin, resendSetupLink, resetTwoFactor, updateAdmin, updateDealer } from "../actions";
+import { changeUserEmail, createAdmin, resendSetupLink, resetTwoFactor, updateAdmin, updateDealer } from "../actions";
 
 export default async function DealersPage({ searchParams }: PageProps<"/admin/dealers">) {
   const [admin, sp] = await Promise.all([requireCapability("dealers.view"), searchParams]);
@@ -17,21 +17,31 @@ export default async function DealersPage({ searchParams }: PageProps<"/admin/de
   const manageAdmins = can(admin, "admins.manage");
   const notice = typeof sp.notice === "string" ? sp.notice : null;
   const error = typeof sp.error === "string" ? sp.error : null;
+  // Dealer actions put their message at the top; admin actions in the Admins section.
+  const atDealers = sp.at === "dealers";
+  const messages = (
+    <>
+      {notice && <p role="status" className="rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-800">{notice}</p>}
+      {error && <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
+    </>
+  );
   const all = await db().select().from(users).orderBy(asc(users.company), asc(users.name));
   const dealers = all.filter((u) => u.role === "dealer");
   const admins = all.filter((u) => u.role !== "dealer");
   const [docs, tiers] = await Promise.all([docsForUsers(dealers.map((d) => d.id)), getTierStatuses(dealers.map((d) => d.id))]);
   return (
     <div className="space-y-8">
-      <section className="space-y-3">
+      <section id="dealers" className="scroll-mt-24 space-y-3">
         <h1 className="text-2xl font-semibold tracking-tight">Dealers</h1>
+        {atDealers && messages}
         {!dealers.length && <p className="text-muted">No dealers yet.</p>}
         {dealers.map((d) => (
-          <form key={d.id} action={updateDealer} className="card grid gap-3 text-sm md:grid-cols-[1.4fr_1fr_1fr_auto]">
+          <form key={d.id} id={`dealer-${d.id}`} action={updateDealer} className="card scroll-mt-24 grid gap-3 text-sm md:grid-cols-[1.4fr_1fr_1fr_auto]">
             <input type="hidden" name="id" value={d.id} />
             <div>
               <p className="font-semibold">{d.company ?? d.name}</p>
               <p className="text-muted">{d.name} · {d.email}</p>
+              {canEdit && <EmailChange name={d.name} />}
               <p className="text-muted">
                 FFL {d.fflNumber ?? "—"}{!d.passwordHash && " · hasn't set a password yet"}
                 {d.totpEnabledAt && <span className="badge ml-1.5 bg-green-100 text-green-800">2FA on</span>}
@@ -88,8 +98,7 @@ export default async function DealersPage({ searchParams }: PageProps<"/admin/de
 
       <section id="admins" className="scroll-mt-24 space-y-5">
         <h2 className="text-xl font-semibold">Admins</h2>
-        {notice && <p role="status" className="rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-800">{notice}</p>}
-        {error && <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
+        {!atDealers && messages}
 
         {manageAdmins && (
           <form action={createAdmin} className="card grid gap-3 text-sm md:grid-cols-[1fr_1.2fr_1fr_1fr_auto] md:items-end">
@@ -185,6 +194,7 @@ function AdminRow({ user: a, self, canReset2fa }: { user: User; self: boolean; c
         <div>
           <p className="font-semibold">{a.name}{self && <span className="ml-1.5 text-xs font-normal text-muted">(you)</span>}</p>
           <p className="text-muted">{a.email}</p>
+          {!self && <EmailChange name={a.name} studio />}
           <p className="mt-1 flex flex-wrap gap-1.5">
             {!a.passwordHash && <span className="badge bg-amber-50 text-amber-800">Invite sent · no password yet</span>}
             {a.totpEnabledAt && <span className="badge bg-green-100 text-green-800">2FA on</span>}
@@ -223,6 +233,29 @@ function AdminRow({ user: a, self, canReset2fa }: { user: User; self: boolean; c
         </div>
       </form>
     </li>
+  );
+}
+
+/**
+ * "Change email" inside an account's form: the button posts the whole form to changeUserEmail,
+ * which only reads id and email. Both addresses are told about the change.
+ */
+function EmailChange({ name, studio = false }: { name: string; studio?: boolean }) {
+  return (
+    <details className="mt-1 text-sm">
+      <summary className="w-fit cursor-pointer text-accent hover:underline">Change email</summary>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <input type="email" name="email" maxLength={200} autoComplete="off" placeholder="new@example.com" aria-label={`New email for ${name}`} className="input max-w-64" />
+        <ConfirmButton
+          formAction={changeUserEmail}
+          formNoValidate
+          className="btn-ghost"
+          confirm={`Change ${name}'s sign-in email? We'll email the old and the new address.${studio ? " Their Sanity Studio access moves to the new address." : ""}`}
+        >
+          Save email
+        </ConfirmButton>
+      </div>
+    </details>
   );
 }
 
