@@ -10,7 +10,6 @@ import {
   cancelTwoFactorSetup,
   changePassword,
   confirmTwoFactorSetup,
-  disableTwoFactor,
   regenerateRecoveryCodes,
   signOutEverywhere,
   updateNotifications,
@@ -123,8 +122,6 @@ export function TwoFactorPanel(p: {
 }) {
   const [confirmState, confirmAction] = useActionState(confirmTwoFactorSetup, undefined);
   const [regenState, regenAction] = useActionState(regenerateRecoveryCodes, undefined);
-  const [disableState, disableAction] = useActionState(disableTwoFactor, undefined);
-  const [showDisable, setShowDisable] = useState(false);
   // Codes from the first-sign-in setup screen, handed over in this tab.
   const handedOff = useHandedOffCodes();
   const fresh = regenState?.codes ?? confirmState?.codes;
@@ -160,23 +157,7 @@ export function TwoFactorPanel(p: {
           </div>
           {!regenState?.codes && <Result state={regenState} />}
         </form>
-
-        <div className="space-y-2 border-t border-line pt-4">
-          <p className="font-medium">Turn off</p>
-          {!showDisable ? (
-            <button type="button" className="btn-ghost text-red-700" onClick={() => setShowDisable(true)}>Turn off two-step verification</button>
-          ) : (
-            <form action={disableAction} className="space-y-2">
-              <p className="text-muted">Confirm with your password and a current code. Your account will be protected by your password only.</p>
-              <div className="grid gap-2 sm:grid-cols-[1fr_10rem_auto]">
-                <input className="input" name="password" type="password" placeholder="Password *" autoComplete="current-password" required />
-                <CodeInput name="code" />
-                <Submit className="btn-ghost text-red-700" pendingText="Turning off…">Turn off</Submit>
-              </div>
-              <Result state={disableState} />
-            </form>
-          )}
-        </div>
+        {/* Two-step verification is required, so there's no way to turn it off here. Lost phone and codes: an admin uses "Reset 2FA" on the Dealers page. */}
       </div>
     );
   }
@@ -216,7 +197,7 @@ export function TwoFactorPanel(p: {
     <div className="card flex flex-wrap items-center justify-between gap-3 text-sm">
       <div className="flex items-center gap-2">
         <span className="badge bg-panel text-muted">Off</span>
-        <span className="text-muted">{disableState?.message ?? "Your account is protected by your password only."}</span>
+        <span className="text-muted">Your account is protected by your password only.</span>
       </div>
       <form action={beginTwoFactorSetup}>
         <Submit pendingText="Starting…">Set up two-step verification</Submit>

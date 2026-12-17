@@ -116,6 +116,15 @@ export async function getSecuritySettings(): Promise<SecuritySettings> {
   };
 }
 
+/**
+ * The reCAPTCHA secret key saved in Studio → Security (a write-only field). Kept out of
+ * SecuritySettings so it can't be handed to a page by accident; only src/lib/recaptcha.ts reads it.
+ */
+export async function getRecaptchaSecretSetting(): Promise<string | undefined> {
+  const v = str((await settings()).securitySettings?.recaptchaSecretKey);
+  return v && /^[\w-]{20,60}$/.test(v) ? v : undefined;
+}
+
 export type PluginSettings = {
   analytics: { enabled: boolean; ga4Id?: string; gtmId?: string; metaPixelId?: string };
   cookieConsent: { enabled: boolean; message: string; acceptLabel: string; declineLabel: string; showPrivacyLink: boolean };

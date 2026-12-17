@@ -1,22 +1,27 @@
 import "server-only";
 import { headers } from "next/headers";
-import { getSecuritySettings } from "@/lib/portal-data";
+import { getRecaptchaSecretSetting, getSecuritySettings } from "@/lib/portal-data";
 import { reportError } from "@/lib/errors";
 
 /**
  * Google reCAPTCHA v3 on the public forms (Studio → Security → Bot protection). Invisible:
  * Google scores each visitor 0.0 (bot) – 1.0 (person) and we refuse low scores.
  *
- * The site key lives in Sanity; the secret key only in the RECAPTCHA_SECRET_KEY env var.
- * It's only switched on when both exist, so a half-finished setup never locks anyone out.
+ * Both keys are entered in Studio → Security. The secret key is write-only there (never sent
+ * back to the browser); the RECAPTCHA_SECRET_KEY env var, if set, wins over it. Protection is
+ * only switched on when both keys exist, so a half-finished setup never locks anyone out.
  */
 
 export type CaptchaForm = "login" | "requestAccess" | "forgotPassword" | "contact";
 
+async function secretKey(): Promise<string | undefined> {
+  return process.env.RECAPTCHA_SECRET_KEY?.trim() || (await getRecaptchaSecretSetting());
+}
+
 /** The site key to render on this form, or null when the form isn't protected. */
 export async function captchaSiteKey(form: CaptchaForm): Promise<string | null> {
   const { recaptcha } = await getSecuritySettings();
-  if (!recaptcha.enabled || !recaptcha.siteKey || !process.env.RECAPTCHA_SECRET_KEY) return null;
+  if (!recaptcha.enabled || !recaptcha.siteKey || !(await secretKey())) return null;
   return recaptcha.forms.includes(form) ? recaptcha.siteKey : null;
 }
 
@@ -32,14 +37,15 @@ export async function checkCaptcha(form: CaptchaForm, data: FormData): Promise<s
   const token = String(data.get("captchaToken") ?? "");
   if (!token || token.length > 4000) return BLOCKED;
 
-  const { recaptcha } = await getSecuritySettings();
+  const [{ recaptcha }, secret] = await Promise.all([getSecuritySettings(), secretKey()]);
+  if (!secret) return null;
   const h = await headers();
   const ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip") || "";
   let result: { success?: boolean; score?: number; action?: string; "error-codes"?: string[] };
   try {
     const res = await fetch("https://www.google.com/recaptcha/api/siteverify", {
       method: "POST",
-      body: new URLSearchParams({ secret: process.env.RECAPTCHA_SECRET_KEY!, response: token, ...(ip ? { remoteip: ip } : {}) }),
+      body: new URLSearchParams({ secret, response: token, ...(ip ? { remoteip: ip } : {}) }),
       cache: "no-store",
       signal: AbortSignal.timeout(5000),
     });
@@ -51,7 +57,7 @@ export async function checkCaptcha(form: CaptchaForm, data: FormData): Promise<s
 
   // A bad secret key is our setup problem, not the visitor's: log it loudly and let them through.
   if (result["error-codes"]?.includes("invalid-input-secret")) {
-    reportError("recaptcha", new Error("RECAPTCHA_SECRET_KEY is wrong (allowed through)"), { form });
+    reportError("recaptcha", new Error("The reCAPTCHA secret key is wrong (allowed through)"), { form });
     return null;
   }
   if (!result.success || result.action !== form || (result.score ?? 0) < recaptcha.minScore) return BLOCKED;

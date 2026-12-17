@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { authorize, badBody, guard, readBody, respond } from "@/lib/admin-data/route-helpers";
-import { createRecord, getRecord, getSettingsRecord, listRecords, newMessageCount, saveSettingsRecord } from "@/lib/admin-data/server";
+import { createRecord, getRecord, getSettingsForStudio, listRecords, newMessageCount, saveSettingsRecord } from "@/lib/admin-data/server";
 
 /**
  * Studio data panes (src/sanity/data): admin-edited data kept in Postgres, not Sanity.
@@ -17,7 +17,7 @@ export async function GET(req: NextRequest, { params }: Ctx) {
   if (auth instanceof NextResponse) return auth;
   const { def } = auth;
   return guard(`admin data list ${def.key}`, async () => {
-    if (def.kind === "singleton") return NextResponse.json({ record: await getSettingsRecord(def) });
+    if (def.kind === "singleton") return NextResponse.json({ record: await getSettingsForStudio(def) });
     if (def.key === "contactMessages" && req.nextUrl.searchParams.get("count") === "new") return NextResponse.json({ count: await newMessageCount() });
     if (def.kind === "keyed") {
       const records = await Promise.all((def.fixedIds ?? []).map((f) => getRecord(def, f.id)));

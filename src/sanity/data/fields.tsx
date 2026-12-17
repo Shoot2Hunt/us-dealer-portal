@@ -7,7 +7,7 @@ import { AddIcon } from "@sanity/icons/Add";
 import { CloseIcon } from "@sanity/icons/Close";
 import { TrashIcon } from "@sanity/icons/Trash";
 import { UploadIcon } from "@sanity/icons/Upload";
-import type { Field, Values } from "../../lib/admin-data/defs";
+import { isSecretMarker, type Field, type Values } from "../../lib/admin-data/defs";
 import { DealerPricePreview, ProductPicker } from "../components/product-pricing";
 
 /**
@@ -87,6 +87,14 @@ export function FieldInput(props: Props) {
             maxLength={field.max ? field.max + 10 : undefined}
             onChange={(e) => onChange(e.currentTarget.value)}
           />
+        </Stack>
+      );
+
+    case "secret":
+      return (
+        <Stack gap={3}>
+          <Heading field={field} error={error} />
+          <SecretInput value={value} readOnly={ro} error={error} onChange={onChange} />
         </Stack>
       );
 
@@ -187,6 +195,51 @@ export function FieldInput(props: Props) {
     case "rows":
       return <RowsInput {...props} field={field} />;
   }
+}
+
+/**
+ * A key or password (defs.ts "secret"). The server never sends a saved one back, only
+ * { secretSaved }: leaving that untouched keeps it, typing replaces it, Remove clears it (null).
+ */
+function SecretInput({ value, onChange, readOnly, error }: { value: unknown; onChange: (v: unknown) => void; readOnly?: boolean; error?: string }) {
+  // The latest marker from the server (it changes after a save), so Cancel / "Keep the saved key" can put it back.
+  const [initial, setInitial] = useState(() => (isSecretMarker(value) ? value : { secretSaved: false }));
+  if (isSecretMarker(value) && value.secretSaved !== initial.secretSaved) setInitial(value);
+  const editing = typeof value === "string";
+
+  if (initial.secretSaved && !editing) {
+    const removing = value === null;
+    return (
+      <Flex gap={2} align="center" wrap="wrap">
+        <Text size={1} muted>{removing ? "Will be removed when you save." : "Saved. Hidden for security."}</Text>
+        {!readOnly &&
+          (removing ? (
+            <Button type="button" mode="ghost" text="Keep the saved key" onClick={() => onChange(initial)} />
+          ) : (
+            <>
+              <Button type="button" mode="ghost" text="Replace" onClick={() => onChange("")} />
+              <Button type="button" mode="ghost" tone="critical" icon={TrashIcon} text="Remove" onClick={() => onChange(null)} />
+            </>
+          ))}
+      </Flex>
+    );
+  }
+  return (
+    <Flex gap={2} align="center">
+      <Box flex={1}>
+        <TextInput
+          type="password"
+          autoComplete="off"
+          value={editing ? value : ""}
+          readOnly={readOnly}
+          customValidity={error}
+          placeholder={initial.secretSaved ? "Paste the new key" : "Paste the key"}
+          onChange={(e) => onChange(e.currentTarget.value)}
+        />
+      </Box>
+      {initial.secretSaved && <Button type="button" mode="ghost" text="Cancel" onClick={() => onChange(initial)} />}
+    </Flex>
+  );
 }
 
 /** A number box that lets the admin type freely ("1.", "") and only commits numbers. */

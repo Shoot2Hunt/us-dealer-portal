@@ -15,11 +15,11 @@ import {
   startSession,
   twoFactorEnabled,
 } from "@/lib/auth/session";
-import { checkSecondFactor, CLEARED_TWO_FACTOR } from "@/lib/auth/two-factor";
+import { checkSecondFactor } from "@/lib/auth/two-factor";
 import { passwordProblem } from "@/lib/auth/password-policy";
 import { decryptSecret, encryptSecret, newRecoveryCodes, newTotpSecret, verifyTotp } from "@/lib/auth/totp";
 import { sendEmail } from "@/lib/email";
-import { passwordChanged, twoFactorDisabled, twoFactorEnabled as twoFactorEnabledEmail } from "@/lib/email-templates";
+import { passwordChanged, twoFactorEnabled as twoFactorEnabledEmail } from "@/lib/email-templates";
 import { reportError } from "@/lib/errors";
 
 export type AccountState = { error?: string; ok?: boolean; message?: string; codes?: string[] } | undefined;
@@ -212,27 +212,6 @@ export async function regenerateRecoveryCodes(_: AccountState, form: FormData): 
   refresh();
   return { ok: true, codes, message: "New recovery codes created. Your old codes no longer work." };
 }
-
-export async function disableTwoFactor(_: AccountState, form: FormData): Promise<AccountState> {
-  const user = await requireSignedIn();
-  if (!twoFactorEnabled(user)) return { error: "Two-step verification is already off." };
-  try {
-    if (!user.passwordHash || !(await checkPassword(String(form.get("password") ?? ""), user.passwordHash))) {
-      return { error: "Your password isn't right." };
-    }
-    const check = await checkSecondFactor(user, String(form.get("code") ?? ""));
-    if (!check.ok) return { error: check.error };
-    await db().update(users).set(CLEARED_TWO_FACTOR).where(eq(users.id, user.id));
-  } catch (err) {
-    return failure("disable 2fa", err);
-  }
-  notify("2fa disabled email", async () =>
-    sendEmail({ to: user.email, kind: "2fa.disabled", ...(await twoFactorDisabled({ name: user.name, byAdmin: false })) }),
-  );
-  refresh();
-  return { ok: true, message: "Two-step verification is off." };
-}
-
 
 // --- Email notifications ---
 

@@ -6,7 +6,7 @@ import { revalidateTag } from "next/cache";
 import { brandRules, contactMessages, db, discountCodes, portalSettings, productSettings, promotions, type User } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { PORTAL_DATA_TAG } from "@/lib/portal-data";
-import { cleanValues, defaultValues, valueFields, type CollectionDef, type Values } from "./defs";
+import { cleanValues, defaultValues, maskSecrets, valueFields, type CollectionDef, type Values } from "./defs";
 
 /**
  * Reads and writes for the Studio data panes (/api/admin/data). Every save is checked with
@@ -154,6 +154,12 @@ export async function deleteRecord(user: User, def: CollectionDef, id: string): 
 
 // ---------------------------------------------------------------- Settings (one object each)
 
+/** Settings as Studio sees them: secret fields show only whether they're saved (maskSecrets). */
+export async function getSettingsForStudio(def: CollectionDef): Promise<Values> {
+  return maskSecrets(def, await getSettingsRecord(def));
+}
+
+/** The full settings, secrets included. Server only: never send this to the browser. */
 export async function getSettingsRecord(def: CollectionDef): Promise<Values> {
   const [row] = await db().select().from(portalSettings).where(eq(portalSettings.key, def.key)).limit(1);
   // Defaults first, so a field added later still has a value.
@@ -174,7 +180,7 @@ export async function saveSettingsRecord(user: User, def: CollectionDef, input: 
     .onConflictDoUpdate({ target: portalSettings.key, set: { value: values, updatedAt: now } });
   changed();
   await audit(user, "settings.update", `settings:${def.key}`, { fields: valueFields(def).filter((f) => JSON.stringify(existing[f.name] ?? null) !== JSON.stringify(values[f.name] ?? null)).map((f) => f.name) });
-  return { ok: true, id: def.key, record: await getSettingsRecord(def) };
+  return { ok: true, id: def.key, record: await getSettingsForStudio(def) };
 }
 
 /** Count of contact messages still marked New, for Studio's statistics page. */

@@ -31,6 +31,8 @@ export type Field = Base &
   (
     | { type: "string"; max?: number; min?: number; pattern?: RegExp; patternMessage?: string; upper?: boolean; lower?: boolean; placeholder?: string; email?: boolean }
     | { type: "text"; rows?: number; max?: number; code?: boolean }
+    /** A key or password: saved on the server, never sent back to the browser (see maskSecrets). */
+    | { type: "secret"; pattern?: RegExp; patternMessage?: string }
     | { type: "number"; min?: number; max?: number; integer?: boolean; positive?: boolean; default?: number; ui?: "dealerPrice" }
     | { type: "boolean"; default?: boolean }
     | { type: "datetime" }
@@ -396,10 +398,18 @@ export const securitySettings: CollectionDef = {
     {
       title: "Bot protection (Google reCAPTCHA v3)",
       description:
-        "Invisible spam and bot check on the public forms. Get keys at google.com/recaptcha/admin (choose reCAPTCHA v3, add your domain). The site key goes here; the secret key goes in the RECAPTCHA_SECRET_KEY environment variable in Vercel, never here.",
+        "Invisible spam and bot check on the public forms. Get both keys at google.com/recaptcha/admin (choose reCAPTCHA v3 and add your domain), paste them below, then turn it on.",
       fields: [
-        { name: "recaptchaEnabled", title: "Turn on reCAPTCHA", description: "Stays off until both the site key below and RECAPTCHA_SECRET_KEY are set, so a missing key never locks people out.", type: "boolean", default: false },
-        { name: "recaptchaSiteKey", title: "Site key", description: "The public key from Google (starts with 6L…).", type: "string", pattern: /^[\w-]{20,60}$/, patternMessage: "Paste the site key exactly as Google shows it", hidden: recaptchaOff },
+        { name: "recaptchaEnabled", title: "Turn on reCAPTCHA", description: "Stays off until both keys below are saved, so a missing key never locks people out.", type: "boolean", default: false },
+        { name: "recaptchaSiteKey", title: "Site key", description: "The public key from Google (starts with 6L…).", type: "string", pattern: /^[\w-]{20,60}$/, patternMessage: "Paste the site key exactly as Google shows it" },
+        {
+          name: "recaptchaSecretKey",
+          title: "Secret key",
+          description: "The private key from Google (also starts with 6L…). Kept on the server and never shown again after saving. The RECAPTCHA_SECRET_KEY environment variable, if set, is used instead.",
+          type: "secret",
+          pattern: /^[\w-]{20,60}$/,
+          patternMessage: "Paste the secret key exactly as Google shows it",
+        },
         {
           name: "recaptchaMinScore",
           title: "Strictness",
@@ -524,6 +534,14 @@ function cleanField(f: Field, raw: unknown): [unknown, string?] {
       if (f.email && !EMAIL.test(s)) return [s, "Not a valid email address"];
       return [s];
     }
+    case "secret": {
+      if (blank) return [null, f.required ? "Required" : undefined];
+      if (typeof raw !== "string") return [null, "Must be text"];
+      const s = raw.trim();
+      if (!s) return [null, f.required ? "Required" : undefined];
+      if (f.pattern && !f.pattern.test(s)) return [null, f.patternMessage ?? "Not in the right format"];
+      return [s];
+    }
     case "text": {
       if (blank) return [null, f.required ? "Required" : undefined];
       if (typeof raw !== "string") return [null, "Must be text"];
@@ -594,6 +612,20 @@ function cleanField(f: Field, raw: unknown): [unknown, string?] {
 }
 
 /**
+ * What the browser gets in place of a saved secret: whether one is saved, never its value.
+ * Sending the marker back unchanged keeps the saved secret; a new string replaces it; null removes it.
+ */
+export type SecretMarker = { secretSaved: boolean };
+export const isSecretMarker = (v: unknown): v is SecretMarker => !!v && typeof v === "object" && "secretSaved" in v;
+
+/** Replace every secret field's value with its marker, for anything sent to the browser. */
+export function maskSecrets(def: CollectionDef, values: Values): Values {
+  const out = { ...values };
+  for (const f of valueFields(def)) if (f.type === "secret") out[f.name] = { secretSaved: typeof values[f.name] === "string" && values[f.name] !== "" } satisfies SecretMarker;
+  return out;
+}
+
+/**
  * Check and clean a record. Read-only fields keep their `existing` value. Returns the cleaned
  * values and any errors by field (cross-field checks from `def.validate` included).
  */
@@ -604,6 +636,11 @@ export function cleanValues(def: CollectionDef, input: Values, existing?: Values
   for (const f of valueFields(def)) {
     if (f.readOnly) {
       values[f.name] = existing ? existing[f.name] ?? null : fieldDefault(f);
+      continue;
+    }
+    // A secret the form didn't touch comes back as the "saved" marker (or not at all): keep it.
+    if (f.type === "secret" && (input[f.name] === undefined || isSecretMarker(input[f.name]))) {
+      values[f.name] = existing?.[f.name] ?? null;
       continue;
     }
     const [v, e] = cleanField(f, merged[f.name]);
