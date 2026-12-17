@@ -35,7 +35,10 @@ const BLOCKED = "We couldn't confirm you're not a bot. Please reload the page an
 export async function checkCaptcha(form: CaptchaForm, data: FormData): Promise<string | null> {
   if (!(await captchaSiteKey(form))) return null;
   const token = String(data.get("captchaToken") ?? "");
-  if (!token || token.length > 4000) return BLOCKED;
+  if (!token || token.length > 4000) {
+    console.warn(`[recaptcha] ${form} refused: no token (Google's script blocked or didn't load)`);
+    return BLOCKED;
+  }
 
   const [{ recaptcha }, secret] = await Promise.all([getSecuritySettings(), secretKey()]);
   if (!secret) return null;
@@ -60,6 +63,11 @@ export async function checkCaptcha(form: CaptchaForm, data: FormData): Promise<s
     reportError("recaptcha", new Error("The reCAPTCHA secret key is wrong (allowed through)"), { form });
     return null;
   }
-  if (!result.success || result.action !== form || (result.score ?? 0) < recaptcha.minScore) return BLOCKED;
+  if (!result.success || result.action !== form || (result.score ?? 0) < recaptcha.minScore) {
+    // Why, for the server logs: e.g. timeout-or-duplicate (reused/expired token), a low score,
+    // or browser-error / a domain not on the key's list in Google's reCAPTCHA admin console.
+    console.warn(`[recaptcha] ${form} refused: success=${result.success} action=${result.action} score=${result.score} min=${recaptcha.minScore} errors=${(result["error-codes"] ?? []).join(",") || "none"} hostname=${(result as { hostname?: string }).hostname ?? "?"}`);
+    return BLOCKED;
+  }
   return null;
 }
