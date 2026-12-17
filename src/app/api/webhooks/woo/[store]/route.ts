@@ -6,6 +6,7 @@ import { verifyWooSignature } from "@/lib/woo/webhook";
 import { markWebhook, refreshProduct, removeProduct } from "@/lib/woo/sync";
 import { trackingFromOrder } from "@/lib/woo/orders";
 import { cancelIfAllStoresCancelled } from "@/lib/cancel-order";
+import { syncOrderFromWoo } from "@/lib/woo/order-sync";
 import type { WooOrder } from "@/lib/woo/client";
 
 export const maxDuration = 60;
@@ -84,6 +85,8 @@ async function handle(storeKey: StoreKey, topic: string | null, body: Record<str
         .returning({ orderId: storeOrders.orderId });
       // Cancelled in WooCommerce: once every brand has cancelled, so is the portal order.
       if (so && ["cancelled", "refunded", "failed", "trash"].includes(order.status)) await cancelIfAllStoresCancelled(so.orderId);
+      // Staff edits (items, prices, shipping address, PO) are copied to the portal order.
+      else if (so) await syncOrderFromWoo(storeKey, order);
     }
   }
 }

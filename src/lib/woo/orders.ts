@@ -81,8 +81,6 @@ export const DEALER_ORDER_STATUS_NAME = "Dealer Order";
 /** Found slugs (or null: the store has no such status), per store, for this server instance. */
 const dealerStatusCache = new Map<StoreKey, { slug: string | null; at: number }>();
 const CACHE_MS = 60 * 60_000;
-/** What the Dealer Order plugin normally registers; tried before looking the slug up. */
-const USUAL_DEALER_ORDER_SLUG = "dealer-order";
 
 /**
  * The slug of the store's "Dealer Order" status (added by a plugin on the store, not by the
@@ -128,19 +126,13 @@ export async function createWooOrder(o: NewStoreOrder): Promise<WooOrder> {
   const store = getStore(o.storeKey);
   const customerId = await ensureWooCustomer(o.storeKey, o.user, o.address);
   if (o.paid || o.release) return postOrder(o, store, customerId, "processing");
-  // The status lookup (/reports/orders/totals) is slow and its cache is per server instance, so
-  // a cold checkout tries the usual slug first and only looks it up if the store refuses it.
-  const hit = dealerStatusCache.get(o.storeKey);
-  const guess = hit && Date.now() - hit.at < CACHE_MS ? hit.slug : USUAL_DEALER_ORDER_SLUG;
-  const tried = new Set<string>();
-  for (const next of [async () => guess, () => dealerOrderStatus(o.storeKey)]) {
-    const slug = await next();
-    if (!slug || tried.has(slug)) continue;
-    tried.add(slug);
+  // Always look the slug up by the status's name. Guessing the usual slug isn't safe: a store can
+  // have that slug under another name (one store's "dealer-order" is "Dealer Shipped"), and the
+  // order would then look shipped. The lookup is cached per server instance for an hour.
+  const slug = await dealerOrderStatus(o.storeKey);
+  if (slug) {
     try {
-      const data = await postOrder(o, store, customerId, slug);
-      dealerStatusCache.set(o.storeKey, { slug, at: Date.now() });
-      return data;
+      return await postOrder(o, store, customerId, slug);
     } catch (err) {
       if (!statusRejected(err)) throw err;
       dealerStatusCache.delete(o.storeKey);
@@ -186,13 +178,17 @@ async function postOrder(o: NewStoreOrder, store: ReturnType<typeof getStore>, c
         { key: "_dealer_portal_order_number", value: String(o.portalOrderNumber) },
         { key: "_dealer_portal_payment", value: o.paymentSummary },
         ...(o.discountCode ? [{ key: "_dealer_portal_discount_code", value: o.discountCode }] : []),
+        // WooCommerce's Origin column (order attribution). Without these, an order made through
+        // the API shows as "Web admin"; with them it shows "Source: Dealer Portal".
+        { key: "_wc_order_attribution_source_type", value: "utm" },
+        { key: "_wc_order_attribution_utm_source", value: "Dealer Portal" },
       ],
     },
   });
   await addOrderNote(
     o.storeKey,
     data.id,
-    `Dealer portal order #${o.portalOrderNumber}. Payment: ${o.paymentSummary}${o.discountCode ? `. Discount code: ${o.discountCode}` : ""}`,
+    `Placed by the dealer through the Dealer Portal (not entered by staff). Portal order #${o.portalOrderNumber}. Payment: ${o.paymentSummary}${o.discountCode ? `. Discount code: ${o.discountCode}` : ""}`,
   );
   return data;
 }

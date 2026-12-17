@@ -116,11 +116,35 @@ export type WooVariation = {
   status: string;
 };
 
-export type WooOrderLine = { product_id: number; variation_id: number; quantity: number };
+export type WooOrderLine = {
+  product_id: number;
+  variation_id: number;
+  quantity: number;
+  name?: string;
+  sku?: string | null;
+  /** Line price before coupons/discounts, dollars as a string. */
+  subtotal?: string;
+  /** Line price after coupons/discounts. */
+  total?: string;
+};
+
+export type WooOrderAddress = {
+  first_name?: string;
+  last_name?: string;
+  company?: string;
+  address_1?: string;
+  address_2?: string;
+  city?: string;
+  state?: string;
+  postcode?: string;
+  phone?: string;
+};
 
 export type WooOrder = {
   id: number;
   status: string;
   line_items: WooOrderLine[];
   meta_data: { key: string; value: unknown }[];
+  shipping?: WooOrderAddress;
+  customer_note?: string;
 };
