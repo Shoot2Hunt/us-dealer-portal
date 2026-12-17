@@ -51,10 +51,20 @@ export function FileField({
     if (!types.includes(f.type)) return setOwnError(`"${f.name}" isn't a PDF, JPG, PNG or WebP file.`);
     if (f.size > maxBytes) return setOwnError(`"${f.name}" is ${formatSize(f.size)}. The limit is ${formatSize(maxBytes)}: try a lower-resolution scan.`);
 
-    // XMLHttpRequest rather than fetch, for upload progress.
     const body = new FormData();
     body.set("kind", kind);
     body.set("file", f);
+    setProgress({ name: f.name, pct: 0 });
+    send(f, body, 0);
+  }
+
+  /**
+   * XMLHttpRequest rather than fetch, for upload progress. A connection that drops before the
+   * server answers (often a reused connection the server had just closed, so the first try
+   * fails and the next works) is retried quietly, twice, before showing an error. Nothing is
+   * saved when that happens; at worst a duplicate unused copy, deleted after a day.
+   */
+  function send(f: File, body: FormData, attempt: number) {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", "/api/license-upload");
     xhr.responseType = "json";
@@ -66,10 +76,14 @@ export function FileField({
       else setOwnError(r?.error ?? (xhr.status === 413 ? "That file is too large to upload." : "The upload didn't work. Please try again."));
     };
     xhr.onerror = () => {
+      if (attempt < 2) {
+        setProgress({ name: f.name, pct: 0 });
+        setTimeout(() => send(f, body, attempt + 1), 500 * (attempt + 1));
+        return;
+      }
       setProgress(null);
       setOwnError("The upload didn't work. Check your connection and try again.");
     };
-    setProgress({ name: f.name, pct: 0 });
     xhr.send(body);
   }
 
