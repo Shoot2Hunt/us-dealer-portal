@@ -85,7 +85,7 @@ export default async function DealersPage({ searchParams }: PageProps<"/admin/de
                 <option value="suspended">Suspended</option>
               </select>
               {canEdit ? <button className="btn">Save</button> : <p className="text-xs text-muted">Only super admins can change licences, brands or status.</p>}
-              <button formAction={resendSetupLink} className="btn-ghost">Send password link</button>
+              <button formAction={resendSetupLink} formNoValidate className="btn-ghost">Send password link</button>
               {canReset2fa && d.totpEnabledAt && (
                 <button formAction={resetTwoFactor} formNoValidate className="btn-ghost text-red-700" title="Turns off two-step verification and signs them out. Use when they've lost their phone and recovery codes.">
                   Reset 2FA
@@ -103,8 +103,8 @@ export default async function DealersPage({ searchParams }: PageProps<"/admin/de
         {manageAdmins && (
           <form action={createAdmin} className="card grid gap-3 text-sm md:grid-cols-[1fr_1.2fr_1fr_1fr_auto] md:items-end">
             <p className="font-medium md:col-span-5">Add an admin</p>
-            <label className="block">Name <input name="name" className="input mt-1" required minLength={2} /></label>
-            <label className="block">Email <input name="email" type="email" className="input mt-1" required /></label>
+            <label className="block">Name<span className="text-red-600" aria-hidden="true"> *</span> <input name="name" className="input mt-1" required minLength={2} /></label>
+            <label className="block">Email<span className="text-red-600" aria-hidden="true"> *</span> <input name="email" type="email" className="input mt-1" required /></label>
             <RoleSelect />
             <BrandSelect />
             <button className="btn">Add admin</button>

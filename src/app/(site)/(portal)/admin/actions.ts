@@ -212,11 +212,20 @@ export async function changeUserEmail(form: FormData) {
 export async function resendSetupLink(form: FormData) {
   const admin = await requireCapability("dealers.send_link");
   const id = String(form.get("id"));
-  if (!UUID.test(id)) return;
+  if (!UUID.test(id)) dealersNotice("That link is broken. Reload the page and try again.", false);
   const [user] = await db().select().from(users).where(eq(users.id, id));
-  if (!user || (user.role !== "dealer" && !can(admin, "admins.manage"))) return;
-  await sendSetupLink(user, "onboarding.setup_link", (setPasswordUrl) => setupLinkResent({ name: user.name, setPasswordUrl }));
+  if (!user) dealersNotice("That account no longer exists. Reload the page.", false);
+  // Say what happened next to the dealer (or in the Admins section), like the page's other actions.
+  const back: (message: string, ok: boolean) => never = (message, ok) => (user.role === "dealer" ? dealersNotice(message, ok, user.id) : adminsNotice(message, ok));
+  if (user.role !== "dealer" && !can(admin, "admins.manage")) back("Only super admins can send password links to other admins.", false);
+  const sent = await sendSetupLink(user, "onboarding.setup_link", (setPasswordUrl) => setupLinkResent({ name: user.name, setPasswordUrl }));
   await audit(admin, "user.resend_setup_link", `user:${id}`);
+  back(
+    sent.ok
+      ? `Sent a new password link to ${user.email}. It expires in 7 days, and any older link no longer works.`
+      : `The password link to ${user.email} failed to send: ${sent.error}. See Emails for details.`,
+    sent.ok,
+  );
 }
 
 /**

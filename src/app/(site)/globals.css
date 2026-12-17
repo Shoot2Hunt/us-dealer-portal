@@ -112,6 +112,18 @@ body {
   .label {
     @apply mb-1 block text-sm font-medium;
   }
+  /*
+   * Required fields: a red asterisk after the label of any required input, select or textarea
+   * that follows it (directly or inside a wrapper), so it follows `required` as fields change.
+   * Use .is-required on a label that sits apart from its field. Screen readers skip the star
+   * (the field's own `required` already tells them).
+   */
+  .label:has(~ :is(input, select, textarea):required, ~ * :is(input, select, textarea):required)::after,
+  .label.is-required::after {
+    content: " *";
+    content: " *" / "";
+    @apply text-red-600;
+  }
   .card {
     @apply rounded-lg border border-line bg-white p-5 transition-shadow duration-200;
   }

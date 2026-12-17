@@ -136,6 +136,7 @@ export function RequestAccessForm({ brands, initialDraft, captchaKey }: { brands
             <FileField
               id={fileKey}
               label={`${KIND} copy`}
+              required
               kind={kind}
               value={files[fileKey]}
               onChange={setFile(fileKey)}

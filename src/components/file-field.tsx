@@ -23,6 +23,7 @@ export function FileField({
   maxBytes,
   hint,
   error,
+  required = false,
 }: {
   id: string;
   label: string;
@@ -30,6 +31,8 @@ export function FileField({
   value: UploadedFile | null;
   onChange: (file: UploadedFile | null) => void;
   accept: string;
+  /** Marks the label with the required-field asterisk (the server checks the upload itself). */
+  required?: boolean;
   maxBytes: number;
   hint?: string;
   /** From the parent, e.g. "Upload a copy" when submitting without one. */
@@ -72,7 +75,7 @@ export function FileField({
 
   return (
     <div>
-      <span className="label" id={`${id}-label`}>{label}</span>
+      <span className={`label ${required ? "is-required" : ""}`} id={`${id}-label`}>{label}</span>
       {/* Visually hidden, but still focusable and keyboard-accessible. */}
       <input
         ref={input}

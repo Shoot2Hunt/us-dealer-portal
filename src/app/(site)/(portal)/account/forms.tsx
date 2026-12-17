@@ -169,7 +169,7 @@ export function TwoFactorPanel(p: {
             <form action={disableAction} className="space-y-2">
               <p className="text-muted">Confirm with your password and a current code. Your account will be protected by your password only.</p>
               <div className="grid gap-2 sm:grid-cols-[1fr_10rem_auto]">
-                <input className="input" name="password" type="password" placeholder="Password" autoComplete="current-password" required />
+                <input className="input" name="password" type="password" placeholder="Password *" autoComplete="current-password" required />
                 <CodeInput name="code" />
                 <Submit className="btn-ghost text-red-700" pendingText="Turning off…">Turn off</Submit>
               </div>

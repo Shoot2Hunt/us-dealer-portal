@@ -17,7 +17,7 @@ export function LoginForm({ next, captchaKey }: { next: string; captchaKey: stri
       </div>
       <div>
         <div className="flex items-baseline justify-between">
-          <label className="label" htmlFor="password">Password</label>
+          <label className="label is-required" htmlFor="password">Password</label>
           <Link href="/forgot-password" className="text-xs text-accent hover:underline">Forgot password?</Link>
         </div>
         <input className="input" id="password" name="password" type="password" autoComplete="current-password" required />

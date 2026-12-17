@@ -337,9 +337,9 @@ export function PayInvoices({
               <CardFields idPrefix="invoice-card" value={card} onChange={setCard} sameAs={shippingAddress} />
             ) : (
               <div className="grid grid-cols-2 gap-2">
-                <input className="input col-span-2" placeholder="Name on account" value={bank.nameOnAccount} onChange={(e) => setBank({ ...bank, nameOnAccount: e.target.value })} required />
-                <input className="input" placeholder="Routing number" inputMode="numeric" value={bank.routingNumber} onChange={(e) => setBank({ ...bank, routingNumber: e.target.value })} required />
-                <input className="input" placeholder="Account number" inputMode="numeric" value={bank.accountNumber} onChange={(e) => setBank({ ...bank, accountNumber: e.target.value })} required />
+                <input className="input col-span-2" placeholder="Name on account *" value={bank.nameOnAccount} onChange={(e) => setBank({ ...bank, nameOnAccount: e.target.value })} required />
+                <input className="input" placeholder="Routing number *" inputMode="numeric" value={bank.routingNumber} onChange={(e) => setBank({ ...bank, routingNumber: e.target.value })} required />
+                <input className="input" placeholder="Account number *" inputMode="numeric" value={bank.accountNumber} onChange={(e) => setBank({ ...bank, accountNumber: e.target.value })} required />
                 <select className="input col-span-2" value={bank.accountType} onChange={(e) => setBank({ ...bank, accountType: e.target.value as BankInput["accountType"] })}>
                   <option value="businessChecking">Business checking</option>
                   <option value="checking">Checking</option>
