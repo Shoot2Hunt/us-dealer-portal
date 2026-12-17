@@ -3,6 +3,9 @@ import { readLicenseFile, saveUnclaimedLicenseFile } from "@/lib/license-docs";
 import { clientKey, rateLimit, tooManyMessage } from "@/lib/rate-limit";
 import { uploadTokenHash } from "@/lib/upload-session";
 
+/** A slow connection can take a while to send a 4MB scan; the default limit cut uploads off after saving. */
+export const maxDuration = 60;
+
 /**
  * One FFL or SOT copy from the request-access form, uploaded as soon as it's picked.
  * Files go up one per request so each can be up to 4MB (Vercel caps a request at 4.5MB).
@@ -21,7 +24,7 @@ export async function POST(req: NextRequest) {
   if (typeof file === "string") return NextResponse.json({ ok: false, error: file }, { status: 422 });
   try {
     // Tagged with this browser's private cookie: no other browser can attach it to a request.
-    const id = await saveUnclaimedLicenseFile(file, await uploadTokenHash(true));
+    const id = await saveUnclaimedLicenseFile(file, await uploadTokenHash(true), String(form.get("uploadId") ?? ""));
     return NextResponse.json({ ok: true, id, fileName: file.fileName, size: file.size });
   } catch (err) {
     console.error("[license-upload]", err);

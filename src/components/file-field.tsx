@@ -54,33 +54,44 @@ export function FileField({
     const body = new FormData();
     body.set("kind", kind);
     body.set("file", f);
+    // Names this upload, so a retry after a lost reply gets back the copy already saved.
+    body.set("uploadId", crypto.randomUUID());
     setProgress({ name: f.name, pct: 0 });
     send(f, body, 0);
   }
 
   /**
-   * XMLHttpRequest rather than fetch, for upload progress. A connection that drops before the
-   * server answers (often a reused connection the server had just closed, so the first try
-   * fails and the next works) is retried quietly, twice, before showing an error. Nothing is
-   * saved when that happens; at worst a duplicate unused copy, deleted after a day.
+   * XMLHttpRequest rather than fetch, for upload progress. When the connection drops or the
+   * server answers with an error page (not its own JSON reply, e.g. a timeout), the upload is
+   * retried quietly, twice, before showing an error. The upload's id means a retry never
+   * saves a second copy.
    */
   function send(f: File, body: FormData, attempt: number) {
+    const retry = () => {
+      if (attempt >= 2) return false;
+      setProgress({ name: f.name, pct: 0 });
+      setTimeout(() => send(f, body, attempt + 1), 1000 * (attempt + 1));
+      return true;
+    };
     const xhr = new XMLHttpRequest();
     xhr.open("POST", "/api/license-upload");
     xhr.responseType = "json";
     xhr.upload.onprogress = (e) => e.lengthComputable && setProgress({ name: f.name, pct: Math.round((e.loaded / e.total) * 100) });
     xhr.onload = () => {
-      setProgress(null);
       const r = xhr.response as { ok: boolean; id?: string; fileName?: string; size?: number; error?: string } | null;
-      if (xhr.status === 200 && r?.ok && r.id) onChange({ id: r.id, fileName: r.fileName ?? f.name, size: r.size ?? f.size, isPdf: f.type === "application/pdf" });
-      else setOwnError(r?.error ?? (xhr.status === 413 ? "That file is too large to upload." : "The upload didn't work. Please try again."));
+      if (xhr.status === 200 && r?.ok && r.id) {
+        setProgress(null);
+        return onChange({ id: r.id, fileName: r.fileName ?? f.name, size: r.size ?? f.size, isPdf: f.type === "application/pdf" });
+      }
+      // The portal's own refusals (wrong type, too many tries) have a message: show it.
+      if (r?.error) return setProgress(null), setOwnError(r.error);
+      if (xhr.status === 413) return setProgress(null), setOwnError("That file is too large to upload.");
+      if (retry()) return;
+      setProgress(null);
+      setOwnError(`The upload didn't work (error ${xhr.status}). Please try again.`);
     };
     xhr.onerror = () => {
-      if (attempt < 2) {
-        setProgress({ name: f.name, pct: 0 });
-        setTimeout(() => send(f, body, attempt + 1), 500 * (attempt + 1));
-        return;
-      }
+      if (retry()) return;
       setProgress(null);
       setOwnError("The upload didn't work. Check your connection and try again.");
     };

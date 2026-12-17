@@ -65,13 +65,31 @@ export async function readLicenseFile(value: FormDataEntryValue | null, kind: Li
  * Save a copy uploaded from the request-access form before the request exists. It belongs
  * to no one until claimLicenseUploads attaches it; unclaimed copies are deleted after a day.
  */
-export async function saveUnclaimedLicenseFile(file: ValidatedLicenseFile, uploadTokenHash: string): Promise<string> {
+export async function saveUnclaimedLicenseFile(file: ValidatedLicenseFile, uploadTokenHash: string, clientId?: string): Promise<string> {
+  // The browser names each upload, so a retry after a lost reply (the file saved, but the
+  // answer never arrived) gets the same copy back instead of saving a second one.
+  const id = clientId && UUID.test(clientId) ? clientId.toLowerCase() : undefined;
+  if (id) {
+    const [mine] = await db()
+      .select({ id: licenseDocuments.id, kind: licenseDocuments.kind, accessRequestId: licenseDocuments.accessRequestId, userId: licenseDocuments.userId, uploadTokenHash: licenseDocuments.uploadTokenHash })
+      .from(licenseDocuments)
+      .where(eq(licenseDocuments.id, id));
+    if (mine) {
+      if (mine.uploadTokenHash === uploadTokenHash && mine.kind === file.kind && !mine.accessRequestId && !mine.userId) return mine.id;
+      return saveUnclaimedLicenseFile(file, uploadTokenHash); // someone else's id: save under a new one
+    }
+  }
   const cutoff = new Date(Date.now() - UNCLAIMED_UPLOAD_HOURS * 3600_000);
   await db()
     .delete(licenseDocuments)
     .where(and(isNull(licenseDocuments.accessRequestId), isNull(licenseDocuments.userId), lt(licenseDocuments.createdAt, cutoff)));
-  const [row] = await db().insert(licenseDocuments).values({ ...file, uploadTokenHash }).returning({ id: licenseDocuments.id });
-  return row.id;
+  const [row] = await db()
+    .insert(licenseDocuments)
+    .values({ ...(id ? { id } : {}), ...file, uploadTokenHash })
+    .onConflictDoNothing()
+    .returning({ id: licenseDocuments.id });
+  // Lost a race with this same upload's earlier try, which saved it first.
+  return row?.id ?? (id as string);
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
