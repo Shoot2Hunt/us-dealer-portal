@@ -1,10 +1,13 @@
 import "server-only";
 import { getSiteSettings, type SiteSettings } from "@/sanity/content";
 import { appUrl, type EmailMessage } from "@/lib/email";
+import { BRANDING } from "@/lib/branding";
 
 /**
  * Every email the portal sends is built here, with an HTML and a plain-text
- * version. Names, logo and support contact come from Sanity → Portal settings.
+ * version. Names, logo and support contact come from Sanity → Portal settings, else the
+ * built-in branding (src/lib/branding.ts). Every email has the brand at the top and the
+ * round logo, portal name and support email at the bottom.
  */
 
 type Block =
@@ -24,6 +27,7 @@ const MUTED = "#646a75";
 const LINE = "#e3e5e8";
 const PANEL = "#f6f7f8";
 const ACCENT = "#b4532a";
+const ACCENT_LIGHT = "#e0784a";
 
 function render(s: SiteSettings, opts: { preheader: string; heading: string; blocks: Block[] }): Pick<Template, "html" | "text"> {
   const portal = s.portalName ?? "Dealer Portal";
@@ -45,22 +49,36 @@ function render(s: SiteSettings, opts: { preheader: string; heading: string; blo
     })
     .join("\n");
 
+  // Top band: the logo uploaded in Studio (on a white chip, as in the portal header), else the
+  // brand's light-on-dark wordmark. Images need absolute URLs; the alt text stands in when blocked.
+  const logo = s.logoUrl
+    ? `<span style="display:inline-block;background:#ffffff;border-radius:6px;padding:6px 10px"><img src="${esc(s.logoUrl)}" alt="${esc(BRANDING.brandName)}" height="40" style="display:block;height:40px;border:0"></span>`
+    : `<img src="${esc(appUrl(BRANDING.emailWordmark))}" alt="${esc(BRANDING.brandName)}" width="220" height="48" style="display:block;margin:0 auto;width:220px;height:auto;border:0;color:#ffffff;font-size:22px;font-weight:700">`;
+  const site = appUrl("");
+  const contact = [
+    s.supportEmail && `<a href="mailto:${esc(s.supportEmail)}" style="color:${ACCENT_LIGHT};text-decoration:none">${esc(s.supportEmail)}</a>`,
+    s.supportPhone && `<span style="color:#ffffff">${esc(s.supportPhone)}</span>`,
+  ].filter(Boolean).join(" &nbsp;·&nbsp; ");
+
   const html = `<!doctype html>
-<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(opts.heading)}</title></head>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><title>${esc(opts.heading)}</title></head>
 <body style="margin:0;background:${PANEL};font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:${INK}">
 <span style="display:none;max-height:0;overflow:hidden">${esc(opts.preheader)}</span>
 <table role="presentation" width="100%" style="border-collapse:collapse"><tr><td align="center" style="padding:32px 16px">
 <table role="presentation" width="100%" style="max-width:560px;border-collapse:collapse">
-<tr><td style="padding:0 0 16px;text-align:center">${
-    s.logoUrl ? `<img src="${esc(s.logoUrl)}" alt="${esc(portal)}" height="40" style="height:40px">` : `<strong style="font-size:18px">${esc(portal)}</strong>`
-  }</td></tr>
-<tr><td style="background:#ffffff;border:1px solid ${LINE};border-radius:8px;padding:28px 28px 12px;font-size:15px">
+<tr><td style="background:${INK};border-radius:8px 8px 0 0;border-bottom:3px solid ${ACCENT};padding:24px 28px 18px;text-align:center">
+${logo}
+<p style="margin:10px 0 0;font-size:11px;font-weight:600;letter-spacing:3px;text-transform:uppercase;color:#c9ccd2">Dealer Portal</p>
+</td></tr>
+<tr><td style="background:#ffffff;border:1px solid ${LINE};border-top:0;padding:28px 28px 12px;font-size:15px">
 <h1 style="margin:0 0 16px;font-size:20px;line-height:1.3">${esc(opts.heading)}</h1>
 ${htmlBlocks}
 </td></tr>
-<tr><td style="padding:16px 8px;text-align:center;font-size:12px;color:${MUTED};line-height:1.5">
-${esc(portal)}${support ? ` · Questions? ${esc(support)}` : ""}<br>
-<a href="${esc(appUrl("/login"))}" style="color:${ACCENT}">${esc(appUrl("").replace(/^https?:\/\//, ""))}</a>
+<tr><td style="background:${INK};border-radius:0 0 8px 8px;padding:22px 28px;text-align:center;font-size:13px;line-height:1.6;color:#c9ccd2">
+<img src="${esc(appUrl(BRANDING.roundLogo))}" alt="" width="44" height="44" style="display:block;margin:0 auto 10px;width:44px;height:44px;border:0;border-radius:50%">
+<strong style="color:#ffffff;font-size:14px">${esc(portal)}</strong><br>
+${contact ? `Questions? ${contact}<br>` : ""}
+<a href="${esc(appUrl("/login"))}" style="color:#c9ccd2;text-decoration:underline">${esc(site.replace(/^https?:\/\//, ""))}</a>
 </td></tr></table></td></tr></table></body></html>`;
 
   const textBlocks = opts.blocks.map((b) => {
@@ -70,7 +88,7 @@ ${esc(portal)}${support ? ` · Questions? ${esc(support)}` : ""}<br>
     if ("button" in b) return `${b.button.label}:\n${b.button.url}`;
     return b.details.filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`).join("\n");
   });
-  const text = [opts.heading, ...textBlocks, "--", `${portal}${support ? ` · Questions? ${support}` : ""}`, appUrl("/login")].join("\n\n");
+  const text = [portal.toUpperCase(), opts.heading, ...textBlocks, "--", [portal, support && `Questions? ${support}`, appUrl("/login")].filter(Boolean).join("\n")].join("\n\n");
   return { html, text };
 }
 
@@ -347,6 +365,77 @@ export function backInStock(p: { name: string; items: { name: string; brandName:
       { details: p.items.map((i) => [`${i.name} (${i.brandName})`, i.url] as [string, string]) },
       { button: { label: one ? "View the item" : "Browse inventory", url: one ? p.items[0]!.url : appUrl("/inventory") } },
       { note: "Stock can go quickly and isn't held for you. Each alert is sent once; turn it on again from the product page if you need another." },
+    ],
+  });
+}
+
+// --- Orders and payments (to the dealer and their billing email) ---
+
+/** Checkout: the order is waiting for approval. `note` says what happened to each payment. */
+export function orderReceived(p: { name: string; number: number; total: string; note: string; url: string }) {
+  return build({
+    subject: `Order #${p.number} received`,
+    preheader: `We received order #${p.number} for $${p.total}.`,
+    heading: "We received your order",
+    blocks: [
+      { p: `Hi ${p.name},` },
+      { p: `Thanks, we received order #${p.number} for $${p.total}.${p.note}` },
+      { button: { label: "View your order", url: p.url } },
+    ],
+  });
+}
+
+export function orderApproved(p: { name: string; number: number; charged?: string; processing: boolean; invoiced: boolean; url: string }) {
+  return build({
+    subject: `Order #${p.number} approved`,
+    preheader: p.processing ? "It's on its way to the warehouse." : "Items ship once your payment clears.",
+    heading: `Order #${p.number} is approved`,
+    blocks: [
+      { p: `Hi ${p.name},` },
+      {
+        p:
+          `Good news: order #${p.number} has been approved.` +
+          (p.charged ? ` Your card has been charged ${p.charged}.` : "") +
+          (p.processing ? " It's on its way to the warehouse." : " Items ship once your payment clears.") +
+          (p.invoiced ? ` Invoice amounts can be paid on the Billing page: ${appUrl("/billing")}` : ""),
+      },
+      { button: { label: "View your order", url: p.url } },
+    ],
+  });
+}
+
+export function orderRejected(p: { name: string; number: number; reason?: string; url: string }) {
+  return build({
+    subject: `Order #${p.number} was not approved`,
+    preheader: "You have not been charged.",
+    heading: `Order #${p.number} was not approved`,
+    blocks: [
+      { p: `Hi ${p.name},` },
+      { p: `We weren't able to approve order #${p.number}.` },
+      ...(p.reason ? [{ details: [["Reason", p.reason]] } as Block] : []),
+      { p: "You have not been charged: any card authorization or bank payment for this order has been voided. A card hold can take a few business days to drop off your statement." },
+      { button: { label: "View the order", url: p.url } },
+      { note: "Questions? Reply to this email." },
+    ],
+  });
+}
+
+/** Paying invoices on the Billing page. `lines`: one row per order and brand paid. */
+export function paymentReceipt(p: { name: string; total: string; how: string; ach: boolean; multiBrand: boolean; lines: [string, string][]; fee?: string }) {
+  return build({
+    subject: `Payment received: $${p.total}`,
+    preheader: `We received your payment of $${p.total}.`,
+    heading: "Payment received",
+    blocks: [
+      { p: `Hi ${p.name},` },
+      {
+        p:
+          `Thanks, we received your payment of $${p.total} (${p.how}).` +
+          (p.ach ? " Bank payments take a few business days to clear." : "") +
+          (p.multiBrand ? " It shows as a separate charge from each brand." : ""),
+      },
+      { details: [...p.lines, ...(p.fee ? [["Card processing fee", `$${p.fee}`] as [string, string]] : [])] },
+      { button: { label: "View billing", url: appUrl("/billing") } },
     ],
   });
 }

@@ -8,6 +8,7 @@ import { balanceOf } from "@/lib/invoices";
 import { addOrderNote, isHeldWooStatus, setWooOrderStatus, updateWooOrderDetails } from "@/lib/woo/orders";
 import { isStoreKey, storeName } from "@/lib/woo/stores";
 import { appUrl, sendEmail } from "@/lib/email";
+import { orderApproved, orderRejected } from "@/lib/email-templates";
 import { billingRecipients } from "@/lib/billing";
 import { usd } from "@/lib/money";
 
@@ -110,13 +111,14 @@ export async function approveOrder(orderId: string, opts: { by: string }): Promi
     await sendEmail({
       kind: "order.approved",
       to: billingRecipients(dealer),
-      subject: `Order #${order.number} approved`,
-      text:
-        `Good news: order #${order.number} has been approved.` +
-        (charged ? ` Your card has been charged ${usd(charged)}.` : "") +
-        (status === "processing" ? " It's on its way to the warehouse." : " Items ship once your payment clears.") +
-        (invoiced ? ` Invoice amounts can be paid on the Billing page: ${appUrl("/billing")}` : "") +
-        `\n\n${appUrl(`/orders/${orderId}`)}`,
+      ...(await orderApproved({
+        name: dealer.name,
+        number: order.number,
+        charged: charged ? usd(charged) : undefined,
+        processing: status === "processing",
+        invoiced,
+        url: appUrl(`/orders/${orderId}`),
+      })),
     });
   }
   return { ok: problems.length === 0, done, problems };
@@ -137,12 +139,7 @@ export async function rejectOrder(orderId: string, opts: { by: string; reason?: 
     await sendEmail({
       kind: "order.rejected",
       to: billingRecipients(dealer),
-      subject: `Order #${order.number} was not approved`,
-      text:
-        `We weren't able to approve order #${order.number}.` +
-        (opts.reason ? `\n\nReason: ${opts.reason}` : "") +
-        `\n\nYou have not been charged: any card authorization or bank payment for this order has been voided. A card hold can take a few business days to drop off your statement.` +
-        `\n\nQuestions? Reply to this email.\n\n${appUrl(`/orders/${orderId}`)}`,
+      ...(await orderRejected({ name: dealer.name, number: order.number, reason: opts.reason, url: appUrl(`/orders/${orderId}`) })),
     });
     r.done.push("Dealer emailed");
   }

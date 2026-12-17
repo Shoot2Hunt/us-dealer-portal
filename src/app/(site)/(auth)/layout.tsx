@@ -2,6 +2,7 @@ import { getSiteSettings } from "@/sanity/content";
 import Link from "next/link";
 import { PageTransition } from "@/components/page-transition";
 import { LEGAL_PAGES } from "@/lib/legal";
+import { BRANDING } from "@/lib/branding";
 
 export default async function AuthLayout({ children }: { children: React.ReactNode }) {
   const s = await getSiteSettings();
@@ -17,12 +18,12 @@ export default async function AuthLayout({ children }: { children: React.ReactNo
               // eslint-disable-next-line @next/next/no-img-element
               <img src={s.logoUrl} alt={s.portalName ?? "Dealer Portal"} className="mx-auto h-16 rounded-xl bg-white px-4 py-2 shadow-lg" />
             ) : (
-              <p className="flex items-center justify-center gap-2.5 font-display text-2xl font-bold tracking-tight text-white">
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-linear-to-br from-accent-light to-accent-dark shadow-lg shadow-accent/30">
-                  <span className="icon-[lucide--warehouse] h-5 w-5" aria-hidden="true" />
-                </span>
-                {s.portalName ?? "Dealer Portal"}
-              </p>
+              // The brand's wordmark (src/lib/branding.ts), so dealers know whose portal this is.
+              <div className="flex flex-col items-center gap-2">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={BRANDING.wordmark} alt={BRANDING.brandName} width={300} height={65} className="h-auto w-64 drop-shadow-lg" />
+                <p className="font-display text-xs font-semibold uppercase tracking-[0.3em] text-white/70">Dealer Portal</p>
+              </div>
             )}
           </div>
           <div className="card border-white/10 shadow-2xl shadow-black/40">

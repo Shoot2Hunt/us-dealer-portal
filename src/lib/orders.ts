@@ -24,6 +24,7 @@ import { createWooOrder, isHeldWooStatus, setWooOrderStatus } from "@/lib/woo/or
 import { evaluateDiscount } from "@/lib/discounts";
 import { isStoreKey, storeName, STORES, type StoreKey } from "@/lib/woo/stores";
 import { adminNotifyEmails, appUrl, sendEmail } from "@/lib/email";
+import { orderReceived } from "@/lib/email-templates";
 import { addDays, balanceOf, formatDue, getTermsStatus, todayIso } from "@/lib/invoices";
 import { billingAddressFor, billingRecipients, cardBillTo } from "@/lib/billing";
 
@@ -291,8 +292,7 @@ async function notifyOrderPlaced(user: User, orderId: string, number: number, to
     await sendEmail({
       kind: "order.confirmation",
       to: billingRecipients(user),
-      subject: `Order #${number} received`,
-      text: `Thanks — we received order #${number} for $${total}.${note}\n\n${link}`,
+      ...(await orderReceived({ name: user.name, number, total, note, url: link })),
     });
   }
   const brandEmails = brands.filter((b) => stores.includes(b.storeKey)).flatMap((b) => b.notificationEmails ?? []);

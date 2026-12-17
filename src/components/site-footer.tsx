@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getFooterPages, getFooterSettings, getSiteSettings } from "@/sanity/content";
 import { LEGAL_PAGES } from "@/lib/legal";
+import { BRANDING } from "@/lib/branding";
 
 /** Literal classes so Tailwind keeps the icons. */
 const SOCIAL_ICON: Record<string, string> = {
@@ -48,11 +49,17 @@ export async function SiteFooter() {
               // eslint-disable-next-line @next/next/no-img-element
               <img src={s.logoUrl} alt="" className="h-8 rounded-md bg-white px-1.5 py-1" />
             ) : (
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-linear-to-br from-accent-light to-accent-dark">
-                <span className="icon-[lucide--warehouse] h-4.5 w-4.5" aria-hidden="true" />
-              </span>
+              // The brand's wordmark (src/lib/branding.ts) stands in for the name, unless Studio has a logo uploaded.
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={BRANDING.wordmark}
+                alt={portalName}
+                width={300}
+                height={65}
+                className="h-9 w-auto transition-transform duration-300 group-hover:scale-105"
+              />
             )}
-            <span className="transition-colors group-hover:text-accent-light">{portalName}</span>
+            {s.logoUrl && <span className="transition-colors group-hover:text-accent-light">{portalName}</span>}
           </Link>
           {f.tagline && <p className="max-w-xs whitespace-pre-line text-white/60">{f.tagline}</p>}
           {(s.supportEmail || s.supportPhone) && (

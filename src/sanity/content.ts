@@ -4,6 +4,7 @@ import { createClient } from "next-sanity";
 import { apiVersion, dataset, projectId } from "./env";
 import type { ThemeSettings } from "@/lib/theme";
 import { BRANDS } from "@/lib/brands";
+import { BRANDING } from "@/lib/branding";
 import { getBrandRules, type BrandRules } from "@/lib/portal-data";
 
 /**
@@ -101,10 +102,14 @@ export type Page = {
   showTitle?: boolean;
 };
 
+/** Portal settings, with the built-in branding (src/lib/branding.ts) for the name and support email when Studio leaves them empty. */
 export async function getSiteSettings(): Promise<SiteSettings> {
-  return (
-    (await settings())?.site ?? {}
-  );
+  const site = (await settings())?.site ?? {};
+  return {
+    ...site,
+    portalName: site.portalName?.trim() || BRANDING.portalName,
+    supportEmail: site.supportEmail?.trim() || BRANDING.supportEmail,
+  };
 }
 
 /**

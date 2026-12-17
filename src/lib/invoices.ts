@@ -8,7 +8,8 @@ import { storeName } from "@/lib/woo/stores";
 import { getPaymentSettings } from "@/lib/portal-data";
 import { releaseIfPaid } from "@/lib/orders";
 import { cardholderSchema } from "@/lib/cardholder";
-import { adminNotifyEmails, appUrl, sendEmail } from "@/lib/email";
+import { adminNotifyEmails, sendEmail } from "@/lib/email";
+import { paymentReceipt } from "@/lib/email-templates";
 import { reportError } from "@/lib/errors";
 import { billingAddressFor, billingRecipients, cardBillTo, shippingOnFile } from "@/lib/billing";
 
@@ -378,8 +379,15 @@ export async function payInvoices(user: User, input: PayInvoicesInput): Promise<
       kind: "invoice.receipt",
       // The dealer and their billing email (accounts payable), if they set one.
       to: billingRecipients(user),
-      subject: `Payment received: $${dollars(amountCents + feeCents)}`,
-      text: `Thanks — we received your payment of $${dollars(amountCents + feeCents)} (${how}).${input.method === "ach" ? " Bank payments take a few business days to clear." : ""}${byStore.length > 1 ? " It shows as a separate charge from each brand." : ""}\n\n${lines}${feeLine}\n\n${appUrl("/billing")}`,
+      ...(await paymentReceipt({
+        name: user.name,
+        total: dollars(amountCents + feeCents),
+        how,
+        ach: input.method === "ach",
+        multiBrand: byStore.length > 1,
+        lines: allocations.map((a) => [`Order #${a.invoice.number}, ${storeName(a.store)}`, `$${dollars(a.cents)}`]),
+        fee: feeCents ? dollars(feeCents) : undefined,
+      })),
     });
     await sendEmail({
       kind: "invoice.payment_notice",

@@ -12,6 +12,7 @@ import { IdleTimer } from "@/components/idle-timer";
 import { IDLE_MINUTES } from "@/lib/auth/token";
 import { SiteFooter } from "@/components/site-footer";
 import { BrandLogos } from "@/components/brand-logos";
+import { BRANDING } from "@/lib/branding";
 import { UserMenu } from "@/components/user-menu";
 import { AdminBar } from "@/components/admin-bar";
 import { AnnouncementBars, HeaderSections } from "@/components/header-sections";
@@ -159,20 +160,32 @@ export async function PortalChrome({ user, children, keepContentInMaintenance = 
         className={`${header.sticky ? "sticky top-0" : "relative"} z-40 border-b-2 ${HEADER_STYLE[header.style]} text-white shadow-md shadow-ink/10`}
       >
         {/* Wider than the page content. Wide screens: name + menu left, brand logos centered, cart + account right. */}
-        <div className="mx-auto flex max-w-screen-2xl flex-wrap items-center gap-x-8 gap-y-2 px-4 py-3 lg:grid lg:grid-cols-[1fr_auto_1fr] lg:px-6">
+        <div className="mx-auto flex max-w-screen-2xl justify-between flex-wrap items-center gap-x-8 gap-y-2 px-4 py-3 lg:grid lg:grid-cols-[1fr_auto_1fr] lg:px-6">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-8 gap-y-2">
             <Link href="/" className="group flex items-center gap-2.5 font-display text-lg font-bold tracking-tight">
-              {header.showLogo &&
-                (s.logoUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={s.logoUrl} alt="" className="h-9 rounded-md bg-white px-1.5 py-1 transition-transform duration-300 group-hover:scale-105" />
-                ) : (
-                  <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-linear-to-br from-accent-light to-accent-dark shadow-sm transition-transform duration-300 group-hover:-rotate-6 group-hover:scale-110">
-                    <span className="icon-[lucide--warehouse] h-4.5 w-4.5" aria-hidden="true" />
-                  </span>
-                ))}
-              <span className="transition-colors group-hover:text-accent-light">{s.portalName ?? "Dealer Portal"}</span>
+              {header.showLogo && !s.logoUrl ? (
+                // The brand's wordmark (src/lib/branding.ts) stands in for the name, unless Studio has a logo uploaded.
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={BRANDING.wordmark}
+                  alt={s.portalName ?? BRANDING.portalName}
+                  width={300}
+                  height={65}
+                  className="h-9 w-auto transition-transform duration-300 group-hover:scale-105"
+                />                
+              ) : (
+                <>
+                  {header.showLogo && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={s.logoUrl} alt="" className="h-9 rounded-md bg-white px-1.5 py-1 transition-transform duration-300 group-hover:scale-105" />
+                    
+                  )}
+                  <span className="transition-colors group-hover:text-accent-light">{s.portalName ?? "Dealer Portal"}</span>
+             
+                </>
+              )}
             </Link>
+            <p>Dealer Portal</p>
             <nav className="flex flex-wrap items-center gap-5 text-sm">
               {!blocked &&
                 links.map((l) =>
@@ -194,7 +207,8 @@ export async function PortalChrome({ user, children, keepContentInMaintenance = 
           </div>
           {/* The brands' logos, linking to their sites. */}
           <BrandLogos />
-          <div className="ml-auto flex items-center justify-end gap-3 text-sm">
+          {/* Always the right-hand column on wide screens, even when there are no brand logos in the middle. */}
+          <div className="ml-auto flex items-center justify-end gap-3 text-sm w-full lg:col-start-3">
             {!blocked && <CartLink />}
             <UserMenu user={user} twoFactorOn={twoFactorEnabled(user)} />
           </div>
