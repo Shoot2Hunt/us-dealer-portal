@@ -20,6 +20,9 @@ async function secretKey(): Promise<string | undefined> {
 
 /** The site key to render on this form, or null when the form isn't protected. */
 export async function captchaSiteKey(form: CaptchaForm): Promise<string | null> {
+  // Off under `next dev`: Google refuses tokens from domains not listed on the key (usually
+  // localhost), which blocks signing in locally. Set RECAPTCHA_IN_DEV=1 to test it locally.
+  if (process.env.NODE_ENV === "development" && process.env.RECAPTCHA_IN_DEV !== "1") return null;
   const { recaptcha } = await getSecuritySettings();
   if (!recaptcha.enabled || !recaptcha.siteKey || !(await secretKey())) return null;
   return recaptcha.forms.includes(form) ? recaptcha.siteKey : null;

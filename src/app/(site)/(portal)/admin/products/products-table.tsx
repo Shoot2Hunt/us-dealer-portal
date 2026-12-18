@@ -155,7 +155,7 @@ export function ProductsTable({ rows, total, filters }: { rows: ProductRow[]; to
                     {r.inStock ? (
                       <span className="text-green-700">In stock{r.quantity !== null && <span className="text-muted"> · {r.quantity}</span>}</span>
                     ) : (
-                      <span className="text-muted">Out of stock</span>
+                      <span className="text-red-700">Out of stock</span>
                     )}
                   </td>
                   <td className="whitespace-nowrap px-3 py-2">

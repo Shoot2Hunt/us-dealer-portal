@@ -25,6 +25,8 @@ export default async function AdminProductsPage({ searchParams }: PageProps<"/ad
   const [{ rows, counts, total }, brands] = await Promise.all([listProducts(f, page, PAGE_SIZE), getBrands()]);
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const brandName = (key: string) => brands.find((b) => b.storeKey === key)?.name ?? storeName(key);
+  // Only brands this admin manages.
+  const inactive = brands.filter((b) => !b.active && (everyBrand || b.storeKey === admin.brandSlug));
 
   const data: ProductRow[] = rows.map((r) => ({ ...r, brandName: brandName(r.store) }));
   /** The filters as sent to the bulk action ("select all N matching"). */
@@ -46,6 +48,18 @@ export default async function AdminProductsPage({ searchParams }: PageProps<"/ad
           ready the moment you show one. Products you mark <em>not for dealers</em> stay hidden after every sync.
         </p>
       </div>
+
+      {/* An inactive brand (Studio → Brands) hides all its products from dealers, ticked or not. */}
+      {inactive.length > 0 && (
+        <p role="alert" className="flex items-start gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900">
+          <span className="icon-[lucide--eye-off] mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>
+            <strong>{inactive.map((b) => b.name).join(", ")}</strong> {inactive.length === 1 ? "is" : "are"} switched off in Studio → Brands, so dealers
+            don&apos;t see any of {inactive.length === 1 ? "its" : "their"} products, even ones shown here. Turn the brand&apos;s <em>Active</em> switch
+            back on in Studio to show them.
+          </span>
+        </p>
+      )}
 
       {counts.new > 0 && f.view !== "new" && (
         <p className="flex items-start gap-2 rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-900">

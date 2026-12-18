@@ -351,7 +351,7 @@ function AddToCart({ variant, qty, setQty, image, alertOn, onAlertChange }: { va
     const outOfStock = !variant.inStock && !variant.restriction;
     return (
       <div className="relative">
-        <button type="button" disabled className="btn w-full py-3">
+        <button type="button" disabled className={`btn w-full py-3 ${outOfStock ? "border border-red-200 bg-red-50 text-red-700 shadow-none disabled:opacity-100" : ""}`}>
           {variant.restriction ? "Not available for your account" : !variant.inStock ? "Out of stock" : "Not available to order"}
         </button>
         {/* Remount per variation, so switching variations shows that one's alert state. */}

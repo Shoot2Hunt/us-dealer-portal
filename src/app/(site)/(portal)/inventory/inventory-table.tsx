@@ -491,7 +491,7 @@ function Card({ item }: { item: CatalogItem }) {
           {item.featured && <span className="rounded bg-white/90 px-2 py-0.5 text-xs font-semibold text-accent shadow-sm">Featured</span>}
         </span>
         {!item.inStock && (
-          <span className="absolute inset-x-0 bottom-0 bg-ink/75 py-1.5 text-center text-xs font-semibold uppercase tracking-wide text-white">Out of stock</span>
+          <span className="absolute inset-x-0 bottom-0 bg-white/90 py-1.5 text-center text-xs font-semibold uppercase tracking-wide text-red-700">Out of stock</span>
         )}
       </Link>
 
