@@ -49,6 +49,8 @@ export const checkoutSchema = z.object({
   lines: z.array(z.object({ id: z.number().int().positive(), quantity: z.number().int().min(1).max(10_000) })).min(1).max(200),
   shipping: addressSchema,
   poNumber: z.string().trim().max(50).optional(),
+  /** Save this order's ship-to as the dealer's shipping address, so the next checkout is filled in. */
+  saveAddress: z.boolean().optional().default(false),
   /** Ticked "Allow multiple shipments" (and agreed to per-shipment auto-debit). Default: ship in full. */
   allowMultipleShipments: z.boolean().optional().default(false),
   notes: z.string().trim().max(1000).optional(),

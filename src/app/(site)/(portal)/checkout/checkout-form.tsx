@@ -29,6 +29,7 @@ type Group = { store: string; name: string; items: number; cents: number; online
 export function CheckoutForm({
   settings,
   defaultAddress,
+  hasSavedAddress,
   acceptJs,
   terms,
   preferred,
@@ -39,6 +40,8 @@ export function CheckoutForm({
   settings: PaymentSettings;
   terms: CheckoutTerms;
   defaultAddress: Address;
+  /** True when defaultAddress is their saved shipping address (not a guess from billing or the profile). */
+  hasSavedAddress: boolean;
   /** Accept.js keys for each brand that takes card/ACH (its own Authorize.net account). */
   acceptJs: AcceptJsConfig;
   brandNames: Record<string, string>;
@@ -46,6 +49,9 @@ export function CheckoutForm({
   const cart = useCart();
   const router = useRouter();
   const [address, setAddress] = useState<Address>(defaultAddress);
+  /** Save the ship-to as their shipping address after the order goes through. On when nothing is saved yet. */
+  const [saveAddress, setSaveAddress] = useState(!hasSavedAddress);
+  const addressChanged = JSON.stringify(address) !== JSON.stringify(defaultAddress);
   const [poNumber, setPoNumber] = useState("");
   /** Ship items as they're ready (each shipment debited on its own) instead of all at once. */
   const [multiShip, setMultiShip] = useState(false);
@@ -178,6 +184,7 @@ export function CheckoutForm({
           shipping: address,
           poNumber: poNumber || undefined,
           allowMultipleShipments: multiShip,
+          saveAddress: saveAddress && (!hasSavedAddress || addressChanged),
           discountCode: discount?.code,
           payments,
         }),
@@ -232,6 +239,12 @@ export function CheckoutForm({
               <input className="input" value={poNumber} onChange={(e) => setPoNumber(e.target.value)} />
             </div>
           </div>
+          {(!hasSavedAddress || addressChanged) && (
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={saveAddress} onChange={(e) => setSaveAddress(e.target.checked)} />
+              {hasSavedAddress ? "Update my saved shipping address to this one" : "Save as my shipping address for next time"}
+            </label>
+          )}
           <MultiShipmentCheckbox checked={multiShip} onChange={setMultiShip} />
         </section>
 

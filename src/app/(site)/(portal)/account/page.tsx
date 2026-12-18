@@ -95,7 +95,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
             </p>
           </div>
           {tier && <TierProgress status={tier} />}
-          <ProfileForm name={user.name} phone={user.phone ?? ""} address={isDealer ? (user.shippingAddress ?? null) : undefined} />
+          <ProfileForm name={user.name} phone={user.phone ?? ""} address={user.shippingAddress ?? null} />
         </section>
 
         <section id="notifications" className="scroll-mt-24 space-y-4">

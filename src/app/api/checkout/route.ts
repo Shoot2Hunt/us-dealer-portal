@@ -2,6 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getApiUser, isAdmin } from "@/lib/auth/session";
 import { getPluginSettings } from "@/lib/portal-data";
 import { checkoutSchema, placeOrder } from "@/lib/orders";
+import { eq } from "drizzle-orm";
+import { db, users } from "@/lib/db";
 
 export const maxDuration = 60;
 
@@ -32,6 +34,15 @@ export async function POST(req: NextRequest) {
   }
   try {
     const result = await placeOrder(user, parsed.data);
+    // "Save as my shipping address": only once the order went through, and never fatal.
+    if (result.ok && parsed.data.saveAddress) {
+      const a = parsed.data.shipping;
+      await db()
+        .update(users)
+        .set({ shippingAddress: { ...a, state: a.state.toUpperCase() } })
+        .where(eq(users.id, user.id))
+        .catch((err) => console.error("[checkout] couldn't save the shipping address", err));
+    }
     return NextResponse.json(result, { status: result.ok ? 200 : 422 });
   } catch (err) {
     console.error("[checkout]", err);

@@ -21,7 +21,7 @@ export default async function AuthLayout({ children }: { children: React.ReactNo
               // The brand's wordmark (src/lib/branding.ts), so dealers know whose portal this is.
               <div className="flex flex-col items-center gap-2">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={BRANDING.wordmark} alt={BRANDING.brandName} width={300} height={65} className="h-auto w-64 drop-shadow-lg" />
+                <Link href="/login"><img src={BRANDING.wordmark} alt={BRANDING.brandName} width={300} height={65} className="h-auto w-64 drop-shadow-lg" /></Link>
                 <p className="font-display text-xs font-semibold uppercase tracking-[0.3em] text-white/70">Dealer Portal</p>
               </div>
             )}
@@ -31,7 +31,7 @@ export default async function AuthLayout({ children }: { children: React.ReactNo
           </div>
           {(s.supportEmail || s.supportPhone) && (
             <p className="mt-4 text-center text-xs text-white/60">
-              Questions? {s.supportEmail} {s.supportPhone && `· ${s.supportPhone}`}
+              Please email us at {s.supportEmail} {s.supportPhone && `· ${s.supportPhone}`} for questions.
             </p>
           )}
           {/* No site footer on the sign-in pages; the policies stay one click away. */}

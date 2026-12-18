@@ -65,23 +65,19 @@ export async function updateProfile(_: AccountState, form: FormData): Promise<Ac
   const parsed = profileSchema.safeParse({ name: form.get("name"), phone: opt(form, "phone") });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message };
 
-  // Default shipping address (dealers): optional, but if any field is filled, it must be complete.
-  let shippingAddress: Address | null | undefined;
-  if (user.role === "dealer") {
-    const raw = Object.fromEntries(Object.keys(addressSchema.shape).map((k) => [k, opt(form, `ship_${k}`)]));
-    if (Object.values(raw).some(Boolean)) {
-      const addr = addressSchema.safeParse(raw);
-      if (!addr.success) return { error: addr.error.issues[0]?.message };
-      shippingAddress = addr.data;
-    } else {
-      shippingAddress = null;
-    }
+  // Default shipping address (anyone can order, admins included): optional, but if any field is filled, it must be complete.
+  let shippingAddress: Address | null = null;
+  const raw = Object.fromEntries(Object.keys(addressSchema.shape).map((k) => [k, opt(form, `ship_${k}`)]));
+  if (Object.values(raw).some(Boolean)) {
+    const addr = addressSchema.safeParse(raw);
+    if (!addr.success) return { error: addr.error.issues[0]?.message };
+    shippingAddress = { ...addr.data, state: addr.data.state.toUpperCase() };
   }
 
   try {
     await db()
       .update(users)
-      .set({ name: parsed.data.name, phone: parsed.data.phone ?? null, ...(shippingAddress !== undefined && { shippingAddress }) })
+      .set({ name: parsed.data.name, phone: parsed.data.phone ?? null, shippingAddress })
       .where(eq(users.id, user.id));
   } catch (err) {
     return failure("update profile", err);
