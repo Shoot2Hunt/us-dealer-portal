@@ -62,13 +62,20 @@ const opt = (form: FormData, key: string) => String(form.get(key) ?? "").trim() 
 
 export async function updateProfile(_: AccountState, form: FormData): Promise<AccountState> {
   const user = await requireSignedIn();
-  const parsed = profileSchema.safeParse({ name: form.get("name"), phone: opt(form, "phone") });
+  // One set of fields (ProfileForm): the first and last name and phone are also the account's
+  // name and phone. Both names are required; the phone is optional.
+  const first = opt(form, "ship_firstName");
+  const last = opt(form, "ship_lastName");
+  if (!first || !last) return { error: "Enter your first and last name." };
+  const parsed = profileSchema.safeParse({ name: `${first} ${last}`, phone: opt(form, "ship_phone") });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message };
 
-  // Default shipping address (anyone can order, admins included): optional, but if any field is filled, it must be complete.
+  // Default shipping address (anyone can order, admins included): optional, but once any
+  // street-address field is filled in, it must be complete.
   let shippingAddress: Address | null = null;
   const raw = Object.fromEntries(Object.keys(addressSchema.shape).map((k) => [k, opt(form, `ship_${k}`)]));
-  if (Object.values(raw).some(Boolean)) {
+  const ADDRESS_LINES = ["company", "address1", "address2", "city", "state", "postcode"];
+  if (ADDRESS_LINES.some((k) => raw[k])) {
     const addr = addressSchema.safeParse(raw);
     if (!addr.success) return { error: addr.error.issues[0]?.message };
     shippingAddress = { ...addr.data, state: addr.data.state.toUpperCase() };

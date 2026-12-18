@@ -42,39 +42,45 @@ const ADDRESS_FIELDS: [keyof Address, string, string?][] = [
   ["postcode", "ZIP code", "postal-code"],
 ];
 
-/** `address` is undefined for admins (no shipping), null for a dealer with none saved. */
-export function ProfileForm({ name, phone, address }: { name: string; phone: string; address: Address | null | undefined }) {
+/**
+ * Name, phone and default shipping address in one set of fields: the first and last name and
+ * phone here are also the account's name and phone (updateProfile). With no address saved yet,
+ * they start from the account's current name and phone.
+ */
+export function ProfileForm({ name, phone, address }: { name: string; phone: string; address: Address | null }) {
   const [state, action] = useActionState(updateProfile, undefined);
+  const parts = name.trim().split(/\s+/);
+  const start: Partial<Address> = {
+    ...address,
+    // "Mary Ann Smith" → "Mary Ann" + "Smith".
+    firstName: address?.firstName ?? (parts.length > 1 ? parts.slice(0, -1).join(" ") : (parts[0] ?? "")),
+    lastName: address?.lastName ?? (parts.length > 1 ? parts.at(-1) : ""),
+    phone: address?.phone ?? phone,
+  };
   return (
     <form action={action} className="card space-y-4 text-sm">
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div>
-          <label className="label" htmlFor="name">Your name</label>
-          <input className="input" id="name" name="name" defaultValue={name} autoComplete="name" required />
-        </div>
-        <div>
-          <label className="label" htmlFor="phone">Phone</label>
-          <PhoneInput id="phone" name="phone" defaultValue={phone} />
-        </div>
-      </div>
-      {address !== undefined && (
-        <fieldset className="space-y-2">
-          <legend className="font-medium">Default shipping address</legend>
-          <p className="text-xs text-muted">Filled in for you at checkout. You can still change it on each order.</p>
-          <div className="grid gap-3 sm:grid-cols-2">
-            {ADDRESS_FIELDS.map(([key, label, autoComplete]) => (
+      <fieldset className="space-y-2">
+        <legend className="font-medium">Name, phone and shipping address</legend>
+        <p className="text-xs text-muted">The address is filled in for you at checkout. You can still change it on each order.</p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {ADDRESS_FIELDS.map(([key, label, autoComplete]) => {
+            const required = key === "firstName" || key === "lastName";
+            return (
               <div key={key} className={key === "address1" ? "sm:col-span-2" : ""}>
-                <label className="label" htmlFor={`ship_${key}`}>{label}</label>
+                <label className="label" htmlFor={`ship_${key}`}>
+                  {label}
+                  {required && <span className="text-red-600" aria-hidden="true"> *</span>}
+                </label>
                 {key === "phone" ? (
-                  <PhoneInput id="ship_phone" name="ship_phone" defaultValue={address?.phone ?? ""} autoComplete="shipping tel" />
+                  <PhoneInput id="ship_phone" name="ship_phone" defaultValue={start.phone ?? ""} autoComplete="tel" />
                 ) : (
-                  <input className="input" id={`ship_${key}`} name={`ship_${key}`} defaultValue={address?.[key] ?? ""} autoComplete={`shipping ${autoComplete}`} />
+                  <input className="input" id={`ship_${key}`} name={`ship_${key}`} defaultValue={start[key] ?? ""} autoComplete={`shipping ${autoComplete}`} required={required} />
                 )}
               </div>
-            ))}
-          </div>
-        </fieldset>
-      )}
+            );
+          })}
+        </div>
+      </fieldset>
       <Result state={state} />
       <Submit pendingText="Saving…">Save profile</Submit>
     </form>
