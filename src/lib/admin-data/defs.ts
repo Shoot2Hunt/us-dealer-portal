@@ -131,7 +131,7 @@ export const discountCodes: CollectionDef = {
     {
       title: "Limits",
       fields: [
-        { name: "minSubtotal", title: "Minimum order ($)", description: "Of the items the code applies to.", type: "number", min: 0 },
+        { name: "minSubtotal", title: "Minimum order ($)", description: "Minimum cart total.", type: "number", min: 0 },
         { name: "maxUses", title: "Total uses allowed", description: "Blank = unlimited.", type: "number", integer: true, min: 1, half: true },
         { name: "maxUsesPerDealer", title: "Uses per dealer", description: "Blank = unlimited.", type: "number", integer: true, min: 1, half: true },
       ],
