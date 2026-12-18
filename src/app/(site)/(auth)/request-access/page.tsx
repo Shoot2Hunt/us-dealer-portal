@@ -13,9 +13,14 @@ export default async function RequestAccessPage() {
   return (
     <>
       <h1 className="text-lg font-semibold">Request dealer access</h1>
-      <p className="mt-1 text-sm text-muted">{s.requestAccessIntro ?? "Send your FFL and SOT and we'll email you a link to set your password. You can order right away; orders ship once we've verified your licenses."}</p>
-      {/* Requests go to the portal's own brand (src/lib/brands.ts); dealers don't pick one. */}
-      <RequestAccessForm brand={STORES[0].key} initialDraft={draft} captchaKey={captchaKey} />
+      {/* Requests go to the portal's own brand (src/lib/brands.ts); dealers don't pick one. The intro
+          is shown by the form, so it disappears once the request is sent. */}
+      <RequestAccessForm
+        brand={STORES[0].key}
+        intro={s.requestAccessIntro ?? "Send your FFL and SOT and we'll email you a link to set your password. You can order right away; orders ship once we've verified your licenses."}
+        initialDraft={draft}
+        captchaKey={captchaKey}
+      />
       <p className="mt-6 border-t border-line pt-4 text-sm text-muted">
         Already have an account? <Link href="/login" className="font-medium text-accent hover:underline">Sign in</Link>
       </p>

@@ -1,6 +1,7 @@
 "use client";
 
 import { startTransition, useActionState, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import Link from "next/link";
 import { Captcha } from "@/components/captcha";
 import { requestAccess } from "../actions";
 import { PhoneInput } from "@/components/phone-input";
@@ -18,7 +19,7 @@ const MAX_FILE_BYTES = 4 * 1024 * 1024;
 type Fields = DraftFields;
 type Files = DraftFiles;
 
-export function RequestAccessForm({ brand, initialDraft, captchaKey }: { brand: string; initialDraft: Draft; captchaKey: string | null }) {
+export function RequestAccessForm({ brand, intro, initialDraft, captchaKey }: { brand: string; intro: string; initialDraft: Draft; captchaKey: string | null }) {
   const [state, dispatch, pending] = useActionState(requestAccess, undefined);
   // Starts from the draft cookie the server read, so a refresh keeps everything (draft.ts).
   const [fields, setFields] = useState<Fields>(initialDraft.fields);
@@ -58,7 +59,6 @@ export function RequestAccessForm({ brand, initialDraft, captchaKey }: { brand: 
     return (
       <div className="mt-5 space-y-2 rounded-md bg-panel p-4 text-sm">
         <p>Thanks, your request was sent. Check your email for a link to set your password: you can sign in and start ordering right away. Your orders are held until we&apos;ve verified your FFL and SOT.</p>
-        <p className="text-muted">Already have an account? <a href="/login" className="font-medium text-accent hover:underline">Sign in</a> instead.</p>
         {state.notice && <p className="text-muted">{state.notice}</p>}
       </div>
     );
@@ -72,6 +72,9 @@ export function RequestAccessForm({ brand, initialDraft, captchaKey }: { brand: 
   });
 
   return (
+    <>
+    {/* Only while filling in the form: once it's sent, the box that replaces it says what happens next. */}
+    <p className="mt-1 text-sm text-muted">{intro}</p>
     <form onSubmit={submit} className="mt-5 space-y-4">
       <Captcha siteKey={captchaKey} action="requestAccess" />
       {/* Every request goes to the portal's own brand: there's nothing to choose. */}
@@ -141,9 +144,21 @@ export function RequestAccessForm({ brand, initialDraft, captchaKey }: { brand: 
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" name="sendCopy" checked={fields.sendCopy} onChange={(e) => set("sendCopy", e.target.checked)} /> Email me a copy of this request
       </label>
-      {state?.error && <p role="alert" className="text-sm text-red-700">{state.error}</p>}
+      {state?.error && (
+        <p role="alert" className="text-sm text-red-700">
+          {state.error}
+          {state.existingAccount && (
+            <>
+              {" "}
+              <Link href="/login" className="font-medium underline">Sign in</Link>, or{" "}
+              <Link href="/forgot-password" className="font-medium underline">reset your password</Link> if you&apos;ve forgotten it.
+            </>
+          )}
+        </p>
+      )}
       <button className="btn w-full" disabled={pending}>{pending ? "Sending…" : "Send request"}</button>
     </form>
+    </>
   );
 }
 

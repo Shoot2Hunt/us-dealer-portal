@@ -44,7 +44,7 @@ import { claimLicenseUploads, findUnclaimedUploads } from "@/lib/license-docs";
 import { endRequestAccessSession, uploadTokenHash } from "@/lib/upload-session";
 import { createPendingDealer } from "@/lib/dealer-accounts";
 
-export type FormState = { error?: string; ok?: boolean; notice?: string } | undefined;
+export type FormState = { error?: string; ok?: boolean; notice?: string; existingAccount?: boolean } | undefined;
 
 /** Friendly message for unexpected failures, with a code support can look up in the logs. */
 const failure = (scope: string, err: unknown): FormState => ({
@@ -195,6 +195,15 @@ export async function requestAccess(_: FormState, form: FormData): Promise<FormS
     const [byIp, byEmail] = await Promise.all([rateLimit(`access:${await clientKey()}`, 5, 60), rateLimit(`access-email:${r.email}`, 3, 24 * 60)]);
     if (!byIp.ok) return { error: tooManyMessage(byIp.retryMinutes) };
     if (!byEmail.ok) return { error: "We've already received requests from this email today. We'll be in touch, or contact us directly." };
+
+    // Already has an account: say so, rather than file a request that does nothing. (This tells
+    // the sender the email has an account; the rate limits and reCAPTCHA above stop bulk probing.)
+    const [account] = await db().select({ status: users.status }).from(users).where(eq(users.email, r.email));
+    if (account) {
+      return account.status === "active"
+        ? { error: "This email already has a dealer portal account.", existingAccount: true }
+        : { error: "This email already has a dealer portal account, but it's closed. Please contact us." };
+    }
 
     // FFL and SOT copies (both required) were uploaded one at a time as they were picked
     // (/api/license-upload, to stay under Vercel's request size limit). The form sends their ids.
