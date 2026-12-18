@@ -1,5 +1,6 @@
 import { getBrands, getFooterSettings } from "@/sanity/content";
 import { getStore, isStoreKey, STORES } from "@/lib/woo/stores";
+import { MULTI_BRAND } from "@/lib/brands";
 
 /**
  * Built-in light-on-dark logos in /public/brands for the dark header. A "Logo for dark
@@ -21,6 +22,8 @@ function brandWebsite(website: string | undefined, storeKey: string): string | n
  * its heading names the group for screen readers. Hidden on small screens to keep the menu usable.
  */
 export async function BrandLogos({ className = "" }: { className?: string }) {
+  // One brand: its logo is already the portal's own logo in the header, so don't repeat it.
+  if (!MULTI_BRAND) return null;
   const [brands, f] = await Promise.all([getBrands(), getFooterSettings()]);
   if (!f.showBrands) return null;
   // No brands in Sanity (or Sanity unreachable): fall back to the built-in stores (src/lib/brands.ts).
