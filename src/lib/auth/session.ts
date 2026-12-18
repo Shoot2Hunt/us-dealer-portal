@@ -7,7 +7,7 @@ import { createHash, randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { db, users, type User } from "@/lib/db";
 import { getSecuritySettings } from "@/lib/portal-data";
-import { can, isAdminRole, type Capability } from "./roles";
+import { can, isAdminRole, isPendingDealer, type Capability } from "./roles";
 import {
   readSession,
   readTwoFactorTicket,
@@ -175,7 +175,13 @@ export function licenseProblems(user: User): string[] {
   return problems;
 }
 
+/**
+ * May this dealer order NFA items? A verified, current SOT; or, for a dealer still pending
+ * approval, the current SOT they sent with their request: their orders are held until an admin
+ * checks it and approves them (src/lib/dealer-accounts.ts).
+ */
 export function hasCurrentSot(user: User): boolean {
   const today = new Date().toISOString().slice(0, 10);
+  if (isPendingDealer(user)) return Boolean(user.sotExpires && user.sotExpires >= today);
   return user.sotVerified && (!user.sotExpires || user.sotExpires >= today);
 }

@@ -8,6 +8,7 @@ import { storeName } from "@/lib/woo/stores";
 import { cancelOrder, markCheckReceived, retryStoreOrder } from "../../actions";
 import { usd } from "@/lib/money";
 import { ApprovalButtons } from "../../approvals/approval-buttons";
+import { NewDealerCheck, dealerIsPending } from "../../approvals/new-dealer";
 
 const LIVE = new Set(["authorized", "captured", "pending_settlement"]);
 
@@ -29,6 +30,7 @@ export default async function AdminOrderPage({ params, searchParams }: PageProps
   const canCancel = canEdit && (!cancelled || livePayments.length > 0);
   const pending = detail.order.status === "pending_approval";
   const canApprove = pending && can(admin, "orders.approve");
+  const newDealer = pending && (await dealerIsPending(detail.order.userId));
   const toCharge = detail.payments.filter((p) => p.method === "card" && p.status === "authorized").reduce((s, p) => s + Number(p.amount) + Number(p.fee), 0);
 
   const list = (v: string | string[] | undefined) => (Array.isArray(v) ? v : v ? [v] : []);
@@ -61,7 +63,8 @@ export default async function AdminOrderPage({ params, searchParams }: PageProps
               The brands&apos; WooCommerce orders stay as Dealer Orders until then.
             </p>
           </div>
-          {canApprove && <ApprovalButtons orderId={detail.order.id} number={detail.order.number} charge={toCharge > 0 ? usd(toCharge) : null} from="order" />}
+          {canApprove && <ApprovalButtons orderId={detail.order.id} number={detail.order.number} charge={toCharge > 0 ? usd(toCharge) : null} from="order" newDealer={newDealer} />}
+          {newDealer && <div className="w-full"><NewDealerCheck userId={detail.order.userId} /></div>}
         </div>
       )}
       {canEdit && (

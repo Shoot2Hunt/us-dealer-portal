@@ -7,6 +7,8 @@ import { methodLabel, paymentLabel } from "@/components/status";
 import { storeName } from "@/lib/woo/stores";
 import { usd } from "@/lib/money";
 import { ApprovalButtons } from "./approval-buttons";
+import { NewDealerCheck } from "./new-dealer";
+import { isPendingDealer } from "@/lib/auth/roles";
 
 export const metadata = { title: "Order approvals" };
 
@@ -24,7 +26,7 @@ export default async function ApprovalsPage({ searchParams }: PageProps<"/admin/
   const problems = list(sp.problem);
 
   const rows = await db()
-    .select({ order: orders, company: users.company, name: users.name, email: users.email })
+    .select({ order: orders, company: users.company, name: users.name, email: users.email, role: users.role, approvedBy: users.approvedBy })
     .from(orders)
     .innerJoin(users, eq(users.id, orders.userId))
     .where(eq(orders.status, "pending_approval"))
@@ -65,7 +67,8 @@ export default async function ApprovalsPage({ searchParams }: PageProps<"/admin/
         </p>
       ) : (
         <ul className="space-y-3">
-          {rows.map(({ order, company, name, email }) => {
+          {rows.map(({ order, company, name, email, role, approvedBy }) => {
+            const newDealer = isPendingDealer({ role, approvedBy });
             const mine = ps.filter((p) => p.orderId === order.id && p.status !== "superseded");
             const brands = sos.filter((s) => s.orderId === order.id);
             const fees = mine.filter((p) => ["authorized", "captured", "pending_settlement", "settled"].includes(p.status)).reduce((s, p) => s + Number(p.fee), 0);
@@ -116,6 +119,8 @@ export default async function ApprovalsPage({ searchParams }: PageProps<"/admin/
                   </div>
                 </div>
 
+                {newDealer && <NewDealerCheck userId={order.userId} />}
+
                 {flags.length > 0 && (
                   <ul className="space-y-1 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
                     {flags.map((f) => (
@@ -128,7 +133,7 @@ export default async function ApprovalsPage({ searchParams }: PageProps<"/admin/
 
                 <div className="flex flex-wrap items-start justify-between gap-2 border-t border-line pt-3">
                   <Link href={`/admin/orders/${order.id}`} className="btn-ghost">Review order</Link>
-                  <ApprovalButtons orderId={order.id} number={order.number} charge={toCharge > 0 ? usd(toCharge) : null} from="list" />
+                  <ApprovalButtons orderId={order.id} number={order.number} charge={toCharge > 0 ? usd(toCharge) : null} from="list" newDealer={newDealer} />
                 </div>
               </li>
             );

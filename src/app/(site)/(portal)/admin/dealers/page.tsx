@@ -1,7 +1,7 @@
 import { asc } from "drizzle-orm";
 import { db, users, type User } from "@/lib/db";
 import { requireCapability } from "@/lib/auth/session";
-import { ADMIN_ROLES, CAPABILITIES, can, ROLE_INFO, roleLabel, type Capability } from "@/lib/auth/roles";
+import { ADMIN_ROLES, CAPABILITIES, can, isPendingDealer, ROLE_INFO, roleLabel, type Capability } from "@/lib/auth/roles";
 import { STORES, storeName } from "@/lib/woo/stores";
 import { docsForUsers } from "@/lib/license-docs";
 import { getTierStatuses, type TierStatus } from "@/lib/tiers";
@@ -39,7 +39,10 @@ export default async function DealersPage({ searchParams }: PageProps<"/admin/de
           <form key={d.id} id={`dealer-${d.id}`} action={updateDealer} className="card scroll-mt-24 grid gap-3 text-sm md:grid-cols-[1.4fr_1fr_1fr_auto]">
             <input type="hidden" name="id" value={d.id} />
             <div>
-              <p className="font-semibold">{d.company ?? d.name}</p>
+              <p className="font-semibold">
+                {d.company ?? d.name}
+                {isPendingDealer(d) && <span className="badge ml-1.5 bg-violet-100 text-violet-800" title="Signed up and can order; approve their request or their first order">Pending approval</span>}
+              </p>
               <p className="text-muted">{d.name} · {d.email}</p>
               {canEdit && <EmailChange name={d.name} />}
               <p className="text-muted">

@@ -17,6 +17,7 @@ import {
 import { authorizeCard, debitBank, merchantByKey, merchantForStore, voidTransaction, type Merchant, type OpaqueData } from "@/lib/authnet";
 import { cardFeeCents, feeLabel } from "@/lib/card-fee";
 import { licenseProblems } from "@/lib/auth/session";
+import { isPendingDealer } from "@/lib/auth/roles";
 import { loadCatalogContext, shippingBlock, toCatalogItem } from "@/lib/catalog";
 import { getPaymentSettings } from "@/lib/portal-data";
 import { refreshProduct } from "@/lib/woo/sync";
@@ -275,7 +276,7 @@ export async function placeOrder(user: User, input: CheckoutInput): Promise<Chec
   const cardCents = done.filter((d) => d.method === "card").reduce((s, d) => s + d.cents + d.feeCents, 0);
   const achCents = done.filter((d) => d.method === "ach").reduce((s, d) => s + d.cents, 0);
   const note =
-    " We'll review it and email you once it's approved." +
+    (isPendingDealer(user) ? " Because your account is new, we'll verify your FFL and SOT first, then review the order and email you once it's approved." : " We'll review it and email you once it's approved.") +
     (cardCents ? ` Your card has been authorized for $${dollars(cardCents)} but won't be charged until then.` : "") +
     (achCents ? ` Your $${dollars(achCents)} bank payment has been submitted and will be voided if the order isn't approved.` : "") +
     (termsCents && dueDate ? ` $${dollars(termsCents)} will be invoiced, due ${formatDue(dueDate)}.` : "") +

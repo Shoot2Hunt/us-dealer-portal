@@ -42,6 +42,7 @@ import { getBrands } from "@/sanity/content";
 import { isStoreKey, storeName } from "@/lib/woo/stores";
 import { claimLicenseUploads, findUnclaimedUploads } from "@/lib/license-docs";
 import { endRequestAccessSession, uploadTokenHash } from "@/lib/upload-session";
+import { createPendingDealer } from "@/lib/dealer-accounts";
 
 export type FormState = { error?: string; ok?: boolean; notice?: string } | undefined;
 
@@ -203,6 +204,11 @@ export async function requestAccess(_: FormState, form: FormData): Promise<FormS
     const [created] = await db().insert(accessRequests).values({ ...r, fflExpires: r.fflExpires || null, sotNumber: r.sotNumber || null, sotExpires: r.sotExpires || null }).returning({ id: accessRequests.id });
     await claimLicenseUploads(created.id, files.map((f) => f.id));
     await endRequestAccessSession();
+
+    // New dealers get a pending account and a set-password link straight away, so they can
+    // order while we check their licenses (src/lib/dealer-accounts.ts). An email that already
+    // has an account is left alone; the reply doesn't say which, so it can't be used to probe.
+    await createPendingDealer({ requestId: created.id, name: r.name, email: r.email, company: r.company, phone: r.phone, fflNumber: r.fflNumber, fflExpires: r.fflExpires || null, sotExpires: r.sotExpires || null });
 
     // The request is saved. From here on, email problems are logged, not shown as a failed request.
     const brand = (await getBrands()).find((b) => b.storeKey === r.brandSlug);

@@ -142,7 +142,8 @@ export function accessRequestToAdmins(r: RequestSummary) {
       { p: `${r.name} from ${r.company} asked for dealer portal access through ${r.brandName}.` },
       requestDetails(r),
       { button: { label: "Review the request", url: appUrl("/admin/requests") } },
-      { note: "Verify the FFL (and SOT if they hold one) before approving. Uploaded files can be previewed on the review page." },
+      { p: "They've been sent a link to set their password and can order right away. Their orders wait in Order approvals; approving their first order (or this request) approves their account, so verify the FFL and SOT first." },
+      { note: "Uploaded files can be previewed on the review page and on their held orders." },
     ],
   });
 }
@@ -155,9 +156,9 @@ export function accessRequestCopy(r: RequestSummary) {
     heading: "We received your request",
     blocks: [
       { p: `Hi ${r.name},` },
-      { p: `Thanks for requesting dealer access through ${r.brandName}. Their team will verify your license and get back to you, usually within one or two business days. Here's a copy of what you sent:` },
+      { p: `Thanks for requesting dealer access through ${r.brandName}. Their team will verify your licenses, usually within one or two business days. Here's a copy of what you sent:` },
       requestDetails(r),
-      { p: "Once you're approved, you'll get another email with a link to set your password." },
+      { p: "We've also emailed you a link to set your password. You can order right away; your orders are held until we've verified your licenses." },
       { note: "Didn't send this request? You can ignore this email, or reply to let us know." },
     ],
   });
@@ -201,6 +202,40 @@ export async function welcomeApproved(p: { name: string; brandName: string; setP
       },
       ...(s.welcomeMessage ? [{ p: s.welcomeMessage }] : []),
       { note: "Keep your FFL (and SOT, if you have one) current. Orders are blocked when the license on file has expired." },
+    ],
+  });
+}
+
+/** Sent right after Request access: the account exists (pending) and they can order straight away. */
+export async function welcomePending(p: { name: string; setPasswordUrl: string }) {
+  const s = await getSiteSettings();
+  const portal = s.portalName ?? "the dealer portal";
+  return build({
+    subject: `Set your password for ${portal}`,
+    preheader: "Your dealer account is ready. You can start ordering now.",
+    heading: "Your dealer account is ready",
+    blocks: [
+      { p: `Hi ${p.name},` },
+      { p: "Thanks for signing up. Set a password to sign in. The link works once and expires in 7 days." },
+      { button: { label: "Set your password", url: p.setPasswordUrl } },
+      { p: "You can see dealer pricing and place orders right away. While we verify your FFL and SOT, your orders are held: cards are only authorized, not charged, and nothing ships until we approve your account." },
+      ...(s.welcomeMessage ? [{ p: s.welcomeMessage }] : []),
+      { note: "Didn't sign up? You can ignore this email: nothing happens unless the link is used." },
+    ],
+  });
+}
+
+/** Sent when an admin approves a pending dealer (from Requests, or by approving their order). */
+export function dealerApproved(p: { name: string; url: string }) {
+  return build({
+    subject: "Your dealer account is approved",
+    preheader: "We verified your licenses. Your orders can now ship.",
+    heading: "You're approved",
+    blocks: [
+      { p: `Hi ${p.name},` },
+      { p: "We've verified your FFL and SOT and approved your dealer account. Approved orders now ship as soon as they're paid." },
+      { button: { label: "Go to the dealer portal", url: p.url } },
+      { note: "Keep your FFL and SOT current. Orders are blocked when the license on file has expired." },
     ],
   });
 }

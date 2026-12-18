@@ -57,7 +57,8 @@ export function RequestAccessForm({ brand, initialDraft, captchaKey }: { brand: 
   if (state?.ok) {
     return (
       <div className="mt-5 space-y-2 rounded-md bg-panel p-4 text-sm">
-        <p>Thanks — your request was sent. You&apos;ll get an email with a link to set your password once it&apos;s approved.</p>
+        <p>Thanks, your request was sent. Check your email for a link to set your password: you can sign in and start ordering right away. Your orders are held until we&apos;ve verified your FFL and SOT.</p>
+        <p className="text-muted">Already have an account? <a href="/login" className="font-medium text-accent hover:underline">Sign in</a> instead.</p>
         {state.notice && <p className="text-muted">{state.notice}</p>}
       </div>
     );

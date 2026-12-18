@@ -1,6 +1,6 @@
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { accessRequests, db, users } from "@/lib/db";
-import { roleLabel } from "@/lib/auth/roles";
+import { isPendingDealer, roleLabel } from "@/lib/auth/roles";
 import { PendingButton } from "@/components/pending-button";
 import { requireAdmin } from "@/lib/auth/session";
 import { docsForRequests } from "@/lib/license-docs";
@@ -19,7 +19,7 @@ export default async function AdminRequestsPage({ searchParams }: PageProps<"/ad
   const [docs, accounts] = await Promise.all([
     docsForRequests(pending.map((r) => r.id)),
     pending.length
-      ? db().select({ email: users.email, role: users.role, status: users.status }).from(users).where(inArray(users.email, pending.map((r) => r.email)))
+      ? db().select({ email: users.email, role: users.role, status: users.status, approvedBy: users.approvedBy, passwordHash: users.passwordHash }).from(users).where(inArray(users.email, pending.map((r) => r.email)))
       : [],
   ]);
   // Requests whose email already has an account: admins can't be approved, dealers get updated.
@@ -86,7 +86,15 @@ export default async function AdminRequestsPage({ searchParams }: PageProps<"/ad
                 </span>
               </p>
             )}
-            {account?.role === "dealer" && (
+            {account && isPendingDealer(account) ? (
+              <p className="flex items-start gap-2 rounded-md bg-violet-50 p-2 text-violet-900">
+                <span className="icon-[lucide--user-plus] mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>
+                  Signed up{account.passwordHash ? " and can order" : " (hasn't set a password yet)"}. Any orders they place wait in Order approvals.
+                  Approving here approves their account; approving their first order does too. Denying closes the account and rejects their held orders.
+                </span>
+              </p>
+            ) : account?.role === "dealer" && (
               <p className="flex items-start gap-2 rounded-md bg-panel p-2 text-muted">
                 <span className="icon-[lucide--info] mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>

@@ -91,3 +91,12 @@ export function canManageBrand(user: HasRole & { brandSlug: string | null }, bra
 }
 
 export const roleLabel = (role: string) => ROLE_INFO[role as Role]?.label ?? role;
+
+/**
+ * A dealer who signed up through Request access and isn't approved yet. They can sign in and
+ * order; their orders wait in Order approvals, and approving one also approves them. Every
+ * approved dealer has an approver on record (`approvedBy`), so a dealer without one is pending.
+ */
+export function isPendingDealer(user: { role: Role; approvedBy: string | null }): boolean {
+  return user.role === "dealer" && !user.approvedBy;
+}

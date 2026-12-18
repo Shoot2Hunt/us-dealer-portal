@@ -18,6 +18,8 @@ import { isStoreKey, storeName } from "@/lib/woo/stores";
 import { syncStore } from "@/lib/woo/sync";
 import { z } from "zod";
 import { audit } from "@/lib/audit";
+import { approvePendingDealer, closePendingDealer } from "@/lib/dealer-accounts";
+import { isPendingDealer } from "@/lib/auth/roles";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -60,6 +62,17 @@ export async function approveRequest(form: FormData) {
       "problem",
       `${req.email} already belongs to a ${roleLabel(existing.role)} account, so this request can't be approved: that would turn the admin account into a dealer account. Deny it, and ask them to apply with a different email.`,
     );
+  }
+  // Signed up through Request access and maybe already ordering: approve the account they have.
+  if (existing && isPendingDealer(existing)) {
+    await db().update(users).set({ status: "active", fflNumber: req.fflNumber, fflExpires: req.fflExpires }).where(eq(users.id, existing.id));
+    // A password set already: they get the approval email. Not yet: a fresh link, as before.
+    await approvePendingDealer(existing.id, admin, { sotVerified, sotExpires, notify: Boolean(existing.passwordHash) });
+    await db().update(accessRequests).set({ status: "approved", handledBy: admin.id, handledAt: new Date() }).where(eq(accessRequests.id, id));
+    await db().update(licenseDocuments).set({ userId: existing.id }).where(eq(licenseDocuments.accessRequestId, id));
+    if (!existing.passwordHash) await sendSetupLink(existing, "onboarding.welcome", (setPasswordUrl) => welcomeApproved({ name: existing.name, brandName: storeName(req.brandSlug), setPasswordUrl }));
+    await audit(admin, "access_request.approve", `user:${existing.id}`, { requestId: id, brand: req.brandSlug, email: req.email, sotVerified, pendingAccount: true });
+    backToRequests("done", `${req.company} approved. Their held orders are still in Order approvals.`);
   }
   const [user] = existing
     ? await db().update(users).set({ status: "active", fflNumber: req.fflNumber, fflExpires: req.fflExpires, sotVerified, sotExpires }).where(eq(users.id, existing.id)).returning()
@@ -111,11 +124,15 @@ export async function denyRequest(form: FormData) {
   if (!req || req.status !== "pending") backToRequests("problem", "That request was already handled, maybe by another admin.");
   if (!canManageBrand(admin, req.brandSlug)) backToRequests("problem", `You can only handle requests for your own brand, not ${storeName(req.brandSlug)}.`);
   await db().update(accessRequests).set({ status: "denied", handledBy: admin.id, handledAt: new Date() }).where(eq(accessRequests.id, id));
+  // Signed up already: close the account and reject the orders it has waiting.
+  const closed = await closePendingDealer(req.email, admin.email);
   if (form.get("notify") === "on") {
     await sendEmail({ to: req.email, kind: "access_request.denied", ...(await accessDenied({ name: req.name, brandName: storeName(req.brandSlug) })) });
   }
-  await audit(admin, "access_request.deny", `request:${id}`, { brand: req.brandSlug, email: req.email });
-  backToRequests("done", `${req.company}'s request was denied${form.get("notify") === "on" ? " and they were emailed" : ""}.`);
+  await audit(admin, "access_request.deny", `request:${id}`, { brand: req.brandSlug, email: req.email, accountClosed: closed.closed, ordersRejected: closed.rejected });
+  if (closed.problems.length) backToRequests("problem", `${req.company}'s request was denied and their account closed, but: ${closed.problems.join(" ")}`);
+  const extra = closed.closed ? `, their account closed${closed.rejected ? ` and ${closed.rejected} held order${closed.rejected === 1 ? "" : "s"} rejected` : ""}` : "";
+  backToRequests("done", `${req.company}'s request was denied${extra}${form.get("notify") === "on" ? ". They were emailed" : ""}.`);
 }
 
 /**

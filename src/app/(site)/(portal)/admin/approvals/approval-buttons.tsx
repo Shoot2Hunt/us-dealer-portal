@@ -16,19 +16,19 @@ function Submit({ className, children, busy }: { className: string; children: Re
  * Approve and Reject for one pending order. Used on the approvals list (`from="list"`) and the
  * admin order page. Approving charges the card, so it asks first.
  */
-export function ApprovalButtons({ orderId, number, charge, from }: { orderId: string; number: number; charge: string | null; from: "list" | "order" }) {
+export function ApprovalButtons({ orderId, number, charge, from, newDealer = false }: { orderId: string; number: number; charge: string | null; from: "list" | "order"; newDealer?: boolean }) {
   return (
     <div className="flex flex-wrap items-start gap-2">
       <form
         action={approveOrderAction}
         onSubmit={(e) => {
-          if (!window.confirm(`Approve order #${number}?${charge ? `\n\n${charge} will be charged to the dealer's card.` : ""}\n\nPaid brands are released to ship.`)) e.preventDefault();
+          if (!window.confirm(`Approve order #${number}?${newDealer ? "\n\nThis also approves the dealer's account and marks their SOT verified." : ""}${charge ? `\n\n${charge} will be charged to the dealer's card.` : ""}\n\nPaid brands are released to ship.`)) e.preventDefault();
         }}
       >
         <input type="hidden" name="orderId" value={orderId} />
         <input type="hidden" name="from" value={from} />
         <Submit className="btn-accent inline-flex items-center gap-1.5" busy="Approving…">
-          <span className="icon-[lucide--check] h-4 w-4" aria-hidden="true" /> Approve
+          <span className="icon-[lucide--check] h-4 w-4" aria-hidden="true" /> {newDealer ? "Approve dealer and order" : "Approve"}
         </Submit>
       </form>
       <details className="rounded-md border border-red-200 bg-white text-sm">
