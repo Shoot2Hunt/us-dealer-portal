@@ -1,6 +1,6 @@
 import "server-only";
 import { cache } from "react";
-import { and, count, eq, gt, inArray, sql, type SQL } from "drizzle-orm";
+import { and, count, eq, gt, sql, type SQL } from "drizzle-orm";
 import { accessRequests, db, emailLog, orders, storeOrders, syncState, users, type User } from "@/lib/db";
 import { allBrands, can, type Capability } from "@/lib/auth/roles";
 import { getStore, STORES } from "@/lib/woo/stores";
@@ -36,7 +36,7 @@ async function dashboardData(admin: User) {
       : 0,
     safe(db().select({ n: count() }).from(users).where(and(eq(users.role, "dealer"), eq(users.status, "active"))).then(n), 0),
     safe(db().select({ n: count() }).from(orders).where(and(gt(orders.createdAt, weekAgo), myOrders)).then(n), 0),
-    safe(db().select({ n: count() }).from(orders).where(and(inArray(orders.status, ["payment_problem", "failed"]), myOrders)).then(n), 0),
+    safe(db().select({ n: count() }).from(orders).where(and(eq(orders.status, "failed"), myOrders)).then(n), 0),
     can(admin, "emails.view")
       ? safe(db().select({ n: count() }).from(emailLog).where(and(eq(emailLog.status, "failed"), gt(emailLog.createdAt, weekAgo))).then(n), 0)
       : 0,

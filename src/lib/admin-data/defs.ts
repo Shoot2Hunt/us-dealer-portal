@@ -337,11 +337,11 @@ export const paymentSettings: CollectionDef = {
           name: "cardFeePercent",
           title: "Card fee %",
           description:
-            "Added on top of card payments and shown to the dealer before they pay, e.g. 3.5. Leave at 0 for no fee. Check the limits with your merchant provider first: card networks cap surcharges (Visa at 3%), don't allow them on debit or prepaid cards, need about 30 days' notice, and some states restrict them.",
+            "Added on top of card payments and shown to the dealer before they pay, e.g. 2. Leave at 0 for no fee. Check the limits with your merchant provider first: card networks cap surcharges (Visa at 3%), don't allow them on debit or prepaid cards, need about 30 days' notice, and some states restrict them.",
           type: "number",
           min: 0,
           max: 10,
-          default: 3.5,
+          default: 2,
         },
         { name: "enableAch", title: "Accept ACH (eCheck)", description: "Turn on once eCheck.Net is approved on each brand's Authorize.net account (Admin → Payments shows which are).", type: "boolean", default: false },
         { name: "enableCheck", title: "Accept mailed checks", type: "boolean", default: true },

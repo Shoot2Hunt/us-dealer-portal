@@ -26,7 +26,7 @@ export default async function AdminHomePage() {
             {can(admin, "orders.approve") && <Stat href="/admin/approvals" label="Orders to approve" value={toApprove} alert={toApprove > 0} icon="icon-[lucide--clipboard-check]" />}
             {can(admin, "requests.manage") && <Stat href="/admin/requests" label="Pending requests" value={pending} alert={pending > 0} icon="icon-[lucide--user-plus]" />}
             <Stat href="/admin/orders" label="Orders this week" value={ordersWeek} icon="icon-[lucide--shopping-bag]" />
-            <Stat href="/admin/orders?status=payment_problem" label="Orders needing attention" value={needAttention} alert={needAttention > 0} icon="icon-[lucide--triangle-alert]" />
+            <Stat href="/admin/orders?status=failed" label="Orders needing attention" value={needAttention} alert={needAttention > 0} icon="icon-[lucide--triangle-alert]" />
             {can(admin, "emails.view") ? (
               <Stat href="/admin/emails?status=failed" label="Failed emails (7 days)" value={failedEmails} alert={failedEmails > 0} icon="icon-[lucide--mail-x]" />
             ) : (

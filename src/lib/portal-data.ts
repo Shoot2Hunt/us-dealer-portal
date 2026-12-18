@@ -46,7 +46,7 @@ const settings = cached(
 
 export type PaymentSettings = {
   enableCard: boolean;
-  /** Card fee added on top of card payments, as a percent (e.g. 3.5). 0 = none. */
+  /** Card fee added on top of card payments, as a percent (e.g. 2). 0 = none. */
   cardFeePercent: number;
   enableAch: boolean;
   enableCheck: boolean;
@@ -66,7 +66,7 @@ export async function getPaymentSettings(): Promise<PaymentSettings> {
   const bool = (k: string, d: boolean) => (typeof s[k] === "boolean" ? (s[k] as boolean) : d);
   return {
     enableCard: bool("enableCard", true),
-    cardFeePercent: Math.min(10, Math.max(0, Number(s.cardFeePercent ?? 3.5) || 0)),
+    cardFeePercent: Math.min(10, Math.max(0, Number(s.cardFeePercent ?? 2) || 0)),
     // Off until eCheck.Net is approved on the brands' Authorize.net accounts.
     enableAch: bool("enableAch", false),
     enableCheck: bool("enableCheck", true),
