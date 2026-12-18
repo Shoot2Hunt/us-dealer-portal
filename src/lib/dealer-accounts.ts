@@ -25,6 +25,14 @@ type NewDealer = {
   fflNumber: string;
   fflExpires: string | null;
   sotExpires: string | null;
+  /** Payment method on file and the agreements signed at signup (src/lib/payment-terms.ts). */
+  payment: {
+    autoDebitMethod: "card" | "ach";
+    autoDebitAgreedAt: Date;
+    net30RequestedAt: Date | null;
+    net30SignedName: string | null;
+    net30AgreementVersion: string | null;
+  };
 };
 
 /**
@@ -41,6 +49,10 @@ export async function createPendingDealer(r: NewDealer): Promise<"created" | "ex
       email: r.email, name: r.name, company: r.company, phone: r.phone ?? null, role: "dealer",
       fflNumber: r.fflNumber, fflExpires: r.fflExpires, sotVerified: false, sotExpires: r.sotExpires,
       approvedBy: null,
+      // Net 30 is only requested here; an admin approves it by setting net terms (Admin → Dealers).
+      autoDebitMethod: r.payment.autoDebitMethod, autoDebitAgreedAt: r.payment.autoDebitAgreedAt,
+      net30RequestedAt: r.payment.net30RequestedAt, net30SignedName: r.payment.net30SignedName, net30AgreementVersion: r.payment.net30AgreementVersion,
+      preferredPaymentMethod: r.payment.autoDebitMethod,
     })
     .onConflictDoNothing()
     .returning();

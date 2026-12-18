@@ -28,4 +28,4 @@ export function OrderStatus({ status }: { status: string }) {
 
 export const orderStatusLabel = (s: string) => ORDER[s]?.[0] ?? s;
 export const paymentLabel = (s: string) => PAYMENT[s] ?? s;
-export const methodLabel = (m: string) => (m === "ach" ? "ACH" : m === "card" ? "Card" : m === "terms" ? "Invoice" : "Check");
+export const methodLabel = (m: string) => (m === "ach" ? "ACH" : m === "card" ? "Card" : m === "terms" ? "Net terms" : "Check");

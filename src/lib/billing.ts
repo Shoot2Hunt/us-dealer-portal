@@ -7,7 +7,7 @@ export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
   card: "Credit card",
   ach: "ACH (bank account)",
   check: "Mailed check",
-  terms: "Invoice me (net terms)",
+  terms: "Net terms",
 };
 
 /**

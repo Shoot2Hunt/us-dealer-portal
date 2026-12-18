@@ -138,7 +138,7 @@ export async function editOrder(orderId: string, input: EditOrderInput, by: stri
   done.push("Details saved");
 
   if (input.syncWoo && (addressChanged || poChanged)) {
-    await pushToWoo(order, { ...(addressChanged ? { shipping: input.shipping } : {}), ...(poChanged ? { poNumber: input.poNumber } : {}) }, by, problems);
+    await pushToWoo(order, { ...(addressChanged ? { shipping: input.shipping } : {}), ...(poChanged ? { customerNote: { poNumber: input.poNumber, allowMultipleShipments: order.allowMultipleShipments } } : {}) }, by, problems);
     if (!problems.length) done.push("WooCommerce orders updated");
   }
 

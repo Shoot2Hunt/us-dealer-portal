@@ -119,6 +119,16 @@ export const users = pgTable("users", {
   paymentTermsDays: integer("payment_terms_days"),
   /** Most the dealer may owe on terms at once. Null = no limit. */
   creditLimit: numeric("credit_limit", { precision: 12, scale: 2 }),
+  // --- Payment agreements from signup (src/lib/payment-terms.ts). ---
+  /** "card" or "ach": the method the dealer chose to keep on file for auto-debit. */
+  autoDebitMethod: text("auto_debit_method"),
+  /** When the dealer agreed to be auto-debited on each shipment's ship date (while not on net terms). */
+  autoDebitAgreedAt: timestamp("auto_debit_agreed_at", { withTimezone: true }),
+  /** When the dealer asked for Net 30. Approved by setting paymentTermsDays (Admin → Dealers). */
+  net30RequestedAt: timestamp("net30_requested_at", { withTimezone: true }),
+  /** The full name typed to sign the Net 30 payment agreement, and which version was signed. */
+  net30SignedName: text("net30_signed_name"),
+  net30AgreementVersion: text("net30_agreement_version"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -136,6 +146,14 @@ export const accessRequests = pgTable("access_requests", {
   sotNumber: text("sot_number"),
   sotExpires: date("sot_expires"),
   message: text("message"),
+  /** "card" or "ach", kept on file for auto-debit (src/lib/payment-terms.ts). */
+  autoDebitMethod: text("auto_debit_method"),
+  /** When they agreed to auto-debit on each shipment's ship date. */
+  autoDebitAgreedAt: timestamp("auto_debit_agreed_at", { withTimezone: true }),
+  /** Asked for Net 30, signing the agreement with this name (and version) when the request was sent. */
+  net30Requested: boolean("net30_requested").notNull().default(false),
+  net30SignedName: text("net30_signed_name"),
+  net30AgreementVersion: text("net30_agreement_version"),
   status: requestStatusEnum("status").notNull().default("pending"),
   handledBy: uuid("handled_by"),
   handledAt: timestamp("handled_at", { withTimezone: true }),
@@ -259,6 +277,11 @@ export const orders = pgTable("orders", {
   /** Discount code used (upper-case), if any. Counted for the code's usage limits. */
   discountCode: text("discount_code"),
   discountTotal: numeric("discount_total", { precision: 12, scale: 2 }).notNull().default("0"),
+  /**
+   * The dealer ticked "Allow multiple shipments" at checkout: items may ship as they're ready,
+   * each shipment debited on its own. False = ship in full once everything is ready.
+   */
+  allowMultipleShipments: boolean("allow_multiple_shipments").notNull().default(false),
   shippingAddress: jsonb("shipping_address").$type<Address>().notNull(),
   poNumber: text("po_number"),
   notes: text("notes"),

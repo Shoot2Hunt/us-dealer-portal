@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import type { Address } from "@/lib/db/schema";
@@ -12,13 +12,14 @@ import { cardFeeCents, feeLabel } from "@/lib/card-fee";
 import { PhoneInput } from "@/components/phone-input";
 import { loadAcceptJs, tokenize, type BankInput } from "@/lib/accept";
 import { CardFields, cardholderOf, emptyCardForm, type CardForm } from "@/components/card-fields";
+import { debitDaysAfterShip, MULTI_SHIPMENT_LABEL, MULTI_SHIPMENT_NOTICE, termsLabel } from "@/lib/payment-terms";
 
 type Method = "card" | "ach" | "check" | "terms";
 
 /** Net terms for this dealer (Admin → Dealers), from getTermsStatus. */
 export type CheckoutTerms = { days: number; dueLabel: string; available: boolean; reason?: string; creditAvailable: number | null } | null;
 
-const METHOD_LABEL: Record<Method, string> = { card: "Credit card", ach: "ACH (bank account)", check: "Mailed check", terms: "Invoice me" };
+const METHOD_LABEL: Record<Method, string> = { card: "Credit card", ach: "ACH (bank account)", check: "Mailed check", terms: "Net terms" };
 const ORDER: Method[] = ["terms", "card", "ach", "check"];
 const emptyBank: BankInput = { routingNumber: "", accountNumber: "", nameOnAccount: "", accountType: "businessChecking" };
 
@@ -46,6 +47,8 @@ export function CheckoutForm({
   const router = useRouter();
   const [address, setAddress] = useState<Address>(defaultAddress);
   const [poNumber, setPoNumber] = useState("");
+  /** Ship items as they're ready (each shipment debited on its own) instead of all at once. */
+  const [multiShip, setMultiShip] = useState(false);
   const [card, setCard] = useState<CardForm>(() => emptyCardForm(`${defaultAddress.firstName} ${defaultAddress.lastName}`.trim()));
   const [bank, setBank] = useState<BankInput>(emptyBank);
   /** The method picked for each brand (or for the whole order when split payments are off). */
@@ -174,6 +177,7 @@ export function CheckoutForm({
           lines: cart.lines.map((l) => ({ id: l.id, quantity: l.quantity })),
           shipping: address,
           poNumber: poNumber || undefined,
+          allowMultipleShipments: multiShip,
           discountCode: discount?.code,
           payments,
         }),
@@ -194,7 +198,7 @@ export function CheckoutForm({
       <input className="input" value={address[key] ?? ""} onChange={(e) => setAddress({ ...address, [key]: e.target.value })} {...props} />
     </div>
   );
-  const methodName = (m: Method) => (m === "terms" && terms ? `Invoice me (Net ${terms.days})` : METHOD_LABEL[m]);
+  const methodName = (m: Method) => (m === "terms" && terms ? termsLabel(terms.days) : METHOD_LABEL[m]);
   const names = (gs: Group[]) => gs.map((g) => g.name).join(" and ");
   const offline = groups.filter((g) => !g.online);
 
@@ -228,6 +232,7 @@ export function CheckoutForm({
               <input className="input" value={poNumber} onChange={(e) => setPoNumber(e.target.value)} />
             </div>
           </div>
+          <MultiShipmentCheckbox checked={multiShip} onChange={setMultiShip} />
         </section>
 
         <section className="card space-y-4">
@@ -335,9 +340,12 @@ export function CheckoutForm({
           {using("terms").length > 0 && terms && (
             <div className="space-y-1 rounded bg-panel p-3 text-sm">
               <p className="flex items-center gap-1.5 font-medium">
-                <span className="icon-[lucide--file-clock] h-4 w-4 text-accent" aria-hidden="true" /> {groups.length > 1 ? `${names(using("terms"))} ships` : "Ships"} now — payment due {terms.dueLabel}.
+                <span className="icon-[lucide--file-clock] h-4 w-4 text-accent" aria-hidden="true" /> {termsLabel(terms.days)}: {groups.length > 1 ? `${names(using("terms"))} is` : "your order is"} auto-debited {debitDaysAfterShip(terms.days)} days after the ship date, per shipment.
               </p>
-              <p className="text-muted">Pay in full or in parts any time from the Billing page.</p>
+              <p className="text-muted">
+                Your payment method on file is debited {debitDaysAfterShip(terms.days)} days after each shipment&apos;s ship date, for that shipment&apos;s items only, not the full order total.
+                You can also pay early from the Billing page.
+              </p>
               {terms.creditAvailable !== null && <p className="text-muted">Available credit: <strong className="text-ink">{usd(terms.creditAvailable)}</strong></p>}
             </div>
           )}
@@ -447,5 +455,53 @@ export function CheckoutForm({
         <p className="text-xs text-muted">Card and bank details go straight to Authorize.net and are never stored by the portal.</p>
       </aside>
     </form>
+  );
+}
+
+/**
+ * "Allow multiple shipments". Ticking it opens a pop-up explaining that each shipment is
+ * auto-debited on its own; it only stays ticked once the dealer agrees. Unticking needs no
+ * confirmation (shipping in full is the default).
+ */
+function MultiShipmentCheckbox({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const close = (agree: boolean) => {
+    dialog.current?.close();
+    onChange(agree);
+  };
+  return (
+    <>
+      <label className="flex items-start gap-2 border-t border-line pt-4 text-sm">
+        <input
+          type="checkbox"
+          className="mt-1"
+          checked={checked}
+          onChange={(e) => {
+            if (e.target.checked) dialog.current?.showModal();
+            else onChange(false);
+          }}
+        />
+        <span>{MULTI_SHIPMENT_LABEL}</span>
+      </label>
+      <dialog
+        ref={dialog}
+        aria-labelledby="multi-ship-title"
+        // Esc or clicking outside: same as Cancel.
+        onCancel={() => onChange(false)}
+        onClick={(e) => e.target === e.currentTarget && close(false)}
+        className="m-auto max-w-md rounded-lg border border-line bg-white p-0 shadow-xl backdrop:bg-black/40"
+      >
+        <div className="space-y-4 p-5 text-sm">
+          <h2 id="multi-ship-title" className="flex items-center gap-2 text-base font-semibold">
+            <span className="icon-[lucide--package-open] h-5 w-5 text-accent" aria-hidden="true" /> Multiple shipments
+          </h2>
+          <p>{MULTI_SHIPMENT_NOTICE}</p>
+          <div className="flex justify-end gap-2">
+            <button type="button" className="btn-ghost" onClick={() => close(false)}>Cancel</button>
+            <button type="button" className="btn" autoFocus onClick={() => close(true)}>I agree</button>
+          </div>
+        </div>
+      </dialog>
+    </>
   );
 }

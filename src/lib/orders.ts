@@ -49,6 +49,8 @@ export const checkoutSchema = z.object({
   lines: z.array(z.object({ id: z.number().int().positive(), quantity: z.number().int().min(1).max(10_000) })).min(1).max(200),
   shipping: addressSchema,
   poNumber: z.string().trim().max(50).optional(),
+  /** Ticked "Allow multiple shipments" (and agreed to per-shipment auto-debit). Default: ship in full. */
+  allowMultipleShipments: z.boolean().optional().default(false),
   notes: z.string().trim().max(1000).optional(),
   /** One discount code per order (Studio → Discount codes). */
   discountCode: z.string().trim().max(30).optional(),
@@ -187,7 +189,7 @@ export async function placeOrder(user: User, input: CheckoutInput): Promise<Chec
     .insert(orders)
     .values({
       userId: user.id, status: "pending_approval", total: dollars(totalCents), shippingAddress: address, poNumber: input.poNumber, notes: input.notes,
-      discountCode: discount?.code ?? null, discountTotal: dollars(discount?.cents ?? 0), dueDate,
+      discountCode: discount?.code ?? null, discountTotal: dollars(discount?.cents ?? 0), dueDate, allowMultipleShipments: input.allowMultipleShipments,
     })
     .returning();
   await db().insert(orderLines).values(
@@ -247,7 +249,7 @@ export async function placeOrder(user: User, input: CheckoutInput): Promise<Chec
   // 6. One WooCommerce order per brand, each with only its own payment, all Dealer Orders (which
   //    reserves the stock) until the order is approved. Payment is already held, so failures
   //    here are recorded for an admin to retry, not shown as a failed checkout.
-  const METHOD_NAME = { ach: "ACH", card: "Card", check: "Check", terms: "Invoice" } as const;
+  const METHOD_NAME = { ach: "ACH", card: "Card", check: "Check", terms: "Net terms" } as const;
   const feeName = `Card processing fee (${feeLabel(settings.cardFeePercent)})`;
   for (const [store, storeLines] of byStore) {
     const mine = done.filter((d) => d.store === store);
@@ -259,7 +261,7 @@ export async function placeOrder(user: User, input: CheckoutInput): Promise<Chec
         .join(" + ") || "Nothing owed (fully discounted)";
     try {
       const wooOrder = await createWooOrder({
-        storeKey: store, user, address, portalOrderId: order.id, portalOrderNumber: order.number, poNumber: input.poNumber, paid: false, release: false,
+        storeKey: store, user, address, portalOrderId: order.id, portalOrderNumber: order.number, poNumber: input.poNumber, allowMultipleShipments: input.allowMultipleShipments, paid: false, release: false,
         paymentSummary: `${summary} — waiting for approval in the dealer portal. Do not ship yet.`,
         discountCode: discount?.code,
         cardFee: fee ? { label: feeName, amount: dollars(fee) } : undefined,

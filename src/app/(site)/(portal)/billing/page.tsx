@@ -9,6 +9,7 @@ import { BillingDetails } from "./billing-details";
 import { addressSchema } from "@/lib/orders";
 import type { Address } from "@/lib/db/schema";
 import { PAYMENT_METHOD_LABEL, type PaymentMethod } from "@/lib/billing";
+import { termsLabel } from "@/lib/payment-terms";
 
 export const metadata: Metadata = { title: "Billing" };
 
@@ -100,7 +101,7 @@ export default async function BillingPage({ searchParams }: PageProps<"/billing"
         loginEmail={user.email}
         billingEmail={user.billingEmail}
         preferred={user.preferredPaymentMethod}
-        methods={usable.map((m) => ({ value: m, label: m === "terms" && terms.approved ? `Invoice me (Net ${terms.days})` : PAYMENT_METHOD_LABEL[m] }))}
+        methods={usable.map((m) => ({ value: m, label: m === "terms" && terms.approved ? termsLabel(terms.days) : PAYMENT_METHOD_LABEL[m] }))}
       />
     </div>
   );

@@ -418,7 +418,7 @@ export async function retryStoreOrder(form: FormData) {
   try {
     const w = await createWooOrder({
       storeKey: so.store, user: dealer, address: order.shippingAddress, portalOrderId: order.id, portalOrderNumber: order.number,
-      poNumber: order.poNumber, paid: order.status === "processing", paymentSummary: "See dealer portal",
+      poNumber: order.poNumber, allowMultipleShipments: order.allowMultipleShipments, paid: order.status === "processing", paymentSummary: "See dealer portal",
       discountCode: order.discountCode ?? undefined,
       // Each line's share of any discount code, so the brand's order matches what was charged.
       lines: lines.map((l) => ({ productId: l.productId, variationId: l.variationId, quantity: l.quantity, unitPrice: l.unitPrice, discount: l.discount })),

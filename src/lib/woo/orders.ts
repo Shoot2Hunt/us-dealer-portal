@@ -63,6 +63,8 @@ export type NewStoreOrder = {
   portalOrderId: string;
   portalOrderNumber: number;
   poNumber?: string | null;
+  /** The dealer allowed multiple shipments at checkout (told to the brand in the customer note). */
+  allowMultipleShipments?: boolean;
   paid: boolean;
   /** Ship now although not paid yet (dealer on net terms). Goes to Processing, not marked paid. */
   release?: boolean;
@@ -74,6 +76,17 @@ export type NewStoreOrder = {
   /** Card processing fee charged on top for this brand (dollars), added as a fee line. */
   cardFee?: { label: string; amount: string };
 };
+
+/**
+ * The Woo order's customer note, which the brand's shipping staff see: the PO number, and
+ * whether the order may go out in several shipments or must ship in full.
+ */
+export function wooCustomerNote(poNumber: string | null | undefined, allowMultipleShipments: boolean | undefined) {
+  const shipping = allowMultipleShipments
+    ? "SHIPPING: Multiple shipments allowed. Ship items as they're ready; each shipment is debited separately."
+    : "SHIPPING: Ship in full. Hold until every item on the order is ready.";
+  return [poNumber ? `PO: ${poNumber}` : "", shipping].filter(Boolean).join("\n");
+}
 
 /** The order status's name in WooCommerce, from the store's own plugin. The portal looks up its slug by this name. */
 export const DEALER_ORDER_STATUS_NAME = "Dealer Order";
@@ -155,7 +168,7 @@ async function postOrder(o: NewStoreOrder, store: ReturnType<typeof getStore>, c
       // Billing details from the dealer's Billing page; shipping is this order's address.
       billing: wooAddress(billingAddressFor(o.user) ?? o.address, o.user.billingEmail ?? o.user.email),
       shipping: wooAddress(o.address),
-      customer_note: o.poNumber ? `PO: ${o.poNumber}` : "",
+      customer_note: wooCustomerNote(o.poNumber, o.allowMultipleShipments),
       line_items: o.lines.map((l) => {
         // subtotal = before the discount code, total = after. WooCommerce shows the gap as a discount.
         const subtotalCents = Math.round(Number(l.unitPrice) * 100) * l.quantity;
@@ -234,13 +247,13 @@ export const WOO_STATUS_FOR: Record<string, string | null> = {
 export async function updateWooOrderDetails(
   storeKey: StoreKey,
   wooOrderId: number,
-  changes: { status?: string; shipping?: Address; poNumber?: string | null },
+  changes: { status?: string; shipping?: Address; customerNote?: { poNumber: string | null; allowMultipleShipments: boolean } },
   note?: string,
 ) {
   const body: Record<string, unknown> = {};
   if (changes.status) body.status = changes.status;
   if (changes.shipping) body.shipping = wooAddress(changes.shipping);
-  if (changes.poNumber !== undefined) body.customer_note = changes.poNumber ? `PO: ${changes.poNumber}` : "";
+  if (changes.customerNote) body.customer_note = wooCustomerNote(changes.customerNote.poNumber, changes.customerNote.allowMultipleShipments);
   if (Object.keys(body).length) await woo(getStore(storeKey), `/orders/${wooOrderId}`, { method: "PUT", body });
   if (note) await addOrderNote(storeKey, wooOrderId, note);
 }

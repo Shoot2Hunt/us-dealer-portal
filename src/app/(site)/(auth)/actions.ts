@@ -43,6 +43,7 @@ import { isStoreKey, storeName } from "@/lib/woo/stores";
 import { claimLicenseUploads, findUnclaimedUploads } from "@/lib/license-docs";
 import { endRequestAccessSession, uploadTokenHash } from "@/lib/upload-session";
 import { createPendingDealer } from "@/lib/dealer-accounts";
+import { isAutoDebitMethod, NET30_AGREEMENT_VERSION } from "@/lib/payment-terms";
 
 export type FormState = { error?: string; ok?: boolean; notice?: string; existingAccount?: boolean } | undefined;
 
@@ -190,6 +191,26 @@ export async function requestAccess(_: FormState, form: FormData): Promise<FormS
   const r = { ...parsed.data, hasSot: true };
   const wantsCopy = form.get("sendCopy") === "on";
 
+  // Payment (src/lib/payment-terms.ts): a method on file and the auto-debit agreement from
+  // everyone; a signed Net 30 agreement from those asking for Net 30.
+  const autoDebitMethod = form.get("autoDebitMethod");
+  if (!isAutoDebitMethod(autoDebitMethod)) return { error: "Choose a payment method to keep on file." };
+  if (form.get("autoDebitAgree") !== "on") return { error: "Agree to have your payment method auto-debited on the ship date of each shipment." };
+  const net30 = form.get("net30") === "on";
+  const net30SignedName = net30 ? String(form.get("net30Signature") ?? "").trim().replace(/\s+/g, " ") : "";
+  if (net30) {
+    if (form.get("net30Agree") !== "on") return { error: "To request Net 30, agree to the Net 30 payment agreement." };
+    if (net30SignedName.length < 2 || net30SignedName.length > 100) return { error: "To request Net 30, sign the agreement by typing your full name." };
+  }
+  const agreedAt = new Date();
+  const payment = {
+    autoDebitMethod,
+    autoDebitAgreedAt: agreedAt,
+    net30Requested: net30,
+    net30SignedName: net30 ? net30SignedName : null,
+    net30AgreementVersion: net30 ? NET30_AGREEMENT_VERSION : null,
+  };
+
   try {
     // Anti-automation: a few requests per network per hour, and per email per day.
     const [byIp, byEmail] = await Promise.all([rateLimit(`access:${await clientKey()}`, 5, 60), rateLimit(`access-email:${r.email}`, 3, 24 * 60)]);
@@ -210,18 +231,24 @@ export async function requestAccess(_: FormState, form: FormData): Promise<FormS
     const files = await findUnclaimedUploads({ ffl: String(form.get("fflUploadId") ?? ""), sot: String(form.get("sotUploadId") ?? "") }, await uploadTokenHash());
     if (typeof files === "string") return { error: files };
 
-    const [created] = await db().insert(accessRequests).values({ ...r, fflExpires: r.fflExpires || null, sotNumber: r.sotNumber || null, sotExpires: r.sotExpires || null }).returning({ id: accessRequests.id });
+    const [created] = await db()
+      .insert(accessRequests)
+      .values({ ...r, ...payment, fflExpires: r.fflExpires || null, sotNumber: r.sotNumber || null, sotExpires: r.sotExpires || null })
+      .returning({ id: accessRequests.id });
     await claimLicenseUploads(created.id, files.map((f) => f.id));
     await endRequestAccessSession();
 
     // New dealers get a pending account and a set-password link straight away, so they can
     // order while we check their licenses (src/lib/dealer-accounts.ts). An email that already
     // has an account is left alone; the reply doesn't say which, so it can't be used to probe.
-    await createPendingDealer({ requestId: created.id, name: r.name, email: r.email, company: r.company, phone: r.phone, fflNumber: r.fflNumber, fflExpires: r.fflExpires || null, sotExpires: r.sotExpires || null });
+    await createPendingDealer({
+      requestId: created.id, name: r.name, email: r.email, company: r.company, phone: r.phone, fflNumber: r.fflNumber, fflExpires: r.fflExpires || null, sotExpires: r.sotExpires || null,
+      payment: { ...payment, net30RequestedAt: net30 ? agreedAt : null },
+    });
 
     // The request is saved. From here on, email problems are logged, not shown as a failed request.
     const brand = (await getBrands()).find((b) => b.storeKey === r.brandSlug);
-    const summary: RequestSummary = { ...r, brandName: brand?.name ?? storeName(r.brandSlug), files };
+    const summary: RequestSummary = { ...r, ...payment, brandName: brand?.name ?? storeName(r.brandSlug), files };
 
     // The brand's own contacts plus the portal admins (ADMIN_NOTIFY_EMAIL, else admins and super admins).
     const notify = [...new Set([...(brand?.notificationEmails ?? []), ...(await adminNotifyEmails())])];

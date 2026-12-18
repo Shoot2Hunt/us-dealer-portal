@@ -12,7 +12,7 @@ export default async function CheckoutPage() {
   // Each brand is paid on its own. Card/ACH only for brands with their own Authorize.net
   // account (Admin → Payments); the others take mailed checks and invoicing.
   const acceptJs = acceptJsConfig();
-  // "Invoice me" for dealers on net terms (Admin → Dealers), unless they're past due or at their limit.
+  // Net terms (e.g. "Net 30") for dealers approved for them (Admin → Dealers), unless they're past due or at their limit.
   const t = await getTermsStatus(user, settings.enableTerms);
   const terms: CheckoutTerms = t.approved
     ? { days: t.days, dueLabel: formatDue(t.dueDate), available: t.available, reason: t.reason, creditAvailable: t.creditLimit === null ? null : Math.max(0, t.creditLimit - t.owed) }

@@ -2,6 +2,7 @@ import "server-only";
 import { getSiteSettings, type SiteSettings } from "@/sanity/content";
 import { appUrl, type EmailMessage } from "@/lib/email";
 import { BRANDING } from "@/lib/branding";
+import { AUTO_DEBIT_METHODS, debitDaysAfterShip, NET30_DAYS } from "@/lib/payment-terms";
 
 /**
  * Every email the portal sends is built here, with an HTML and a plain-text
@@ -112,6 +113,9 @@ export type RequestSummary = {
   sotExpires?: string | null;
   message?: string | null;
   files: { kind: string; fileName: string }[];
+  autoDebitMethod: "card" | "ach";
+  net30Requested: boolean;
+  net30SignedName: string | null;
 };
 
 function requestDetails(r: RequestSummary): Block {
@@ -127,6 +131,13 @@ function requestDetails(r: RequestSummary): Block {
       ["SOT number", r.hasSot ? r.sotNumber || "Not given" : "No SOT"],
       ["SOT expires", r.sotExpires],
       ["Files", r.files.length ? r.files.map((f) => `${f.kind.toUpperCase()}: ${f.fileName}`).join("\n") : "None uploaded"],
+      ["Payment method on file", AUTO_DEBIT_METHODS[r.autoDebitMethod]],
+      [
+        "Payment terms",
+        r.net30Requested
+          ? `Net ${NET30_DAYS} requested (agreement signed by ${r.net30SignedName}). Auto-debit ${debitDaysAfterShip(NET30_DAYS)} days after each ship date, per shipment, once approved; on the ship date until then.`
+          : "Auto-debit on the ship date of each shipment",
+      ],
       ["Message", r.message],
     ],
   };

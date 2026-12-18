@@ -347,7 +347,7 @@ export const paymentSettings: CollectionDef = {
         { name: "enableAch", title: "Accept ACH (eCheck)", description: "Turn on once eCheck.Net is approved on each brand's Authorize.net account (Admin → Payments shows which are).", type: "boolean", default: false },
         { name: "enableCheck", title: "Accept mailed checks", type: "boolean", default: true },
         { name: "allowSplit", title: "Let dealers pay each brand differently", description: "Each brand in an order is paid separately. On: e.g. card for one brand, check for another. Off: one method for the whole order.", type: "boolean", default: true },
-        { name: "enableTerms", title: "Allow invoicing (net terms)", description: "Only dealers given payment terms in Admin → Dealers see the \"Invoice me\" option. They pay from the Billing page.", type: "boolean", default: true },
+        { name: "enableTerms", title: "Allow invoicing (net terms)", description: "Only dealers given payment terms in Admin → Dealers see the Net terms option (e.g. \"Net 30\") at checkout.", type: "boolean", default: true },
         { name: "checkDueDays", title: "Days to pay a check order", description: "When a check order counts as past due on the dealer's Billing page.", type: "number", integer: true, min: 0, max: 120, default: 14 },
         { name: "checkPayableTo", title: "Make checks payable to", type: "string", max: 200 },
         { name: "checkMailingAddress", title: "Mail checks to", type: "text", rows: 4, max: 1000 },

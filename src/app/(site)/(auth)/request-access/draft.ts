@@ -22,12 +22,16 @@ export type DraftFields = {
   sotNumber: string;
   sotExpires: string;
   sendCopy: boolean;
+  /** Card or ACH to keep on file for auto-debit; "" until chosen. */
+  autoDebitMethod: string;
+  /** Asking for Net 30 terms. (The agreement checkboxes and signature aren't saved: they're given fresh.) */
+  net30: boolean;
 };
 export type DraftFiles = { fflFile: UploadedFile | null; sotFile: UploadedFile | null };
 export type Draft = { fields: DraftFields; files: DraftFiles };
 
 export const EMPTY_DRAFT: Draft = {
-  fields: { brandSlug: "", name: "", phone: "", email: "", company: "", fflNumber: "", fflExpires: "", sotNumber: "", sotExpires: "", sendCopy: true },
+  fields: { brandSlug: "", name: "", phone: "", email: "", company: "", fflNumber: "", fflExpires: "", sotNumber: "", sotExpires: "", sendCopy: true, autoDebitMethod: "", net30: false },
   files: { fflFile: null, sotFile: null },
 };
 
@@ -57,6 +61,8 @@ export function parseDraft(raw: string | undefined): Draft {
       brandSlug: str("brandSlug", 60), name: str("name", 100), phone: str("phone", 40), email: str("email", 200), company: str("company", 120),
       fflNumber: str("fflNumber", 40), fflExpires: str("fflExpires", 10), sotNumber: str("sotNumber", 40), sotExpires: str("sotExpires", 10),
       sendCopy: f.sendCopy !== false,
+      autoDebitMethod: f.autoDebitMethod === "card" || f.autoDebitMethod === "ach" ? f.autoDebitMethod : "",
+      net30: f.net30 === true,
     },
     files: { fflFile: file(files.fflFile), sotFile: file(files.sotFile) },
   };

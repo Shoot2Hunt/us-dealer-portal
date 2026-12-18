@@ -7,6 +7,7 @@ import { docsForRequests } from "@/lib/license-docs";
 import { storeName } from "@/lib/woo/stores";
 import { LicenseDocPreview } from "@/components/license-doc-preview";
 import { approveRequest, changeRequestEmail, denyRequest } from "../actions";
+import { AUTO_DEBIT_METHODS, isAutoDebitMethod, NET30_DAYS } from "@/lib/payment-terms";
 
 export default async function AdminRequestsPage({ searchParams }: PageProps<"/admin/requests">) {
   const [admin, sp] = await Promise.all([requireAdmin(), searchParams]);
@@ -76,6 +77,19 @@ export default async function AdminRequestsPage({ searchParams }: PageProps<"/ad
                 "none given"
               )}
             </p>
+            <p>
+              Payment: <strong>{isAutoDebitMethod(r.autoDebitMethod) ? AUTO_DEBIT_METHODS[r.autoDebitMethod] : "not given"}</strong> on file
+              {r.autoDebitAgreedAt ? " · agreed to auto-debit on ship date" : ""}
+            </p>
+            {r.net30Requested && (
+              <p className="flex items-start gap-2 rounded-md bg-sky-50 p-2 text-sky-900">
+                <span className="icon-[lucide--file-signature] mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>
+                  <strong>Net {NET30_DAYS} requested.</strong> Agreement{r.net30AgreementVersion ? ` (v${r.net30AgreementVersion})` : ""} signed by <strong>{r.net30SignedName}</strong> on {r.createdAt.toLocaleDateString()}.
+                  To approve, set their Net terms to {NET30_DAYS} in Dealers.
+                </span>
+              </p>
+            )}
             {r.message && <p className="rounded bg-panel p-2">{r.message}</p>}
             {isAdminEmail && (
               <p className="flex items-start gap-2 rounded-md bg-amber-50 p-2 text-amber-900">

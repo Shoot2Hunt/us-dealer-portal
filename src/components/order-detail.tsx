@@ -136,6 +136,10 @@ export function OrderDetail({ detail, admin = false }: { detail: Detail; admin?:
             <p>{a.address1}{a.address2 && `, ${a.address2}`}</p>
             <p>{a.city}, {a.state} {a.postcode}</p>
             {order.poNumber && <p className="mt-2 text-muted">PO {order.poNumber}</p>}
+            <p className="mt-2 flex items-center gap-1.5 text-muted">
+              <span className={`${order.allowMultipleShipments ? "icon-[lucide--package-open]" : "icon-[lucide--package-check]"} h-4 w-4`} aria-hidden="true" />
+              {order.allowMultipleShipments ? "Multiple shipments allowed (debited per shipment)" : "Ships in full once every item is ready"}
+            </p>
           </div>
         </aside>
       </div>

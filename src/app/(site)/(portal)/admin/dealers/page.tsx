@@ -9,6 +9,7 @@ import { MANAGE_URL } from "@/sanity/members";
 import { LicenseDocPreview } from "@/components/license-doc-preview";
 import { ConfirmButton } from "@/components/confirm-button";
 import { changeUserEmail, createAdmin, resendSetupLink, resetTwoFactor, updateAdmin, updateDealer } from "../actions";
+import { AUTO_DEBIT_METHODS, debitDaysAfterShip, isAutoDebitMethod, NET30_DAYS } from "@/lib/payment-terms";
 
 export default async function DealersPage({ searchParams }: PageProps<"/admin/dealers">) {
   const [admin, sp] = await Promise.all([requireCapability("dealers.view"), searchParams]);
@@ -50,6 +51,16 @@ export default async function DealersPage({ searchParams }: PageProps<"/admin/de
                 {d.totpEnabledAt && <span className="badge ml-1.5 bg-green-100 text-green-800">2FA on</span>}
               </p>
               <TierLine status={tiers.get(d.id)!} />
+              <p className="text-muted">
+                Payment on file: {isAutoDebitMethod(d.autoDebitMethod) ? AUTO_DEBIT_METHODS[d.autoDebitMethod] : "not given"}
+                {d.paymentTermsDays !== null && ` · Net ${d.paymentTermsDays} (auto-debit ${debitDaysAfterShip(d.paymentTermsDays)} days after each ship date)`}
+              </p>
+              {d.net30RequestedAt && d.paymentTermsDays === null && (
+                <p className="mt-1 rounded-md bg-sky-50 px-2 py-1 text-sky-900">
+                  <span className="badge mr-1.5 bg-sky-100 text-sky-800">Net {NET30_DAYS} requested</span>
+                  Signed by {d.net30SignedName} on {d.net30RequestedAt.toLocaleDateString()}. Set Net terms to {NET30_DAYS} to approve.
+                </p>
+              )}
               <div className="mt-2">
                 <LicenseDocPreview compact docs={docs.filter((doc) => doc.userId === d.id)} />
               </div>
@@ -61,7 +72,7 @@ export default async function DealersPage({ searchParams }: PageProps<"/admin/de
               <label className="flex items-center gap-2"><input type="checkbox" name="sotVerified" defaultChecked={d.sotVerified} /> SOT verified</label>
               <label className="block">SOT expires <input type="date" name="sotExpires" defaultValue={d.sotExpires ?? ""} className="input mt-1" /></label>
               <div className="grid grid-cols-2 gap-2 border-t border-line pt-2">
-                <label className="block" title="Lets the dealer choose &quot;Invoice me&quot; at checkout. Blank = pay at checkout only.">
+                <label className="block" title="Lets the dealer choose Net terms at checkout (set 30 to approve a Net 30 request). Blank = no terms.">
                   Net terms (days)
                   <input type="number" name="paymentTermsDays" min={1} max={180} step={1} placeholder="None" defaultValue={d.paymentTermsDays ?? ""} className="input mt-1" />
                 </label>
