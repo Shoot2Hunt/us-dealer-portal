@@ -94,8 +94,8 @@ function HeaderDropdown({ link }: { link: NavItem }) {
         <button type="button" className="nav-link" aria-haspopup="menu">{trigger}</button>
       )}
       {/* pt-2 bridges the gap so the menu doesn't close as the pointer moves onto it */}
-      <div className="invisible absolute left-0 top-full z-50 min-w-56 origin-top-left translate-y-1 scale-95 pt-2 text-ink opacity-0 transition duration-150 ease-out group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:scale-100 group-focus-within:opacity-100 group-hover:visible group-hover:translate-y-0 group-hover:scale-100 group-hover:opacity-100">
-        <div role="menu" className="overflow-hidden rounded-lg border border-line bg-white py-1 text-sm shadow-lg">
+      <div className="invisible absolute left-0 top-full z-50 min-w-56 origin-top-left translate-y-1 scale-95 pt-2 text-fg opacity-0 transition duration-150 ease-out group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:scale-100 group-focus-within:opacity-100 group-hover:visible group-hover:translate-y-0 group-hover:scale-100 group-hover:opacity-100">
+        <div role="menu" className="overflow-hidden rounded-lg border border-line bg-surface py-1 text-sm shadow-lg">
           {link.children!.map((c) => {
             const body = (
               <>

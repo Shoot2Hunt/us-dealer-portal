@@ -97,11 +97,11 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
       </form>
 
       <nav className="flex flex-wrap gap-2 text-sm" aria-label="Filter by status">
-        <Link href={href({ status: "" })} className={`rounded-full border px-3 py-1 ${!status ? "border-ink bg-ink text-white" : "border-line hover:bg-panel"}`}>
+        <Link href={href({ status: "" })} className={`rounded-full border px-3 py-1 ${!status ? "border-ink bg-ink text-white dark:border-fg dark:bg-fg dark:text-page" : "border-line hover:bg-panel"}`}>
           All <span className="opacity-70">{allCount}</span>
         </Link>
         {STATUSES.filter((s) => countOf(s) > 0 || status === s).map((s) => (
-          <Link key={s} href={href({ status: s })} className={`rounded-full border px-3 py-1 ${status === s ? "border-ink bg-ink text-white" : "border-line hover:bg-panel"}`}>
+          <Link key={s} href={href({ status: s })} className={`rounded-full border px-3 py-1 ${status === s ? "border-ink bg-ink text-white dark:border-fg dark:bg-fg dark:text-page" : "border-line hover:bg-panel"}`}>
             {orderStatusLabel(s)} <span className="opacity-70">{countOf(s)}</span>
           </Link>
         ))}

@@ -291,7 +291,7 @@ export function CheckoutForm({
                       <p className="font-medium">{g.name}</p>
                       <p className="text-xs text-muted">
                         {g.items} item{g.items === 1 ? "" : "s"} · {usd(g.cents / 100)}
-                        {fee > 0 && <span className="text-ink"> + {usd(fee / 100)} card fee</span>}
+                        {fee > 0 && <span className="text-fg"> + {usd(fee / 100)} card fee</span>}
                       </p>
                     </div>
                     {g.methods.length > 0 && (
@@ -359,7 +359,7 @@ export function CheckoutForm({
                 Your payment method on file is debited {debitDaysAfterShip(terms.days)} days after each shipment&apos;s ship date, for that shipment&apos;s items only, not the full order total.
                 You can also pay early from the Billing page.
               </p>
-              {terms.creditAvailable !== null && <p className="text-muted">Available credit: <strong className="text-ink">{usd(terms.creditAvailable)}</strong></p>}
+              {terms.creditAvailable !== null && <p className="text-muted">Available credit: <strong className="text-fg">{usd(terms.creditAvailable)}</strong></p>}
             </div>
           )}
           {using("check").length > 0 && (
@@ -502,7 +502,7 @@ function MultiShipmentCheckbox({ checked, onChange }: { checked: boolean; onChan
         // Esc or clicking outside: same as Cancel.
         onCancel={() => onChange(false)}
         onClick={(e) => e.target === e.currentTarget && close(false)}
-        className="m-auto max-w-md rounded-lg border border-line bg-white p-0 shadow-xl backdrop:bg-black/40"
+        className="m-auto max-w-md rounded-lg border border-line bg-surface p-0 shadow-xl backdrop:bg-black/40"
       >
         <div className="space-y-4 p-5 text-sm">
           <h2 id="multi-ship-title" className="flex items-center gap-2 text-base font-semibold">

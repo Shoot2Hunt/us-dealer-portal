@@ -27,7 +27,7 @@ export default function CartPage() {
   const itemsLabel = `${cart.count.toLocaleString()} item${cart.count === 1 ? "" : "s"}`;
   return (
     <div className="grid items-start gap-6 lg:grid-cols-[1fr_300px]">
-      <section className="rounded-lg border border-line bg-white px-5 pb-4 pt-5 sm:px-6">
+      <section className="rounded-lg border border-line bg-surface px-5 pb-4 pt-5 sm:px-6">
         <div className="flex items-end justify-between border-b border-line pb-2">
           <div>
             <h1 className="font-display text-3xl font-semibold tracking-tight">Shopping cart</h1>
@@ -60,7 +60,7 @@ export default function CartPage() {
         </p>
       </section>
 
-      <aside className="space-y-3 rounded-lg border border-line border-t-4 border-t-accent bg-white p-5 shadow-sm lg:sticky lg:top-24">
+      <aside className="space-y-3 rounded-lg border border-line border-t-4 border-t-accent bg-surface p-5 shadow-sm lg:sticky lg:top-24">
         <p className="text-lg">
           Subtotal ({itemsLabel}): <span className="font-bold tabular-nums">{usd(cart.total)}</span>
         </p>
@@ -85,7 +85,7 @@ function CartRow({ line: l, details }: { line: CartLine; details?: CartItemDetai
       <div className="row-span-2 sm:row-span-1">
         {l.imageUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={l.imageUrl} alt="" loading="lazy" className="aspect-square w-full rounded-md bg-white object-contain" />
+          <img src={l.imageUrl} alt="" loading="lazy" className="aspect-square w-full rounded-md bg-surface object-contain" />
         ) : (
           <div className="flex aspect-square w-full items-center justify-center rounded-md bg-panel text-muted/50" aria-hidden="true">
             <span className="icon-[lucide--image] h-10 w-10" />
@@ -113,11 +113,11 @@ function CartRow({ line: l, details }: { line: CartLine; details?: CartItemDetai
 
         {/* Quantity and actions */}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 pt-2">
-          <div className="inline-flex h-9 items-center rounded-full border-2 border-accent bg-white">
+          <div className="inline-flex h-9 items-center rounded-full border-2 border-accent bg-surface">
             <button
               type="button"
               onClick={() => (atMin ? cart.remove(l.id) : setQty(l.quantity - 1))}
-              className="flex h-full w-9 items-center justify-center rounded-l-full text-ink transition hover:bg-accent-soft"
+              className="flex h-full w-9 items-center justify-center rounded-l-full text-fg transition hover:bg-accent-soft"
               aria-label={atMin ? `Remove ${l.name}` : `Decrease quantity of ${l.name}`}
             >
               <span className={`${atMin ? "icon-[lucide--trash-2]" : "icon-[lucide--minus]"} h-4 w-4`} aria-hidden="true" />
@@ -133,7 +133,7 @@ function CartRow({ line: l, details }: { line: CartLine; details?: CartItemDetai
             <button
               type="button"
               onClick={() => setQty(l.quantity + 1)}
-              className="flex h-full w-9 items-center justify-center rounded-r-full text-ink transition hover:bg-accent-soft"
+              className="flex h-full w-9 items-center justify-center rounded-r-full text-fg transition hover:bg-accent-soft"
               aria-label={`Increase quantity of ${l.name}`}
             >
               <span className="icon-[lucide--plus] h-4 w-4" aria-hidden="true" />

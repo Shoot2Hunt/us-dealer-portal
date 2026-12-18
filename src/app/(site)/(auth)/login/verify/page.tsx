@@ -10,7 +10,7 @@ export default async function VerifyLoginPage() {
     <>
       <h1 className="text-lg font-semibold">Two-step verification</h1>
       <p className="mt-1 text-sm text-muted">
-        Open your authenticator app and enter the 6-digit code for <span className="font-medium text-ink">{pending.user.email}</span>.
+        Open your authenticator app and enter the 6-digit code for <span className="font-medium text-fg">{pending.user.email}</span>.
       </p>
       <VerifyForm />
       <p className="mt-6 border-t border-line pt-4 text-sm text-muted">

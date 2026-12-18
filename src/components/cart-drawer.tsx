@@ -41,7 +41,7 @@ export function CartDrawer() {
         role="dialog"
         aria-modal="true"
         aria-labelledby="cart-drawer-title"
-        className={`absolute inset-y-0 right-0 flex w-full max-w-md flex-col bg-white shadow-2xl transition-transform duration-400 ease-out-expo ${isOpen ? "translate-x-0" : "translate-x-full"}`}
+        className={`absolute inset-y-0 right-0 flex w-full max-w-md flex-col bg-surface shadow-2xl transition-transform duration-400 ease-out-expo ${isOpen ? "translate-x-0" : "translate-x-full"}`}
       >
         <header className="flex items-center gap-3 bg-linear-to-r from-ink to-ink-soft px-5 py-4 text-white">
           <span className="flex h-9 w-9 items-center justify-center rounded-full bg-accent/90">
@@ -82,7 +82,7 @@ export function CartDrawer() {
                     <div className="flex items-start gap-3">
                       {l.imageUrl ? (
                         // eslint-disable-next-line @next/next/no-img-element
-                        <img src={l.imageUrl} alt="" loading="lazy" className="h-16 w-16 shrink-0 rounded-md bg-white object-contain ring-1 ring-line" />
+                        <img src={l.imageUrl} alt="" loading="lazy" className="h-16 w-16 shrink-0 rounded-md bg-surface object-contain ring-1 ring-line" />
                       ) : (
                         <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-md bg-panel text-muted/50" aria-hidden="true">
                           <span className="icon-[lucide--image] h-6 w-6" />
@@ -149,7 +149,7 @@ export function CartDrawer() {
 }
 
 function Stepper({ value, min, label, onChange }: { value: number; min: number; label: string; onChange: (n: number) => void }) {
-  const btn = "flex h-8 w-8 items-center justify-center text-muted transition hover:bg-panel hover:text-ink active:scale-90 disabled:opacity-40";
+  const btn = "flex h-8 w-8 items-center justify-center text-muted transition hover:bg-panel hover:text-fg active:scale-90 disabled:opacity-40";
   return (
     <div className="inline-flex items-center overflow-hidden rounded-md border border-line">
       <button className={btn} onClick={() => onChange(Math.max(min, value - 1))} disabled={value <= min} aria-label={`Decrease quantity of ${label}`}>

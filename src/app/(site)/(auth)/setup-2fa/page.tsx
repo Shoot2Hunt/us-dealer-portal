@@ -66,9 +66,9 @@ export default async function SetupTwoFactorPage() {
             className="mx-auto mt-3 rounded-lg border border-line bg-white p-1"
           />
           <details className="mt-2 text-center text-muted">
-            <summary className="cursor-pointer hover:text-ink">Can&apos;t scan it?</summary>
+            <summary className="cursor-pointer hover:text-fg">Can&apos;t scan it?</summary>
             <p className="mt-1">Enter this key in the app instead:</p>
-            <code className="mt-1 inline-block select-all rounded bg-panel px-2 py-1 font-mono text-ink">
+            <code className="mt-1 inline-block select-all rounded bg-panel px-2 py-1 font-mono text-fg">
               {secret.match(/.{1,4}/g)!.join(" ")}
             </code>
           </details>
@@ -82,7 +82,7 @@ export default async function SetupTwoFactorPage() {
       </ol>
 
       <form action={logout} className="mt-6 border-t border-line pt-4 text-sm text-muted">
-        Signed in as <span className="font-medium text-ink">{user.email}</span>.{" "}
+        Signed in as <span className="font-medium text-fg">{user.email}</span>.{" "}
         <button className="font-medium text-accent hover:underline">Sign out</button>
       </form>
     </>

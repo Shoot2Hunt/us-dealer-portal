@@ -31,7 +31,7 @@ export function ApprovalButtons({ orderId, number, charge, from, newDealer = fal
           <span className="icon-[lucide--check] h-4 w-4" aria-hidden="true" /> {newDealer ? "Approve dealer and order" : "Approve"}
         </Submit>
       </form>
-      <details className="rounded-md border border-red-200 bg-white text-sm">
+      <details className="rounded-md border border-red-200 bg-surface text-sm">
         <summary className="cursor-pointer list-none px-3 py-2 font-medium text-red-700 hover:bg-red-50">
           <span className="icon-[lucide--x] mr-1 inline-block h-4 w-4 align-[-3px]" aria-hidden="true" /> Reject
         </summary>

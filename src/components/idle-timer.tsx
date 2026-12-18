@@ -83,7 +83,7 @@ export function IdleTimer({ idleMinutes }: { idleMinutes: number }) {
             <h2 id="idle-title" className="font-semibold">Are you still there?</h2>
             <p id="idle-desc" className="mt-1 text-sm text-muted">
               For your security you&apos;ll be signed out in{" "}
-              <strong className="tabular-nums text-ink" aria-live="polite">{Math.floor(secs / 60)}:{String(secs % 60).padStart(2, "0")}</strong>{" "}
+              <strong className="tabular-nums text-fg" aria-live="polite">{Math.floor(secs / 60)}:{String(secs % 60).padStart(2, "0")}</strong>{" "}
               after {idleMinutes} minutes of inactivity.
             </p>
           </div>

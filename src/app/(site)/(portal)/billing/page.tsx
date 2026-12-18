@@ -63,12 +63,12 @@ export default async function BillingPage({ searchParams }: PageProps<"/billing"
       {terms.approved && (
         <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted">
           <span className="flex items-center gap-1.5">
-            <span className="icon-[lucide--file-clock] h-4 w-4" aria-hidden="true" /> Your terms: <strong className="text-ink">Net {terms.days}</strong>
+            <span className="icon-[lucide--file-clock] h-4 w-4" aria-hidden="true" /> Your terms: <strong className="text-fg">Net {terms.days}</strong>
           </span>
           {terms.creditLimit !== null && (
             <span>
-              Credit limit <strong className="text-ink">{usd(terms.creditLimit)}</strong> · available{" "}
-              <strong className="text-ink">{usd(Math.max(0, terms.creditLimit - terms.owed))}</strong>
+              Credit limit <strong className="text-fg">{usd(terms.creditLimit)}</strong> · available{" "}
+              <strong className="text-fg">{usd(Math.max(0, terms.creditLimit - terms.owed))}</strong>
             </span>
           )}
           {!terms.available && terms.reason && <span className="text-red-700">{terms.reason}</span>}
@@ -112,7 +112,7 @@ function Stat({ label, value, icon, tone, note }: { label: string; value: number
     bad: "border-red-200 bg-red-50 text-red-800",
     good: "border-green-200 bg-green-50 text-green-800",
     accent: "border-accent/30 bg-accent-soft text-accent-dark",
-    neutral: "border-line bg-white text-ink",
+    neutral: "border-line bg-surface text-fg",
   };
   return (
     <div className={`animate-fade-up rounded-lg border p-5 ${tones[tone]}`}>

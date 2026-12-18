@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { User } from "@/lib/db";
 import { logout } from "@/app/(site)/(auth)/actions";
 import { can, isAdminRole } from "@/lib/auth/roles";
+import { ThemeToggle } from "@/components/theme";
 
 /**
  * The signed-in user's name in the header. Hover (or tap/Tab to focus) opens a menu
@@ -23,8 +24,8 @@ export function UserMenu({ user, twoFactorOn }: { user: User; twoFactorOn: boole
         <span className="icon-[lucide--chevron-down] h-4 w-4 text-white/60 transition-transform duration-200 group-focus-within:rotate-180 group-hover:rotate-180" aria-hidden="true" />
       </button>
       {/* pt-2 bridges the gap so the menu doesn't close as the pointer moves onto it */}
-      <div className="invisible absolute right-0 top-full z-50 w-64 origin-top-right translate-y-1 scale-95 pt-2 text-ink opacity-0 transition duration-150 ease-out group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:scale-100 group-focus-within:opacity-100 group-hover:visible group-hover:translate-y-0 group-hover:scale-100 group-hover:opacity-100">
-        <div role="menu" className="overflow-hidden rounded-lg border border-line bg-white text-sm shadow-lg">
+      <div className="invisible absolute right-0 top-full z-50 w-64 origin-top-right translate-y-1 scale-95 pt-2 text-fg opacity-0 transition duration-150 ease-out group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:scale-100 group-focus-within:opacity-100 group-hover:visible group-hover:translate-y-0 group-hover:scale-100 group-hover:opacity-100">
+        <div role="menu" className="overflow-hidden rounded-lg border border-line bg-surface text-sm shadow-lg">
           <div className="border-b border-line px-4 py-3">
             <p className="truncate font-medium">{user.name}</p>
             <p className="truncate text-xs text-muted">{user.email}</p>
@@ -44,6 +45,9 @@ export function UserMenu({ user, twoFactorOn }: { user: User; twoFactorOn: boole
           )}
           <Link href="/account#profile" role="menuitem" className={item}><span className={`icon-[lucide--user-round] ${icon}`} aria-hidden="true" />Profile</Link>
           {user.role === "dealer" && <Link href="/orders" role="menuitem" className={item}><span className={`icon-[lucide--receipt-text] ${icon}`} aria-hidden="true" />Your orders</Link>}
+          <div className="border-t border-line">
+            <ThemeToggle />
+          </div>
           <form action={logout} className="border-t border-line">
             <button role="menuitem" className={`${item} w-full text-left text-muted hover:bg-red-50! hover:text-red-700!`}><span className={`icon-[lucide--log-out] ${icon}`} aria-hidden="true" />Sign out</button>
           </form>

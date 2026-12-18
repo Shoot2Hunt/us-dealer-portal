@@ -178,7 +178,7 @@ export function TwoFactorPanel(p: {
             <img src={p.setup.qr} alt="QR code for your authenticator app" width={180} height={180} className="mt-2 rounded border border-line" />
             <p className="mt-2 text-muted">
               Can&apos;t scan it? Enter this key in the app instead:{" "}
-              <code className="select-all rounded bg-panel px-1.5 py-0.5 font-mono text-ink">{p.setup.secret}</code>
+              <code className="select-all rounded bg-panel px-1.5 py-0.5 font-mono text-fg">{p.setup.secret}</code>
             </p>
           </li>
           <li>
@@ -193,7 +193,7 @@ export function TwoFactorPanel(p: {
           </li>
         </ol>
         <form action={cancelTwoFactorSetup}>
-          <Submit className="text-muted hover:text-ink" pendingText="Cancelling…">Cancel setup</Submit>
+          <Submit className="text-muted hover:text-fg" pendingText="Cancelling…">Cancel setup</Submit>
         </form>
       </div>
     );

@@ -75,13 +75,13 @@ function CardLogo({ brand }: { brand: Brand | null }) {
   const box = "h-6 w-9 rounded-[3px] ring-1 ring-black/10";
   if (brand === "visa")
     return (
-      <svg viewBox="0 0 36 24" className={`${box} bg-white`} role="img" aria-label="Visa">
+      <svg viewBox="0 0 36 24" className={`${box} bg-surface`} role="img" aria-label="Visa">
         <text x="18" y="16.5" textAnchor="middle" fontFamily="Arial, sans-serif" fontWeight="900" fontStyle="italic" fontSize="11" fill="#1a1f71">VISA</text>
       </svg>
     );
   if (brand === "mastercard")
     return (
-      <svg viewBox="0 0 36 24" className={`${box} bg-white`} role="img" aria-label="Mastercard">
+      <svg viewBox="0 0 36 24" className={`${box} bg-surface`} role="img" aria-label="Mastercard">
         <circle cx="14.5" cy="12" r="7" fill="#eb001b" />
         <circle cx="21.5" cy="12" r="7" fill="#f79e1b" />
         <path d="M18 6a7 7 0 0 1 0 12a7 7 0 0 1 0-12z" fill="#ff5f00" />
@@ -95,7 +95,7 @@ function CardLogo({ brand }: { brand: Brand | null }) {
     );
   if (brand === "discover")
     return (
-      <svg viewBox="0 0 36 24" className={`${box} bg-white`} role="img" aria-label="Discover">
+      <svg viewBox="0 0 36 24" className={`${box} bg-surface`} role="img" aria-label="Discover">
         <text x="3" y="14.5" fontFamily="Arial, sans-serif" fontWeight="700" fontSize="6.2" fill="#231f20">DISC</text>
         <circle cx="21.2" cy="12.4" r="2.6" fill="#f58220" />
         <text x="24" y="14.5" fontFamily="Arial, sans-serif" fontWeight="700" fontSize="6.2" fill="#231f20">VER</text>

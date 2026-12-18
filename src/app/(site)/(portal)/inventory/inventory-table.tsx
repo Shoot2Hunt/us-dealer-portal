@@ -160,13 +160,13 @@ export function InventoryTable({ initial, savedView }: { initial: Data; savedVie
               {results.length !== items.length && ` (filtered from ${items.length.toLocaleString()})`}
             </span>
             {chips.map((c) => (
-              <button key={c.label} onClick={c.clear} className="badge gap-1 bg-panel text-ink hover:bg-line" title="Remove filter">
+              <button key={c.label} onClick={c.clear} className="badge gap-1 bg-panel text-fg hover:bg-line" title="Remove filter">
                 {c.label} <span aria-hidden="true">×</span>
               </button>
             ))}
             {chips.length > 1 && <button onClick={clearAll} className="text-xs text-accent hover:underline">Clear all</button>}
             </div>
-            <div className="ml-auto flex shrink-0 rounded-md border border-line bg-white p-0.5" role="group" aria-label="Layout">
+            <div className="ml-auto flex shrink-0 rounded-md border border-line bg-surface p-0.5" role="group" aria-label="Layout">
               {([["grid", "icon-[lucide--layout-grid]", "Grid"], ["list", "icon-[lucide--list]", "List"]] as const).map(([v, icon, label]) => (
                 <button
                   key={v}
@@ -174,7 +174,7 @@ export function InventoryTable({ initial, savedView }: { initial: Data; savedVie
                   onClick={() => setView(v)}
                   aria-pressed={filters.view === v}
                   title={`${label} view`}
-                  className={`flex items-center gap-1.5 rounded px-2.5 py-1.5 text-sm transition-colors ${filters.view === v ? "bg-ink text-white" : "text-muted hover:bg-panel hover:text-ink"}`}
+                  className={`flex items-center gap-1.5 rounded px-2.5 py-1.5 text-sm transition-colors ${filters.view === v ? "bg-ink text-white" : "text-muted hover:bg-panel hover:text-fg"}`}
                 >
                   <span className={`${icon} h-4 w-4`} aria-hidden="true" />
                   <span className="hidden sm:inline">{label}</span>
@@ -491,7 +491,7 @@ function Card({ item }: { item: CatalogItem }) {
           {item.featured && <span className="rounded bg-white/90 px-2 py-0.5 text-xs font-semibold text-accent shadow-sm">Featured</span>}
         </span>
         {!item.inStock && (
-          <span className="absolute inset-x-0 bottom-0 bg-white/90 py-1.5 text-center text-xs font-semibold uppercase tracking-wide text-red-700">Out of stock</span>
+          <span className="absolute inset-x-0 bottom-0 bg-surface/90 py-1.5 text-center text-xs font-semibold uppercase tracking-wide text-red-700">Out of stock</span>
         )}
       </Link>
 

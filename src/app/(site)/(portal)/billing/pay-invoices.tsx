@@ -319,7 +319,7 @@ export function PayInvoices({
                     type="button"
                     key={m}
                     onClick={() => setMethod(m)}
-                    className={`flex-1 rounded px-3 py-1.5 transition-colors ${method === m ? "bg-ink text-white" : "text-muted hover:text-ink"}`}
+                    className={`flex-1 rounded px-3 py-1.5 transition-colors ${method === m ? "bg-ink text-white" : "text-muted hover:text-fg"}`}
                   >
                     {m === "card" ? "Card" : "Bank (ACH)"}
                   </button>

@@ -89,7 +89,7 @@ export default async function AdminOrderPage({ params, searchParams }: PageProps
             </form>
           ))}
           {canCancel && (
-            <details className="ml-auto rounded-md border border-red-200 bg-white text-sm">
+            <details className="ml-auto rounded-md border border-red-200 bg-surface text-sm">
               <summary className="cursor-pointer list-none px-3 py-2 font-medium text-red-700 hover:bg-red-50">
                 <span className="icon-[lucide--circle-x] mr-1.5 inline-block h-4 w-4 align-[-3px]" aria-hidden="true" />
                 {cancelled ? "Void remaining payments" : "Cancel order"}

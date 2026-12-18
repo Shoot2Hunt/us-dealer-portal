@@ -14,7 +14,7 @@ const BAR: Record<SectionColor, string> = {
 const PROMO: Record<SectionColor, string> = {
   accent: "from-accent-dark via-accent to-accent-light text-white",
   dark: "from-ink via-ink-soft to-header-end text-white",
-  gold: "from-gold to-amber-300 text-ink",
+  gold: "from-gold to-amber-300 text-fg",
   green: "from-green-900 to-green-600 text-white",
   red: "from-red-900 to-red-600 text-white",
   blue: "from-blue-900 to-blue-600 text-white",

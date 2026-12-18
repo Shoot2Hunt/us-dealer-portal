@@ -92,7 +92,7 @@ function PromoCard({ promo: p, timingLabel, urgent, index, upcoming }: { promo: 
       style={{ animationDelay: `${Math.min(index, 6) * 70}ms` }}
       // Running promotions: the whole card is clickable (the "Shop" link stretches over it), so
       // it lifts on hover. Upcoming ones aren't clickable, so they don't react to hover.
-      className={`relative flex animate-fade-up flex-col overflow-hidden rounded-xl border border-line bg-white shadow-sm ${upcoming ? "opacity-80" : "group cursor-pointer transition duration-200 hover:-translate-y-1 hover:shadow-lg"}`}
+      className={`relative flex animate-fade-up flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-sm ${upcoming ? "opacity-80" : "group cursor-pointer transition duration-200 hover:-translate-y-1 hover:shadow-lg"}`}
     >
       <div className="relative aspect-[2.4/1] overflow-hidden bg-linear-to-br from-ink via-ink-soft to-header-end">
         {p.imageUrl ? (
@@ -119,7 +119,7 @@ function PromoCard({ promo: p, timingLabel, urgent, index, upcoming }: { promo: 
         {p.summary && <p className="whitespace-pre-line text-sm text-muted">{p.summary}</p>}
         {covers.length > 0 && (
           <div className="flex flex-wrap gap-1.5">
-            {covers.map((c) => <span key={c} className="badge bg-panel text-ink">{c}</span>)}
+            {covers.map((c) => <span key={c} className="badge bg-panel text-fg">{c}</span>)}
           </div>
         )}
         {!upcoming && (

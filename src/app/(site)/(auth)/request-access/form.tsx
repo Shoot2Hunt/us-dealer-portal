@@ -240,7 +240,7 @@ function PaymentSection({
           </p>
           {agreementUrl && (
             <>
-              <iframe src={agreementUrl} title={`Net ${NET30_DAYS} payment agreement`} className="h-96 w-full rounded border border-line bg-white" />
+              <iframe src={agreementUrl} title={`Net ${NET30_DAYS} payment agreement`} className="h-96 w-full rounded border border-line bg-surface" />
               <a href={agreementUrl} target="_blank" rel="noopener" className="inline-flex items-center gap-1 font-medium text-accent hover:underline">
                 <span className="icon-[lucide--file-text] h-4 w-4" aria-hidden="true" /> Open the agreement (PDF)
               </a>

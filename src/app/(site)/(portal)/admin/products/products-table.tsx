@@ -73,7 +73,7 @@ export function ProductsTable({ rows, total, filters }: { rows: ProductRow[]; to
         </p>
       )}
 
-      <div className={`sticky top-20 z-10 flex flex-wrap items-center gap-3 rounded-lg border px-4 py-3 text-sm shadow-sm transition-colors ${count ? "border-accent bg-accent-soft" : "border-line bg-white"}`}>
+      <div className={`sticky top-20 z-10 flex flex-wrap items-center gap-3 rounded-lg border px-4 py-3 text-sm shadow-sm transition-colors ${count ? "border-accent bg-accent-soft" : "border-line bg-surface"}`}>
         <span className="font-medium">{count ? `${count.toLocaleString()} selected` : "Tick products to choose what dealers see"}</span>
         <button type="button" className="btn-accent" disabled={!count || pending} onClick={() => apply(true)}>
           <span className="icon-[lucide--eye] h-4 w-4" aria-hidden="true" /> Show to dealers
@@ -134,7 +134,7 @@ export function ProductsTable({ rows, total, filters }: { rows: ProductRow[]; to
                     <label className="flex cursor-pointer items-center gap-3" onClick={(e) => { e.preventDefault(); toggle(k); }}>
                       {r.imageUrl ? (
                         // eslint-disable-next-line @next/next/no-img-element
-                        <img src={r.imageUrl} alt="" loading="lazy" className="h-10 w-10 shrink-0 rounded border border-line bg-white object-contain" />
+                        <img src={r.imageUrl} alt="" loading="lazy" className="h-10 w-10 shrink-0 rounded border border-line bg-surface object-contain" />
                       ) : (
                         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded border border-line bg-panel text-muted">
                           <span className="icon-[lucide--image-off] h-4 w-4" aria-hidden="true" />

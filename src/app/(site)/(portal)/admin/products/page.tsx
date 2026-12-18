@@ -104,7 +104,7 @@ export default async function AdminProductsPage({ searchParams }: PageProps<"/ad
 
       <nav className="flex flex-wrap gap-2 text-sm" aria-label="Filter by dealer status">
         {LISTING_VIEWS.map((v) => (
-          <Link key={v} href={href({ view: v, page: "" })} className={`rounded-full border px-3 py-1 ${f.view === v ? "border-ink bg-ink text-white" : "border-line hover:bg-panel"}`}>
+          <Link key={v} href={href({ view: v, page: "" })} className={`rounded-full border px-3 py-1 ${f.view === v ? "border-ink bg-ink text-white dark:border-fg dark:bg-fg dark:text-page" : "border-line hover:bg-panel"}`}>
             {LISTING_LABEL[v]} <span className="opacity-70">{counts[v].toLocaleString()}</span>
           </Link>
         ))}

@@ -57,7 +57,7 @@ export function ProductView({ product, initialVariantId, alertVariationIds }: Pr
           </p>
           <h1 className="text-3xl font-bold leading-tight">{product.name}</h1>
           <p className="text-sm text-muted">
-            SKU <span className="font-mono text-ink">{variant.sku ?? "—"}</span>
+            SKU <span className="font-mono text-fg">{variant.sku ?? "—"}</span>
             {variants.length > 1 && <> · {variant.label}</>}
           </p>
         </div>
@@ -97,7 +97,7 @@ export function ProductView({ product, initialVariantId, alertVariationIds }: Pr
             <p className="mb-1 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-accent-dark">
               <span className="icon-[lucide--file-text] h-3.5 w-3.5" aria-hidden="true" /> About this product
             </p>
-            {product.descriptionExcerpt && !product.shortDescriptionHtml && <p className="text-sm leading-relaxed text-ink">{product.descriptionExcerpt}</p>}
+            {product.descriptionExcerpt && !product.shortDescriptionHtml && <p className="text-sm leading-relaxed text-fg">{product.descriptionExcerpt}</p>}
             <a href="#description" className="group mt-2 inline-flex items-center gap-1 text-sm font-semibold text-accent hover:underline">
               Read the full description
               <span className="icon-[lucide--arrow-down] h-4 w-4 transition-transform group-hover:translate-y-0.5" aria-hidden="true" />
@@ -235,7 +235,7 @@ function Price({ variant }: { variant: ProductVariant }) {
       )}
       <p className="text-xs font-semibold uppercase tracking-wide text-muted">Your dealer price</p>
       <div key={variant.id} className="mt-1 flex animate-fade-up flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span className={`font-display text-3xl font-bold ${onSale ? "text-red-700" : "text-ink"}`}>{dealerPrice !== null ? usd(dealerPrice) : "Call for pricing"}</span>
+        <span className={`font-display text-3xl font-bold ${onSale ? "text-red-700" : "text-fg"}`}>{dealerPrice !== null ? usd(dealerPrice) : "Call for pricing"}</span>
         {compareAtPrice !== null ? (
           <span className="text-base text-muted line-through decoration-red-500/70">{usd(compareAtPrice)}</span>
         ) : (
@@ -281,8 +281,8 @@ function VariantPicker({ variants, selected, onSelect }: { variants: ProductVari
       active
         ? "border-accent bg-accent text-white shadow-sm shadow-accent/30"
         : available
-          ? "border-line bg-white hover:border-accent hover:text-accent"
-          : "border-dashed border-line bg-white text-muted line-through decoration-muted/50 hover:border-muted"
+          ? "border-line bg-surface hover:border-accent hover:text-accent"
+          : "border-dashed border-line bg-surface text-muted line-through decoration-muted/50 hover:border-muted"
     }`;
 
   if (!names.length) {
@@ -345,7 +345,7 @@ function AddToCart({ variant, qty, setQty, image, alertOn, onAlertChange }: { va
   const min = variant.minQuantity;
   const max = variant.stockQuantity ?? undefined;
   const inCart = cart.lines.find((l) => l.id === variant.id)?.quantity ?? 0;
-  const step = "flex h-11 w-11 items-center justify-center text-muted transition hover:bg-panel hover:text-ink active:scale-90 disabled:opacity-40";
+  const step = "flex h-11 w-11 items-center justify-center text-muted transition hover:bg-panel hover:text-fg active:scale-90 disabled:opacity-40";
 
   if (!orderable) {
     const outOfStock = !variant.inStock && !variant.restriction;
@@ -363,7 +363,7 @@ function AddToCart({ variant, qty, setQty, image, alertOn, onAlertChange }: { va
   return (
     <div className="space-y-2">
       <div className="flex gap-3">
-        <div className="inline-flex items-center overflow-hidden rounded-md border border-line bg-white">
+        <div className="inline-flex items-center overflow-hidden rounded-md border border-line bg-surface">
           <button type="button" className={step} onClick={() => setQty(Math.max(min, qty - 1))} disabled={qty <= min} aria-label="Decrease quantity">
             <span className="icon-[lucide--minus] h-4 w-4" aria-hidden="true" />
           </button>

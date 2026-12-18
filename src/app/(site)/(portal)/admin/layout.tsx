@@ -6,7 +6,7 @@ import { storeName } from "@/lib/woo/stores";
 import { NavLink } from "@/components/nav-link";
 
 const item =
-  "flex items-center gap-2.5 rounded-md px-3 py-2 text-muted transition-colors hover:bg-panel hover:text-ink aria-[current=page]:bg-accent-soft aria-[current=page]:font-medium aria-[current=page]:text-accent-dark";
+  "flex items-center gap-2.5 rounded-md px-3 py-2 text-muted transition-colors hover:bg-panel hover:text-fg aria-[current=page]:bg-accent-soft aria-[current=page]:font-medium aria-[current=page]:text-accent-dark";
 
 /**
  * Every admin page: a sidebar (like the Account page) with the admin home and each area this

@@ -6,6 +6,7 @@ import { getPluginSettings } from "@/lib/portal-data";
 import { themeCss } from "@/lib/theme";
 import { SitePlugins } from "@/components/site-plugins";
 import { PageViewTracker } from "@/components/page-view-tracker";
+import { ThemeScript } from "@/components/theme";
 
 // Self-hosted by next/font. Every font the theme can pick is declared, but browsers only
 // download the ones the page actually uses (Sanity → Appearance → Theme).
@@ -30,8 +31,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const [theme, plugins] = await Promise.all([getThemeSettings(), getPluginSettings()]);
   const css = themeCss(theme);
   return (
-    <html lang="en" className={`${fontVars} h-full antialiased`}>
+    // suppressHydrationWarning: ThemeScript may add the "dark" class before React hydrates.
+    <html lang="en" className={`${fontVars} h-full antialiased`} suppressHydrationWarning>
       <body className="min-h-full flex flex-col">
+        {/* First, so the light/dark choice is applied before anything paints. */}
+        <ThemeScript />
         {/*
           Theme colors, fonts and corners from Sanity (themeCss only emits validated values).
           `href` + `precedence` let React hoist this into <head> itself. Don't add a manual

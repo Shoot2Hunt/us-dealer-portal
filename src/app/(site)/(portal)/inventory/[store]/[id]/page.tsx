@@ -68,7 +68,7 @@ export default async function ProductPage({ params, searchParams }: PageProps<"/
           {product.brandName}
         </Link>
         <span className="icon-[lucide--chevron-right] h-3.5 w-3.5 opacity-50" aria-hidden="true" />
-        <span className="truncate text-ink" aria-current="page">{product.name}</span>
+        <span className="truncate text-fg" aria-current="page">{product.name}</span>
       </nav>
 
       <ProductView
@@ -79,7 +79,7 @@ export default async function ProductPage({ params, searchParams }: PageProps<"/
 
       <div className={`grid gap-8 ${product.specs.length > 0 ? "lg:grid-cols-[1fr_22rem]" : ""}`}>
           {/* Prominent on purpose: dealers were scrolling past a plain card. */}
-          <section id="description" className="scroll-mt-24 overflow-hidden rounded-xl border border-line bg-white shadow-md shadow-ink/5">
+          <section id="description" className="scroll-mt-24 overflow-hidden rounded-xl border border-line bg-surface shadow-md shadow-ink/5">
             <div className="flex items-center justify-between gap-3 border-b-2 border-accent bg-linear-to-r from-ink via-ink-soft to-header-end px-6 py-4 text-white">
               <h2 className="flex items-center gap-2.5 font-display text-xl font-bold tracking-tight">
                 <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent">
@@ -133,7 +133,7 @@ export default async function ProductPage({ params, searchParams }: PageProps<"/
               key={c}
               href={`/inventory?cat=${encodeURIComponent(c)}`}
               transitionTypes={["nav-back"]}
-              className="badge bg-panel text-ink transition-colors hover:bg-accent-soft hover:text-accent-dark"
+              className="badge bg-panel text-fg transition-colors hover:bg-accent-soft hover:text-accent-dark"
             >
               {categoryLabel(c)}
             </Link>

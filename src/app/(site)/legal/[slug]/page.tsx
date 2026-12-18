@@ -46,7 +46,7 @@ export default async function LegalPage({ params }: PageProps<"/legal/[slug]">) 
                 key={p.slug}
                 href={`/legal/${p.slug}`}
                 aria-current={p.slug === slug ? "page" : undefined}
-                className="block rounded-md border-l-2 border-transparent px-3 py-2 text-muted transition hover:bg-panel hover:text-ink aria-[current=page]:border-accent aria-[current=page]:bg-accent-soft aria-[current=page]:font-medium aria-[current=page]:text-accent-dark"
+                className="block rounded-md border-l-2 border-transparent px-3 py-2 text-muted transition hover:bg-panel hover:text-fg aria-[current=page]:border-accent aria-[current=page]:bg-accent-soft aria-[current=page]:font-medium aria-[current=page]:text-accent-dark"
               >
                 {p.title}
               </Link>
