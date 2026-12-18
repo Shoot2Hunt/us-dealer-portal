@@ -8,7 +8,7 @@ import { allocateDiscount, inScope, isCurrent } from "@/lib/pricing";
 export type DiscountLine = { key: number; store: string; categories: string[]; sku: string | null; unitCents: number; quantity: number };
 
 export type DiscountResult =
-  | { ok: true; code: string; description?: string; discountCents: number; /** cents off each line, by key */ perLine: Map<number, number> }
+  | { ok: true; code: string; discountCents: number; /** cents off each line, by key */ perLine: Map<number, number> }
   | { ok: false; error: string };
 
 /** Orders in these states don't count as having used a code. */
@@ -48,5 +48,5 @@ export async function evaluateDiscount(rawCode: string, user: User, lines: Disco
 
   const orderCents = lines.reduce((s, l) => s + l.unitCents * l.quantity, 0);
   if (target >= orderCents) return { ok: false, error: "That code covers the whole order. Please contact us to place it." };
-  return { ok: true, code: doc.code, description: doc.description, discountCents: target, perLine };
+  return { ok: true, code: doc.code, discountCents: target, perLine };
 }

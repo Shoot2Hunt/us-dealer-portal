@@ -123,7 +123,6 @@ export const discountCodes: CollectionDef = {
       fields: [
         { name: "code", title: "Code", description: "What dealers type at checkout. Letters, numbers and dashes; not case-sensitive.", type: "string", required: true, min: 3, max: 30, pattern: /^[A-Za-z0-9-]+$/, patternMessage: "Letters, numbers and dashes only", upper: true },
         { name: "active", title: "Turned on", type: "boolean", default: true },
-        { name: "description", title: "Shown to the dealer when applied", type: "string", max: 120 },
         { name: "type", title: "Discount type", type: "select", radio: true, required: true, default: "percent", options: [{ title: "% off", value: "percent" }, { title: "$ off the order", value: "amount" }] },
         { name: "value", title: "Amount", description: "Percent (1–90) or dollars, depending on the type above.", type: "number", required: true, positive: true },
       ],
@@ -148,7 +147,7 @@ export const discountCodes: CollectionDef = {
     subtitle: typeof v.value === "number" ? (v.type === "amount" ? `${usd(v.value)} off` : `${v.value}% off`) : undefined,
     muted: v.active === false,
   }),
-  search: ["code", "description"],
+  search: ["code"],
 };
 
 export const promotions: CollectionDef = {

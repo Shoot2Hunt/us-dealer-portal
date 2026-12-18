@@ -43,5 +43,5 @@ export async function POST(req: NextRequest) {
   const byStore: Record<string, number> = {};
   for (const l of lines) byStore[l.store] = (byStore[l.store] ?? 0) + (r.perLine.get(l.key) ?? 0);
   for (const k of Object.keys(byStore)) byStore[k] = byStore[k]! / 100;
-  return NextResponse.json({ ok: true, code: r.code, description: r.description ?? null, discount: r.discountCents / 100, byStore });
+  return NextResponse.json({ ok: true, code: r.code, discount: r.discountCents / 100, byStore });
 }

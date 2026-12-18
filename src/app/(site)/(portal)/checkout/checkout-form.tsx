@@ -68,7 +68,7 @@ export function CheckoutForm({
   // aside until the dealer applies it again, so the total shown is never out of date.
   const cartKey = cart.lines.map((l) => `${l.id}x${l.quantity}`).join(",");
   const [codeInput, setCodeInput] = useState("");
-  const [applied, setApplied] = useState<{ code: string; description: string | null; discount: number; byStore: Record<string, number>; cartKey: string } | null>(null);
+  const [applied, setApplied] = useState<{ code: string; discount: number; byStore: Record<string, number>; cartKey: string } | null>(null);
   const [codeError, setCodeError] = useState<string | null>(null);
   const [applying, setApplying] = useState(false);
   const discount = applied && applied.cartKey === cartKey ? applied : null;
@@ -89,7 +89,7 @@ export function CheckoutForm({
         setApplied(null);
         setCodeError(r.error ?? "That code isn't valid.");
       } else {
-        setApplied({ code: r.code, description: r.description, discount: r.discount, byStore: r.byStore ?? {}, cartKey });
+        setApplied({ code: r.code, discount: r.discount, byStore: r.byStore ?? {}, cartKey });
         setCodeInput("");
       }
     } catch {
@@ -390,7 +390,6 @@ export function CheckoutForm({
                 <span className="flex items-center gap-1.5 font-semibold text-green-800">
                   <span className="icon-[lucide--ticket-percent] h-4 w-4" aria-hidden="true" /> {discount.code}
                 </span>
-                {discount.description && <span className="block text-xs text-green-800/80">{discount.description}</span>}
               </span>
               <button type="button" onClick={() => setApplied(null)} className="text-xs text-green-800/80 underline hover:text-green-900">Remove</button>
             </div>
