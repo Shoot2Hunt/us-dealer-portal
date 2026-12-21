@@ -84,17 +84,18 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
         <section id="profile" className="scroll-mt-24 space-y-4">
           <h2 className="text-lg font-semibold">Profile</h2>
           <div className="card grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
+            {/* First and last name, as saved by the form below. */}
+            <Fact label="Name" value={user.name} />
             <Fact label="Email" value={user.email} />
             <Fact label="Account" value={roleLabel(user.role)} />
             {isDealer && (
               <>
-                <Fact label="Company" value={user.company} />
                 <Fact label="FFL" value={user.fflNumber && `${user.fflNumber}${user.fflExpires ? ` · expires ${fmtDate(user.fflExpires)}` : ""}`} />
                 <Fact label="SOT" value={user.sotVerified ? `Verified${user.sotExpires ? ` · expires ${fmtDate(user.sotExpires)}` : ""}` : "Not on file"} />
               </>
             )}
             <p className="text-xs text-muted sm:col-span-2">
-              To change your email{isDealer && ", company or license details"}, contact us{s.supportEmail && ` at ${s.supportEmail}`}.
+              To change your email{isDealer && " or license details"}, contact us{s.supportEmail && ` at ${s.supportEmail}`}.
             </p>
           </div>
           {tier && <TierProgress status={tier} />}
