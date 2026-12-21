@@ -5,7 +5,7 @@ import { decryptSecret, otpauthUri } from "@/lib/auth/totp";
 import { getSiteSettings } from "@/sanity/content";
 import { getTierStatus } from "@/lib/tiers";
 import { TierProgress } from "@/components/tier-progress";
-import { NotificationsForm, PasswordForm, ProfileForm, SignOutEverywhereButton, TwoFactorPanel } from "./forms";
+import { LicenseRenewalForm, NotificationsForm, PasswordForm, ProfileForm, SignOutEverywhereButton, TwoFactorPanel } from "./forms";
 
 export const metadata = { title: "Your account" };
 
@@ -91,11 +91,15 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
             {isDealer && (
               <>
                 <Fact label="FFL" value={user.fflNumber && `${user.fflNumber}${user.fflExpires ? ` · expires ${fmtDate(user.fflExpires)}` : ""}`} />
-                <Fact label="SOT" value={user.sotVerified ? `Verified${user.sotExpires ? ` · expires ${fmtDate(user.sotExpires)}` : ""}` : "Not on file"} />
+                <Fact
+                  label="SOT"
+                  value={user.sotVerified ? `Verified${user.sotExpires ? ` · expires ${fmtDate(user.sotExpires)}` : ""}` : user.sotExpires ? `Being checked · expires ${fmtDate(user.sotExpires)}` : "Not on file"}
+                />
+                <LicenseRenewalForm hasSot={Boolean(user.sotExpires || user.sotVerified)} />
               </>
             )}
             <p className="text-xs text-muted sm:col-span-2">
-              To change your email{isDealer && " or license details"}, contact us{s.supportEmail && ` at ${s.supportEmail}`}.
+              To change your email{isDealer && " or license number"}, contact us{s.supportEmail && ` at ${s.supportEmail}`}.
             </p>
           </div>
           {tier && <TierProgress status={tier} />}

@@ -22,6 +22,7 @@ export type LicenseDocMeta = {
   size: number;
   accessRequestId: string | null;
   userId: string | null;
+  createdAt: Date;
 };
 
 const metaColumns = {
@@ -32,6 +33,7 @@ const metaColumns = {
   size: licenseDocuments.size,
   accessRequestId: licenseDocuments.accessRequestId,
   userId: licenseDocuments.userId,
+  createdAt: licenseDocuments.createdAt,
 };
 
 /** Work out the real file type from its first bytes. The browser's type is not trusted. */
@@ -111,6 +113,12 @@ export async function findUnclaimedUploads(ids: Record<LicenseDocKind, string>, 
     if (!rows.some((r) => r.id === id && r.kind === kind)) return `Your ${LICENSE_DOC_LABEL[kind]} copy has expired or is missing. Please upload it again.`;
   }
   return rows;
+}
+
+/** A renewed licence copy a dealer uploads from their Account page: theirs straight away. */
+export async function saveDealerLicenseFile(userId: string, file: ValidatedLicenseFile): Promise<string> {
+  const [row] = await db().insert(licenseDocuments).values({ ...file, userId }).returning({ id: licenseDocuments.id });
+  return row.id;
 }
 
 /** Attach checked uploads to the new access request. */

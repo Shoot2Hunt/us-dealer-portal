@@ -160,6 +160,41 @@ export function accessRequestToAdmins(r: RequestSummary) {
   });
 }
 
+/** To staff (adminNotifyEmails): a dealer renewed their FFL or SOT from their Account page. */
+export function licenseRenewedToAdmins(p: {
+  dealerId: string;
+  company: string;
+  name: string;
+  email: string;
+  kind: "FFL" | "SOT";
+  from: string | null;
+  to: string;
+  fileName: string;
+  /** The SOT was verified before this change and now waits for a re-check. */
+  sotNeedsCheck: boolean;
+}) {
+  return build({
+    subject: `${p.kind} renewed: ${p.company}`,
+    preheader: `${p.company} updated their ${p.kind} expiration date to ${p.to}.`,
+    heading: `${p.kind} expiration date updated`,
+    blocks: [
+      { p: `${p.name} from ${p.company} updated their ${p.kind} expiration date and uploaded a copy of the renewed license.` },
+      {
+        details: [
+          ["Dealer", `${p.company} (${p.email})`],
+          ["Was", p.from ?? "Not set"],
+          ["Now", p.to],
+          ["Copy uploaded", p.fileName],
+        ],
+      },
+      { button: { label: "Check it on the Dealers page", url: appUrl(`/admin/dealers#dealer-${p.dealerId}`) } },
+      p.kind === "SOT"
+        ? { p: p.sotNeedsCheck ? "Their SOT is now marked unverified, so they can't order SOT-only items until you check the copy and tick \"SOT verified\" again." : "Their SOT isn't verified yet. Tick \"SOT verified\" once you've checked the copy." }
+        : { p: "The new date applies right away (an expired FFL blocks ordering). If the copy doesn't match, correct the date on the Dealers page or suspend the account." },
+    ],
+  });
+}
+
 /** Optional copy for the dealer, when they tick "Email me a copy" on the form. */
 export function accessRequestCopy(r: RequestSummary) {
   return build({

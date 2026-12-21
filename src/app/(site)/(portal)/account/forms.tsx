@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { useRouter } from "next/navigation";
 import { clearHandedOffCodes, useHandedOffCodes } from "@/lib/recovery-handoff";
 import { useFormStatus } from "react-dom";
 import type { Address } from "@/lib/db/schema";
@@ -29,6 +30,68 @@ function Result({ state }: { state: AccountState }) {
 function Submit({ children, pendingText, className = "btn" }: { children: React.ReactNode; pendingText: string; className?: string }) {
   const { pending } = useFormStatus();
   return <button className={className} disabled={pending}>{pending ? pendingText : children}</button>;
+}
+
+// --- License renewal ---
+
+/**
+ * Renewed FFL or SOT: the new expiration date plus a copy, sent to /api/account/license (its own
+ * request, so the file can be up to 4MB). Staff are emailed; a verified SOT is re-checked.
+ */
+export function LicenseRenewalForm({ hasSot }: { hasSot: boolean }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [state, setState] = useState<AccountState>(undefined);
+
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = e.currentTarget;
+    setBusy(true);
+    setState(undefined);
+    try {
+      const res = await fetch("/api/account/license", { method: "POST", body: new FormData(form) });
+      const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string; message?: string } | null;
+      if (!json?.ok) setState({ error: json?.error ?? "Couldn't save your renewal. Please try again." });
+      else {
+        setState({ ok: true, message: json.message });
+        form.reset();
+        router.refresh();
+      }
+    } catch {
+      setState({ error: "Couldn't reach the server. Check your connection and try again." });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <details className="sm:col-span-2">
+      <summary className="w-fit cursor-pointer text-sm font-medium text-accent hover:underline">Renewed your license? Update the expiration date</summary>
+      <form onSubmit={submit} className="mt-3 grid gap-3 sm:grid-cols-[auto_auto_1fr_auto] sm:items-end">
+        <div>
+          <label className="label" htmlFor="renew_kind">License</label>
+          <select id="renew_kind" name="kind" className="input" defaultValue="ffl" required>
+            <option value="ffl">FFL</option>
+            <option value="sot">SOT{hasSot ? "" : " (add)"}</option>
+          </select>
+        </div>
+        <div>
+          <label className="label" htmlFor="renew_expires">New expiration date</label>
+          <input id="renew_expires" name="expires" type="date" className="input" required />
+        </div>
+        <div>
+          <label className="label" htmlFor="renew_file">Copy of the renewed license</label>
+          <input id="renew_file" name="file" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" className="input py-1.5" required />
+        </div>
+        <button className="btn" disabled={busy}>{busy ? "Uploading…" : "Save"}</button>
+        <p className="text-xs text-muted sm:col-span-4">
+          PDF, JPG, PNG or WebP, up to 4MB. The new date applies right away and our team is notified. A renewed SOT is checked
+          again before SOT-only items can be ordered.
+        </p>
+        <div className="sm:col-span-4"><Result state={state} /></div>
+      </form>
+    </details>
+  );
 }
 
 // --- Profile ---
