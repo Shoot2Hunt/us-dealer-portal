@@ -13,11 +13,20 @@ import { PhoneInput } from "@/components/phone-input";
 import { loadAcceptJs, tokenize, type BankInput } from "@/lib/accept";
 import { CardFields, cardholderOf, emptyCardForm, type CardForm } from "@/components/card-fields";
 import { debitDaysAfterShip, MULTI_SHIPMENT_LABEL, MULTI_SHIPMENT_NOTICE, termsLabel } from "@/lib/payment-terms";
+import { Net30AgreementFields } from "@/components/net30-agreement";
 
 type Method = "card" | "ach" | "check" | "terms";
 
 /** Net terms for this dealer (Admin → Dealers), from getTermsStatus. */
-export type CheckoutTerms = { days: number; dueLabel: string; available: boolean; reason?: string; creditAvailable: number | null } | null;
+export type CheckoutTerms = {
+  days: number;
+  dueLabel: string;
+  available: boolean;
+  reason?: string;
+  creditAvailable: number | null;
+  /** Set when the dealer hasn't signed the current Net 30 agreement: they sign it before ordering on terms. */
+  agreement: { business: string; fflNumber: string | null } | null;
+} | null;
 
 const METHOD_LABEL: Record<Method, string> = { card: "Credit card", ach: "ACH (bank account)", check: "Mailed check", terms: "Net terms" };
 const ORDER: Method[] = ["terms", "card", "ach", "check"];
@@ -151,9 +160,15 @@ export function CheckoutForm({
     );
   }
 
-  async function submit(e: React.FormEvent) {
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError(null);
+    // The Net 30 agreement fields, when shown (signing at the first order on terms).
+    const form = new FormData(e.currentTarget);
+    const net30Agreement =
+      using("terms").length > 0 && terms?.agreement
+        ? { agree: form.get("net30Agree") === "on", name: String(form.get("net30Signature") ?? ""), title: String(form.get("net30Title") ?? "") }
+        : undefined;
     if (unpayable.length) {
       setError(`There's no way to pay for ${unpayable.map((g) => g.name).join(" and ")} right now. Please contact us.`);
       return;
@@ -187,6 +202,7 @@ export function CheckoutForm({
           saveAddress: saveAddress && (!hasSavedAddress || addressChanged),
           discountCode: discount?.code,
           payments,
+          net30Agreement,
         }),
       });
       const result = await res.json();
@@ -362,10 +378,17 @@ export function CheckoutForm({
               {terms.creditAvailable !== null && <p className="text-muted">Available credit: <strong className="text-fg">{usd(terms.creditAvailable)}</strong></p>}
             </div>
           )}
+          {using("terms").length > 0 && terms?.agreement && (
+            <Net30AgreementFields
+              business={terms.agreement.business}
+              fflNumber={terms.agreement.fflNumber}
+              intro={<p>Before your first order on {termsLabel(terms.days)}, please read and sign our agreement. You only need to do this once.</p>}
+            />
+          )}
           {using("check").length > 0 && (
             <div className="rounded bg-panel p-3 text-sm">
-              <p>{groups.length > 1 ? `${names(using("check"))} is` : "Your order is"} reserved and ships when the check arrives.</p>
-              {settings.checkPayableTo && <p className="mt-1">Payable to: <strong>{settings.checkPayableTo}</strong></p>}
+              <p>{groups.length > 1 ? `${names(using("check"))} is` : "Your order "} has been placed.</p>
+              {settings.checkPayableTo && <p className="mt-1">Please make checks payable to: <strong>{settings.checkPayableTo}</strong></p>}
               {settings.checkMailingAddress && <p className="mt-1 whitespace-pre-line text-muted">{settings.checkMailingAddress}</p>}
             </div>
           )}

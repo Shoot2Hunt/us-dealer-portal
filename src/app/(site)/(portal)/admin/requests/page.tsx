@@ -85,7 +85,7 @@ export default async function AdminRequestsPage({ searchParams }: PageProps<"/ad
               <p className="flex items-start gap-2 rounded-md bg-sky-50 p-2 text-sky-900">
                 <span className="icon-[lucide--file-signature] mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>
-                  <strong>Net {NET30_DAYS} requested.</strong> Agreement{r.net30AgreementVersion ? ` (v${r.net30AgreementVersion})` : ""} signed by <strong>{r.net30SignedName}</strong> on {r.createdAt.toLocaleDateString()}.
+                  <strong>Net {NET30_DAYS} requested.</strong> Agreement{r.net30AgreementVersion ? ` (v${r.net30AgreementVersion})` : ""} signed by <strong>{r.net30SignedName}</strong>{r.net30SignerTitle ? `, ${r.net30SignerTitle},` : ""} on {r.createdAt.toLocaleDateString()}.
                   To approve, set their Net terms to {NET30_DAYS} in Dealers.
                 </span>
               </p>

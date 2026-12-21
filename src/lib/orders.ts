@@ -11,6 +11,7 @@ import {
   orders,
   payments,
   storeOrders,
+  users,
   type Address,
   type User,
 } from "@/lib/db";
@@ -28,6 +29,7 @@ import { adminNotifyEmails, appUrl, sendEmail } from "@/lib/email";
 import { orderReceived } from "@/lib/email-templates";
 import { addDays, balanceOf, formatDue, getTermsStatus, todayIso } from "@/lib/invoices";
 import { billingAddressFor, billingRecipients, cardBillTo } from "@/lib/billing";
+import { hasSignedNet30, NET30_AGREEMENT_VERSION, NET30_DAYS, parseNet30Signature } from "@/lib/payment-terms";
 
 // Every field has an upper bound: these values go to WooCommerce and into emails.
 export const addressSchema = z.object({
@@ -73,6 +75,11 @@ export const checkoutSchema = z.object({
     )
     .min(1)
     .max(STORES.length),
+  /**
+   * Signing the Net 30 agreement, sent when paying on terms without having signed the current
+   * version (hasSignedNet30). Checked by parseNet30Signature.
+   */
+  net30Agreement: z.object({ agree: z.literal(true), name: z.string().max(200), title: z.string().max(200) }).optional(),
 });
 
 export type CheckoutInput = z.infer<typeof checkoutSchema>;
@@ -177,6 +184,18 @@ export async function placeOrder(user: User, input: CheckoutInput): Promise<Chec
     if (!terms.available) return { ok: false, error: terms.reason ?? "Invoicing isn't available on your account right now." };
     if (terms.creditLimit !== null && cents(terms.owed) + termsCents > cents(terms.creditLimit)) {
       return { ok: false, error: `That would put you over your $${terms.creditLimit.toFixed(2)} credit limit ($${terms.owed.toFixed(2)} already owed). Pay part by card, ACH or check.` };
+    }
+    // No order on terms without a signed Net 30 agreement (the current version). A dealer given
+    // terms in Admin → Dealers without signing at signup signs it here, at their first terms order.
+    if (!hasSignedNet30(user)) {
+      if (!input.net30Agreement) return { ok: false, error: `Sign the Net ${NET30_DAYS} Dealer Credit Terms Agreement to pay on terms. Refresh the page if you don't see it.` };
+      const s = parseNet30Signature(input.net30Agreement.name, input.net30Agreement.title);
+      if ("error" in s) return { ok: false, error: s.error };
+      // Kept even if the order itself fails below: the agreement stands on its own.
+      await db()
+        .update(users)
+        .set({ net30SignedName: s.name, net30SignerTitle: s.title, net30AgreementVersion: NET30_AGREEMENT_VERSION, net30SignedAt: new Date() })
+        .where(eq(users.id, user.id));
     }
   }
   const feeTotalCents = parts.reduce((s, p) => s + p.feeCents, 0);

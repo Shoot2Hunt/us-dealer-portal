@@ -6,6 +6,7 @@ import { formatDue, getTermsStatus } from "@/lib/invoices";
 import { storeName, STORES } from "@/lib/woo/stores";
 import { CheckoutForm, type CheckoutTerms } from "./checkout-form";
 import { billingAddressFor, shippingOnFile } from "@/lib/billing";
+import { hasSignedNet30 } from "@/lib/payment-terms";
 
 export default async function CheckoutPage() {
   const user = await requireUser();
@@ -16,7 +17,11 @@ export default async function CheckoutPage() {
   // Net terms (e.g. "Net 30") for dealers approved for them (Admin → Dealers), unless they're past due or at their limit.
   const t = await getTermsStatus(user, settings.enableTerms);
   const terms: CheckoutTerms = t.approved
-    ? { days: t.days, dueLabel: formatDue(t.dueDate), available: t.available, reason: t.reason, creditAvailable: t.creditLimit === null ? null : Math.max(0, t.creditLimit - t.owed) }
+    ? {
+        days: t.days, dueLabel: formatDue(t.dueDate), available: t.available, reason: t.reason, creditAvailable: t.creditLimit === null ? null : Math.max(0, t.creditLimit - t.owed),
+        // Approved without signing the current agreement (e.g. terms set by an admin): signed at checkout.
+        agreement: hasSignedNet30(user) ? null : { business: user.company ?? "", fflNumber: user.fflNumber },
+      }
     : null;
   const saved = shippingOnFile(user);
   const brandNames = Object.fromEntries(STORES.map((s) => [s.key, brands.find((b) => b.storeKey === s.key)?.name ?? storeName(s.key)]));

@@ -9,7 +9,7 @@ import { MANAGE_URL } from "@/sanity/members";
 import { LicenseDocPreview } from "@/components/license-doc-preview";
 import { ConfirmButton } from "@/components/confirm-button";
 import { changeUserEmail, createAdmin, resendSetupLink, resetTwoFactor, updateAdmin, updateDealer } from "../actions";
-import { AUTO_DEBIT_METHODS, debitDaysAfterShip, isAutoDebitMethod, NET30_DAYS } from "@/lib/payment-terms";
+import { AUTO_DEBIT_METHODS, debitDaysAfterShip, hasSignedNet30, isAutoDebitMethod, NET30_DAYS } from "@/lib/payment-terms";
 
 export default async function DealersPage({ searchParams }: PageProps<"/admin/dealers">) {
   const [admin, sp] = await Promise.all([requireCapability("dealers.view"), searchParams]);
@@ -58,7 +58,14 @@ export default async function DealersPage({ searchParams }: PageProps<"/admin/de
               {d.net30RequestedAt && d.paymentTermsDays === null && (
                 <p className="mt-1 rounded-md bg-sky-50 px-2 py-1 text-sky-900">
                   <span className="badge mr-1.5 bg-sky-100 text-sky-800">Net {NET30_DAYS} requested</span>
-                  Signed by {d.net30SignedName} on {d.net30RequestedAt.toLocaleDateString()}. Set Net terms to {NET30_DAYS} to approve.
+                  Signed by {d.net30SignedName}{d.net30SignerTitle ? `, ${d.net30SignerTitle},` : ""} on {d.net30RequestedAt.toLocaleDateString()}. Set Net terms to {NET30_DAYS} to approve.
+                </p>
+              )}
+              {d.paymentTermsDays !== null && (
+                <p className="text-muted">
+                  {hasSignedNet30(d)
+                    ? `Net ${NET30_DAYS} agreement signed by ${d.net30SignedName}${d.net30SignerTitle ? `, ${d.net30SignerTitle}` : ""}${d.net30SignedAt ? ` on ${d.net30SignedAt.toLocaleDateString()}` : ""}.`
+                    : `Hasn't signed the current Net ${NET30_DAYS} agreement yet: they'll be asked to at checkout before ordering on terms.`}
                 </p>
               )}
               <div className="mt-2">

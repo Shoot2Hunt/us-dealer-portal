@@ -19,14 +19,29 @@ export const debitDaysAfterShip = (termsDays: number) => termsDays + 2;
 export const termsLabel = (termsDays: number) => `Net ${termsDays}`;
 
 /**
- * The Net 30 payment agreement dealers sign at signup. Put the PDF at public/agreements/net-30-agreement.pdf
- * (not under /legal, which is a page route) and set NET30_AGREEMENT_READY to true; until then the
- * signup form shows the key terms below on their own. Bump the version when the agreement's
- * wording changes, so each signature records what was signed.
+ * The Net 30 Dealer Credit Terms Agreement, signed at signup when asking for Net 30, or at
+ * checkout the first time a dealer on net terms picks them without having signed this version.
+ * The PDF lives at public/agreements/net-30-agreement.pdf (not under /legal, which is a page
+ * route). When its wording changes, replace the PDF and bump the version: each signature
+ * records what was signed, and dealers on terms are asked to sign the new version at checkout.
  */
 export const NET30_AGREEMENT_PATH = "/agreements/net-30-agreement.pdf";
-export const NET30_AGREEMENT_READY = false;
+export const NET30_AGREEMENT_READY = true;
 export const NET30_AGREEMENT_VERSION = "2026-12";
+
+/** True when the dealer has signed the current Net 30 agreement. */
+export const hasSignedNet30 = (u: { net30SignedName: string | null; net30AgreementVersion: string | null }) =>
+  Boolean(u.net30SignedName) && u.net30AgreementVersion === NET30_AGREEMENT_VERSION;
+
+/** The signer's typed name and title, tidied and checked. Same rules at signup and checkout. */
+export function parseNet30Signature(name: unknown, title: unknown): { name: string; title: string } | { error: string } {
+  const tidy = (v: unknown) => String(v ?? "").trim().replace(/\s+/g, " ");
+  const n = tidy(name);
+  const t = tidy(title);
+  if (n.length < 2 || n.length > 100) return { error: "Sign the Net 30 agreement by typing your full name." };
+  if (t.length < 2 || t.length > 80) return { error: "Enter your title (e.g. Owner) to sign the Net 30 agreement." };
+  return { name: n, title: t };
+}
 
 /** The payment methods a dealer can choose to keep on file for auto-debit. */
 export const AUTO_DEBIT_METHODS = { card: "Credit card", ach: "ACH (bank account)" } as const;

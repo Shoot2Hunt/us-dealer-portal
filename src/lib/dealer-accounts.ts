@@ -31,7 +31,9 @@ type NewDealer = {
     autoDebitAgreedAt: Date;
     net30RequestedAt: Date | null;
     net30SignedName: string | null;
+    net30SignerTitle: string | null;
     net30AgreementVersion: string | null;
+    net30SignedAt: Date | null;
   };
 };
 
@@ -51,7 +53,8 @@ export async function createPendingDealer(r: NewDealer): Promise<"created" | "ex
       approvedBy: null,
       // Net 30 is only requested here; an admin approves it by setting net terms (Admin → Dealers).
       autoDebitMethod: r.payment.autoDebitMethod, autoDebitAgreedAt: r.payment.autoDebitAgreedAt,
-      net30RequestedAt: r.payment.net30RequestedAt, net30SignedName: r.payment.net30SignedName, net30AgreementVersion: r.payment.net30AgreementVersion,
+      net30RequestedAt: r.payment.net30RequestedAt, net30SignedName: r.payment.net30SignedName, net30SignerTitle: r.payment.net30SignerTitle,
+      net30AgreementVersion: r.payment.net30AgreementVersion, net30SignedAt: r.payment.net30SignedAt,
       preferredPaymentMethod: r.payment.autoDebitMethod,
     })
     .onConflictDoNothing()

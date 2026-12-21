@@ -116,6 +116,7 @@ export type RequestSummary = {
   autoDebitMethod: "card" | "ach";
   net30Requested: boolean;
   net30SignedName: string | null;
+  net30SignerTitle: string | null;
 };
 
 function requestDetails(r: RequestSummary): Block {
@@ -135,7 +136,7 @@ function requestDetails(r: RequestSummary): Block {
       [
         "Payment terms",
         r.net30Requested
-          ? `Net ${NET30_DAYS} requested (agreement signed by ${r.net30SignedName}). Auto-debit ${debitDaysAfterShip(NET30_DAYS)} days after each ship date, per shipment, once approved; on the ship date until then.`
+          ? `Net ${NET30_DAYS} requested (agreement signed by ${r.net30SignedName}${r.net30SignerTitle ? `, ${r.net30SignerTitle}` : ""}). Auto-debit ${debitDaysAfterShip(NET30_DAYS)} days after each ship date, per shipment, once approved; on the ship date until then.`
           : "Auto-debit on the ship date of each shipment",
       ],
       ["Message", r.message],

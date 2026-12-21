@@ -126,9 +126,14 @@ export const users = pgTable("users", {
   autoDebitAgreedAt: timestamp("auto_debit_agreed_at", { withTimezone: true }),
   /** When the dealer asked for Net 30. Approved by setting paymentTermsDays (Admin → Dealers). */
   net30RequestedAt: timestamp("net30_requested_at", { withTimezone: true }),
-  /** The full name typed to sign the Net 30 payment agreement, and which version was signed. */
+  /**
+   * The Net 30 agreement: the full name typed to sign it, the signer's title, which version
+   * was signed and when (at signup, or at checkout for a dealer given terms without signing).
+   */
   net30SignedName: text("net30_signed_name"),
+  net30SignerTitle: text("net30_signer_title"),
   net30AgreementVersion: text("net30_agreement_version"),
+  net30SignedAt: timestamp("net30_signed_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -150,9 +155,10 @@ export const accessRequests = pgTable("access_requests", {
   autoDebitMethod: text("auto_debit_method"),
   /** When they agreed to auto-debit on each shipment's ship date. */
   autoDebitAgreedAt: timestamp("auto_debit_agreed_at", { withTimezone: true }),
-  /** Asked for Net 30, signing the agreement with this name (and version) when the request was sent. */
+  /** Asked for Net 30, signing the agreement with this name, title (and version) when the request was sent. */
   net30Requested: boolean("net30_requested").notNull().default(false),
   net30SignedName: text("net30_signed_name"),
+  net30SignerTitle: text("net30_signer_title"),
   net30AgreementVersion: text("net30_agreement_version"),
   status: requestStatusEnum("status").notNull().default("pending"),
   handledBy: uuid("handled_by"),

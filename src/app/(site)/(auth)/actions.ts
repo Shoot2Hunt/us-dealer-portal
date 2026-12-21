@@ -44,7 +44,7 @@ import { isStoreKey, storeName } from "@/lib/woo/stores";
 import { claimLicenseUploads, findUnclaimedUploads } from "@/lib/license-docs";
 import { endRequestAccessSession, uploadTokenHash } from "@/lib/upload-session";
 import { createPendingDealer } from "@/lib/dealer-accounts";
-import { isAutoDebitMethod, NET30_AGREEMENT_VERSION } from "@/lib/payment-terms";
+import { isAutoDebitMethod, NET30_AGREEMENT_VERSION, parseNet30Signature } from "@/lib/payment-terms";
 
 export type FormState = { error?: string; ok?: boolean; notice?: string; existingAccount?: boolean } | undefined;
 
@@ -198,18 +198,21 @@ export async function requestAccess(_: FormState, form: FormData): Promise<FormS
   if (!isAutoDebitMethod(autoDebitMethod)) return { error: "Choose a payment method to keep on file." };
   if (form.get("autoDebitAgree") !== "on") return { error: "Agree to have your payment method auto-debited on the ship date of each shipment." };
   const net30 = form.get("net30") === "on";
-  const net30SignedName = net30 ? String(form.get("net30Signature") ?? "").trim().replace(/\s+/g, " ") : "";
+  let signature: { name: string; title: string } | null = null;
   if (net30) {
-    if (form.get("net30Agree") !== "on") return { error: "To request Net 30, agree to the Net 30 payment agreement." };
-    if (net30SignedName.length < 2 || net30SignedName.length > 100) return { error: "To request Net 30, sign the agreement by typing your full name." };
+    if (form.get("net30Agree") !== "on") return { error: "To request Net 30, agree to the Net 30 Dealer Credit Terms Agreement." };
+    const s = parseNet30Signature(form.get("net30Signature"), form.get("net30Title"));
+    if ("error" in s) return { error: `To request Net 30: ${s.error}` };
+    signature = s;
   }
   const agreedAt = new Date();
   const payment = {
     autoDebitMethod,
     autoDebitAgreedAt: agreedAt,
     net30Requested: net30,
-    net30SignedName: net30 ? net30SignedName : null,
-    net30AgreementVersion: net30 ? NET30_AGREEMENT_VERSION : null,
+    net30SignedName: signature?.name ?? null,
+    net30SignerTitle: signature?.title ?? null,
+    net30AgreementVersion: signature ? NET30_AGREEMENT_VERSION : null,
   };
 
   try {
@@ -244,7 +247,7 @@ export async function requestAccess(_: FormState, form: FormData): Promise<FormS
     // has an account is left alone; the reply doesn't say which, so it can't be used to probe.
     await createPendingDealer({
       requestId: created.id, name: r.name, email: r.email, company: r.company, phone: r.phone, fflNumber: r.fflNumber, fflExpires: r.fflExpires || null, sotExpires: r.sotExpires || null,
-      payment: { ...payment, net30RequestedAt: net30 ? agreedAt : null },
+      payment: { ...payment, net30RequestedAt: net30 ? agreedAt : null, net30SignedAt: net30 ? agreedAt : null },
     });
 
     // The request is saved. From here on, email problems are logged, not shown as a failed request.

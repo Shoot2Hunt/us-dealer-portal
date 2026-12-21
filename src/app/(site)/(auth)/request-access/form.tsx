@@ -8,7 +8,8 @@ import { PhoneInput } from "@/components/phone-input";
 import { FileField, type UploadedFile } from "@/components/file-field";
 import { EXPIRY_LIMITS, expiryProblem, type LicenseKind } from "@/lib/license-dates";
 import { writeDraftCookie, type Draft, type DraftFields, type DraftFiles } from "./draft";
-import { AUTO_DEBIT_METHODS, NET30_DAYS, NET30_DEBIT_TERMS } from "@/lib/payment-terms";
+import { AUTO_DEBIT_METHODS } from "@/lib/payment-terms";
+import { Net30AgreementFields } from "@/components/net30-agreement";
 
 const ACCEPT = "application/pdf,image/jpeg,image/png,image/webp";
 /**
@@ -25,14 +26,11 @@ export function RequestAccessForm({
   intro,
   initialDraft,
   captchaKey,
-  agreementUrl,
 }: {
   brand: string;
   intro: string;
   initialDraft: Draft;
   captchaKey: string | null;
-  /** The Net 30 payment agreement PDF, or null until it's been added to the site. */
-  agreementUrl: string | null;
 }) {
   const [state, dispatch, pending] = useActionState(requestAccess, undefined);
   // Starts from the draft cookie the server read, so a refresh keeps everything (draft.ts).
@@ -162,7 +160,7 @@ export function RequestAccessForm({
         net30={fields.net30}
         onNet30={(v) => set("net30", v)}
         company={fields.company}
-        agreementUrl={agreementUrl}
+        fflNumber={fields.fflNumber}
       />
 
       <label className="flex items-center gap-2 text-sm">
@@ -197,17 +195,15 @@ function PaymentSection({
   net30,
   onNet30,
   company,
-  agreementUrl,
+  fflNumber,
 }: {
   method: string;
   onMethod: (v: string) => void;
   net30: boolean;
   onNet30: (v: boolean) => void;
   company: string;
-  agreementUrl: string | null;
+  fflNumber: string;
 }) {
-  const today = useToday();
-  const business = company.trim() || "my business";
   return (
     <section className="space-y-3 border-t border-line pt-4">
       <div>
@@ -232,33 +228,7 @@ function PaymentSection({
         </span>
       </label>
 
-      {net30 && (
-        <div className="animate-fade-up space-y-3 rounded-md bg-panel p-3 text-sm">
-          <h3 className="font-medium">Net {NET30_DAYS} payment agreement</h3>
-          <p>
-            Net {NET30_DAYS} payment is due <strong>per shipment</strong>. {NET30_DEBIT_TERMS}
-          </p>
-          {agreementUrl && (
-            <>
-              <iframe src={agreementUrl} title={`Net ${NET30_DAYS} payment agreement`} className="h-96 w-full rounded border border-line bg-surface" />
-              <a href={agreementUrl} target="_blank" rel="noopener" className="inline-flex items-center gap-1 font-medium text-accent hover:underline">
-                <span className="icon-[lucide--file-text] h-4 w-4" aria-hidden="true" /> Open the agreement (PDF)
-              </a>
-            </>
-          )}
-          <label className="flex items-start gap-2">
-            <input type="checkbox" name="net30Agree" required className="mt-1" />
-            <span>I have read and agree to the Net {NET30_DAYS} payment agreement on behalf of {business}.</span>
-          </label>
-          <div>
-            <label className="label" htmlFor="net30Signature">Signature (type your full name)</label>
-            <input className="input font-serif italic" id="net30Signature" name="net30Signature" required minLength={2} maxLength={100} autoComplete="off" />
-            <p className="mt-1 text-xs text-muted">
-              Typing your name and sending this request signs the agreement electronically{today ? `, dated ${new Date(`${today}T12:00:00`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}` : ""}.
-            </p>
-          </div>
-        </div>
-      )}
+      {net30 && <Net30AgreementFields business={company} fflNumber={fflNumber.trim() || null} />}
 
       <label className="flex items-start gap-2 text-sm">
         <input type="checkbox" name="autoDebitAgree" required className="mt-1" />
