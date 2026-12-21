@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { and, count, desc, eq, gte, ilike, lt, or, sql, type SQL } from "drizzle-orm";
-import { db, orderLines, orders } from "@/lib/db";
+import { and, count, desc, eq, gte, ilike, inArray, lt, or, sql, type SQL } from "drizzle-orm";
+import { db, orderLines, orders, storeOrders } from "@/lib/db";
 import { requireUser } from "@/lib/auth/session";
 import { OrderStatus, orderStatusLabel } from "@/components/status";
 import { usd } from "@/lib/money";
@@ -42,6 +42,10 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
     db().select({ status: orders.status, n: count() }).from(orders).where(and(...base)).groupBy(orders.status),
     db().select({ n: count() }).from(orders).where(eq(orders.userId, user.id)),
   ]);
+  // Each brand's WooCommerce status, so shipped orders show as Shipped.
+  const sos = rows.length
+    ? await db().select({ orderId: storeOrders.orderId, wooStatus: storeOrders.wooStatus }).from(storeOrders).where(inArray(storeOrders.orderId, rows.map((r) => r.id)))
+    : [];
   const total = totals[0]?.n ?? 0;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const countOf = (s: string) => counts.find((c) => c.status === s)?.n ?? 0;
@@ -131,7 +135,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
                 <td className="px-3 py-2"><Link href={`/orders/${o.id}`} className="font-medium text-accent hover:underline">#{o.number}</Link></td>
                 <td className="px-3 py-2 text-muted">{o.createdAt.toLocaleDateString("en-US", { timeZone: "America/Denver" })}</td>
                 <td className="px-3 py-2 text-muted">{o.poNumber ?? "—"}</td>
-                <td className="px-3 py-2"><OrderStatus status={o.status} /></td>
+                <td className="px-3 py-2"><OrderStatus status={o.status} woo={sos.filter((s) => s.orderId === o.id).map((s) => s.wooStatus)} /></td>
                 <td className="px-3 py-2 text-right">{usd(Number(o.total))}</td>
               </tr>
             ))}

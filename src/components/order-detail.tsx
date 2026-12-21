@@ -13,6 +13,8 @@ const WOO_STATUS: Record<string, string> = {
   completed: "Shipped",
   cancelled: "Cancelled",
   refunded: "Refunded",
+  failed: "Failed",
+  trash: "Cancelled",
   pending: "Pending",
 };
 
@@ -34,7 +36,7 @@ export function OrderDetail({ detail, admin = false }: { detail: Detail; admin?:
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-2xl font-semibold tracking-tight">Order #{order.number}</h1>
-        <OrderStatus status={order.status} />
+        <OrderStatus status={order.status} woo={storeOrders.map((s) => s.wooStatus)} />
         <span className="text-sm text-muted">{order.createdAt.toLocaleString()}</span>
       </div>
       {pending && !admin && (

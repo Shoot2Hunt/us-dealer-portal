@@ -18,6 +18,8 @@ export type AdminOrderRow = {
   wooIds: number[];
   needsAttention: boolean;
   status: string;
+  /** Each brand's WooCommerce status (Shipped / Partly shipped). */
+  woo: (string | null)[];
   total: number;
 };
 
@@ -178,7 +180,7 @@ export function OrdersTable({ rows, canManage }: { rows: AdminOrderRow[]; canMan
                     {r.wooIds.length > 0 && <span className="block text-xs">Woo {r.wooIds.map((n) => `#${n}`).join(", ")}</span>}
                     {r.needsAttention && <span className="badge ml-1 bg-red-50 text-red-700">Needs attention</span>}
                   </td>
-                  <td className="px-3 py-2"><OrderStatus status={r.status} /></td>
+                  <td className="px-3 py-2"><OrderStatus status={r.status} woo={r.woo} /></td>
                   <td className="px-3 py-2 text-right">{usd(r.total)}</td>
                   {canManage && (
                     <td className="px-3 py-2 text-right">

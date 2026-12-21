@@ -5,6 +5,7 @@ import { getTransactionStatus, merchantByKey, voidTransaction } from "@/lib/auth
 import { setWooOrderStatus } from "@/lib/woo/orders";
 import { isStoreKey, storeName } from "@/lib/woo/stores";
 import { usd } from "@/lib/money";
+import { adminNotifyEmails, appUrl, sendEmail } from "@/lib/email";
 
 /** Payments where money was taken (or is being taken) through Authorize.net. */
 const LIVE = ["authorized", "captured", "pending_settlement"] as const;
@@ -12,8 +13,8 @@ const LIVE = ["authorized", "captured", "pending_settlement"] as const;
 const OWED = ["awaiting_check", "invoiced"] as const;
 /** Authorize.net statuses meaning the money is already back (or was never taken). */
 const ALREADY_UNDONE = new Set(["voided", "refundSettledSuccessfully", "refundPendingSettlement", "declined", "returnedItem", "expired", "couldNotVoid"]);
-/** Woo statuses that count as cancelled. */
-const WOO_DONE = new Set(["cancelled", "refunded", "failed", "trash"]);
+/** Woo statuses that count as cancelled ("trash": trashed or deleted in WooCommerce). */
+export const WOO_DONE = new Set(["cancelled", "refunded", "failed", "trash"]);
 
 export type CancelResult = { ok: boolean; done: string[]; problems: string[] };
 
@@ -97,10 +98,65 @@ export async function cancelPortalOrder(orderId: string, opts: { alreadyRefunded
 export async function cancelIfAllStoresCancelled(orderId: string) {
   const sos = await db().select().from(storeOrders).where(eq(storeOrders.orderId, orderId));
   if (!sos.length || !sos.every((s) => !s.wooOrderId || WOO_DONE.has(s.wooStatus ?? ""))) return false;
+  // Every brand's order failed in WooCommerce: Failed. Otherwise (any cancelled, refunded or trashed): Cancelled.
+  const live = sos.filter((s) => s.wooOrderId);
+  const status = live.length && live.every((s) => s.wooStatus === "failed") ? "failed" : "cancelled";
   await db()
     .update(payments)
-    .set({ status: "voided", error: "Order cancelled in WooCommerce", updatedAt: new Date() })
+    .set({ status: "voided", error: `Order ${status} in WooCommerce`, updatedAt: new Date() })
     .where(and(eq(payments.orderId, orderId), inArray(payments.status, [...OWED])));
-  await db().update(orders).set({ status: "cancelled", invoiceOpen: false }).where(eq(orders.id, orderId));
+  await db().update(orders).set({ status, invoiceOpen: false }).where(eq(orders.id, orderId));
   return true;
+}
+
+/**
+ * From the Woo webhook, after a brand's WooCommerce status was copied to store_orders:
+ *   - Cancelled, refunded, failed or trashed: once every brand is, the portal order is
+ *     Cancelled (or Failed), and unpaid amounts are dropped (cancelIfAllStoresCancelled).
+ *     Card/ACH money isn't touched: the admins are emailed to void or refund it.
+ *   - Reopened in WooCommerce after the portal order was cancelled: its payments were already
+ *     voided, so it isn't reopened automatically; the admins are emailed to sort it out.
+ * Shipped (Completed) and the other statuses show per brand on the order, and as Shipped or
+ * Partly shipped on the order lists (fulfilmentStatus in src/components/status.tsx).
+ */
+export async function applyWooStatus(orderId: string, storeKey: string, wooOrderId: number, before: string | null, after: string) {
+  if (before === after) return;
+  const [order] = await db().select().from(orders).where(eq(orders.id, orderId));
+  if (!order) return;
+  const brand = isStoreKey(storeKey) ? storeName(storeKey) : storeKey;
+
+  if (WOO_DONE.has(after)) {
+    if (["cancelled", "failed"].includes(order.status)) return;
+    if (!(await cancelIfAllStoresCancelled(orderId))) return;
+    // Money taken through Authorize.net isn't voided from a webhook: list it for the admins.
+    const ps = await db().select().from(payments).where(eq(payments.orderId, orderId));
+    const held = ps.filter((p) => (LIVE as readonly string[]).includes(p.status) || p.status === "settled");
+    if (held.length) {
+      await sendEmail({
+        kind: "order.woo_cancelled",
+        to: await adminNotifyEmails(),
+        subject: `Action needed: order #${order.number} was cancelled in WooCommerce`,
+        text: [
+          `${brand} WooCommerce order #${wooOrderId} is now "${after}", so portal order #${order.number} was marked cancelled.`,
+          `These payments still hold the dealer's money. Void or refund them in Authorize.net, or use Cancel on the order page (it voids what it can):`,
+          ...held.map((p) => `- ${p.method === "ach" ? "ACH" : "Card"} ${usd(Number(p.amount) + Number(p.fee))} (${p.status})${p.transId ? `, transaction ${p.transId}` : ""}`),
+          appUrl(`/admin/orders/${orderId}`),
+        ].join("\n"),
+      });
+    }
+    return;
+  }
+
+  if (before && WOO_DONE.has(before) && ["cancelled", "failed"].includes(order.status)) {
+    await sendEmail({
+      kind: "order.woo_reopened",
+      to: await adminNotifyEmails(),
+      subject: `Check order #${order.number}: reopened in WooCommerce`,
+      text: [
+        `${brand} WooCommerce order #${wooOrderId} went from "${before}" to "${after}", but portal order #${order.number} is ${order.status}.`,
+        "Its payments were voided when it was cancelled, so the portal didn't reopen it. If it should ship, have the dealer place it again, or cancel it in WooCommerce again.",
+        appUrl(`/admin/orders/${orderId}`),
+      ].join("\n\n"),
+    });
+  }
 }

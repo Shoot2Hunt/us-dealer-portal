@@ -5,7 +5,7 @@ import { getStore, isStoreKey, type StoreKey } from "@/lib/woo/stores";
 import { verifyWooSignature } from "@/lib/woo/webhook";
 import { markWebhook, refreshProduct, removeProduct } from "@/lib/woo/sync";
 import { trackingFromOrder } from "@/lib/woo/orders";
-import { cancelIfAllStoresCancelled } from "@/lib/cancel-order";
+import { applyWooStatus, WOO_DONE } from "@/lib/cancel-order";
 import { syncOrderFromWoo } from "@/lib/woo/order-sync";
 import type { WooOrder } from "@/lib/woo/client";
 
@@ -71,22 +71,32 @@ async function handle(storeKey: StoreKey, topic: string | null, body: Record<str
 
   if (resource === "order") {
     const order = body as unknown as WooOrder;
+    const wooOrderId = Number(order.id);
+    if (!wooOrderId) return;
+    // order.deleted (trashed or deleted for good) sends only the id.
+    const deleted = event === "deleted";
+    const status = deleted ? "trash" : order.status;
+
     // Stock changed: refresh every product in the order.
     const ids = new Set(order.line_items?.map((l) => l.product_id).filter(Boolean));
     for (const id of ids) await refreshProduct(storeKey, id);
 
-    // If this is one of our portal orders, mirror its status and tracking.
-    const isPortal = order.meta_data?.some((m) => m.key === "_dealer_portal_order_id");
-    if (isPortal) {
-      const [so] = await db()
-        .update(storeOrders)
-        .set({ wooStatus: order.status, tracking: trackingFromOrder(order), updatedAt: new Date() })
-        .where(and(eq(storeOrders.store, storeKey), eq(storeOrders.wooOrderId, order.id)))
-        .returning({ orderId: storeOrders.orderId });
-      // Cancelled in WooCommerce: once every brand has cancelled, so is the portal order.
-      if (so && ["cancelled", "refunded", "failed", "trash"].includes(order.status)) await cancelIfAllStoresCancelled(so.orderId);
-      // Staff edits (items, prices, shipping address, PO) are copied to the portal order.
-      else if (so) await syncOrderFromWoo(storeKey, order);
-    }
+    // One of our portal orders? Found by its WooCommerce order number in store_orders. (Not by
+    // the _dealer_portal_order_id meta: the REST API, and so webhooks, leave out meta keys
+    // starting with "_", so that check never matched.)
+    const [so] = await db()
+      .select({ id: storeOrders.id, orderId: storeOrders.orderId, wooStatus: storeOrders.wooStatus })
+      .from(storeOrders)
+      .where(and(eq(storeOrders.store, storeKey), eq(storeOrders.wooOrderId, wooOrderId)));
+    if (!so || !status) return;
+
+    // Mirror this brand's status (and tracking) on the portal order.
+    await db()
+      .update(storeOrders)
+      .set({ wooStatus: status, ...(deleted ? {} : { tracking: trackingFromOrder(order) }), updatedAt: new Date() })
+      .where(eq(storeOrders.id, so.id));
+    await applyWooStatus(so.orderId, storeKey, wooOrderId, so.wooStatus, status);
+    // Staff edits (items, prices, shipping address, PO) are copied to the portal order.
+    if (!deleted && !WOO_DONE.has(status)) await syncOrderFromWoo(storeKey, order);
   }
 }

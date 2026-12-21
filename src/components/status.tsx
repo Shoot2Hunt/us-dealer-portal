@@ -21,8 +21,25 @@ const PAYMENT: Record<string, string> = {
   superseded: "Paid another way",
 };
 
-export function OrderStatus({ status }: { status: string }) {
-  const [label, cls] = ORDER[status] ?? [status, "bg-panel text-muted"];
+/** Woo statuses meaning a brand's part won't ship (cancelled, refunded, failed, trashed). */
+const WOO_DROPPED = new Set(["cancelled", "refunded", "failed", "trash"]);
+
+/**
+ * A processing order's progress from the brands' WooCommerce statuses: "Shipped" once every
+ * brand still in the order has marked theirs Completed, "Partly shipped" when some have.
+ * Null otherwise (the portal status says it all).
+ */
+export function fulfilmentStatus(status: string, wooStatuses: (string | null)[] | undefined): [string, string] | null {
+  if (status !== "processing" || !wooStatuses?.length) return null;
+  const live = wooStatuses.filter((s) => !WOO_DROPPED.has(s ?? ""));
+  const shipped = live.filter((s) => s === "completed").length;
+  if (!shipped) return null;
+  return shipped === live.length ? ["Shipped", "bg-emerald-100 text-emerald-800"] : ["Partly shipped", "bg-teal-50 text-teal-800"];
+}
+
+/** `woo`: each brand's WooCommerce status, so a shipped order shows as Shipped. */
+export function OrderStatus({ status, woo }: { status: string; woo?: (string | null)[] }) {
+  const [label, cls] = fulfilmentStatus(status, woo) ?? ORDER[status] ?? [status, "bg-panel text-muted"];
   return <span className={`badge ${cls}`}>{label}</span>;
 }
 

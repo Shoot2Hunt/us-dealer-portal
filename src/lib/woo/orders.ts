@@ -221,7 +221,7 @@ export async function addOrderNote(storeKey: StoreKey, wooOrderId: number, note:
 
 /** Read tracking numbers saved by the common "Shipment Tracking" plugins, if any. */
 export function trackingFromOrder(order: WooOrder): string | null {
-  const meta = order.meta_data.find((m) => m.key === "_wc_shipment_tracking_items");
+  const meta = order.meta_data?.find((m) => m.key === "_wc_shipment_tracking_items");
   if (!Array.isArray(meta?.value)) return null;
   const items = meta.value as { tracking_provider?: string; custom_tracking_provider?: string; tracking_number?: string }[];
   const text = items

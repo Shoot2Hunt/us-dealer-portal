@@ -78,6 +78,7 @@ export default async function AdminOrdersPage({ searchParams }: PageProps<"/admi
       wooIds: mine.filter((s) => s.wooOrderId).map((s) => s.wooOrderId!),
       needsAttention: mine.some((s) => s.error),
       status: order.status,
+      woo: mine.map((s) => s.wooStatus),
       total: Number(order.total),
     };
   });
