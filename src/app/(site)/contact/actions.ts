@@ -89,7 +89,7 @@ export async function sendContactMessage(_: ContactState, form: FormData): Promi
   }
 
   // Email whoever handles messages, even if saving failed.
-  const to = [...new Set([...(await adminNotifyEmails()), settings.supportEmail].filter((x): x is string => Boolean(x)))];
+  const to = await adminNotifyEmails();
   let emailed = false;
   if (to.length) {
     const topic = CONTACT_TOPICS.find((t) => t.value === m.topic)?.title ?? m.topic;
@@ -117,7 +117,7 @@ export async function sendContactMessage(_: ContactState, form: FormData): Promi
   }
 
   if (!savedId && !emailed) {
-    reportError("contact form", "Message could not be saved or emailed: check DATABASE_URL and/or set ADMIN_NOTIFY_EMAIL");
+    reportError("contact form", "Message could not be saved or emailed: check DATABASE_URL and the email provider");
     return { error: `We couldn't send your message right now.${settings.supportEmail ? ` Please email ${settings.supportEmail} instead.` : " Please try again later."}` };
   }
   return { ok: true };

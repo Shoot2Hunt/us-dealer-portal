@@ -4,7 +4,8 @@ import { requireCapability } from "@/lib/auth/session";
 import { allBrands } from "@/lib/auth/roles";
 import { getBrands } from "@/sanity/content";
 import { storeName, STORES } from "@/lib/woo/stores";
-import { LISTING_LABEL, LISTING_VIEWS, listProducts, parseProductFilters } from "@/lib/product-listings";
+import { LISTING_LABEL, LISTING_VIEWS, listCategories, listProducts, parseProductFilters } from "@/lib/product-listings";
+import { categoryLabel } from "../../inventory/filters";
 import { ProductsTable, type ProductRow } from "./products-table";
 
 export const metadata = { title: "Products" };
@@ -22,7 +23,7 @@ export default async function AdminProductsPage({ searchParams }: PageProps<"/ad
   const f = parseProductFilters(admin, get, "all");
   const page = Math.max(1, Number(get("page")) || 1);
 
-  const [{ rows, counts, total }, brands] = await Promise.all([listProducts(f, page, PAGE_SIZE), getBrands()]);
+  const [{ rows, counts, total }, brands, categories] = await Promise.all([listProducts(f, page, PAGE_SIZE), getBrands(), listCategories(f.brand)]);
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const brandName = (key: string) => brands.find((b) => b.storeKey === key)?.name ?? storeName(key);
   // Only brands this admin manages.
@@ -30,14 +31,14 @@ export default async function AdminProductsPage({ searchParams }: PageProps<"/ad
 
   const data: ProductRow[] = rows.map((r) => ({ ...r, brandName: brandName(r.store) }));
   /** The filters as sent to the bulk action ("select all N matching"). */
-  const filters = { view: f.view, q: f.q, stock: f.stock, brand: everyBrand ? f.brand : "" };
+  const filters = { view: f.view, q: f.q, stock: f.stock, brand: everyBrand ? f.brand : "", category: f.category };
 
   const href = (patch: Record<string, string>) => {
     const p = new URLSearchParams();
     for (const [k, v] of Object.entries({ ...filters, ...patch })) if (v) p.set(k, v);
     return `/admin/products?${p}`;
   };
-  const filtered = Boolean(f.q || f.stock || (everyBrand && f.brand));
+  const filtered = Boolean(f.q || f.stock || f.category || (everyBrand && f.brand));
 
   return (
     <div className="space-y-4">
@@ -78,7 +79,7 @@ export default async function AdminProductsPage({ searchParams }: PageProps<"/ad
           <label className="label" htmlFor="q">Search</label>
           <div className="relative">
             <span className="icon-[lucide--search] pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden="true" />
-            <input id="q" name="q" defaultValue={f.q} className="input pl-9" placeholder="Product name or SKU" />
+            <input id="q" name="q" defaultValue={f.q} className="input pl-9" placeholder="Product name, SKU or category" />
           </div>
         </div>
         {everyBrand && MULTI_BRAND && (
@@ -87,6 +88,18 @@ export default async function AdminProductsPage({ searchParams }: PageProps<"/ad
             <select id="brand" name="brand" defaultValue={f.brand} className="input">
               <option value="">All brands</option>
               {STORES.map((s) => <option key={s.key} value={s.key}>{brandName(s.key)}</option>)}
+            </select>
+          </div>
+        )}
+        {(categories.length > 0 || f.category) && (
+          <div>
+            <label className="label" htmlFor="category">Category</label>
+            <select id="category" name="category" defaultValue={f.category} className="input">
+              <option value="">All categories</option>
+              {/* A category from an old link that no product has any more stays selectable. */}
+              {(categories.includes(f.category) || !f.category ? categories : [f.category, ...categories]).map((c) => (
+                <option key={c} value={c}>{categoryLabel(c)}</option>
+              ))}
             </select>
           </div>
         )}
@@ -99,7 +112,7 @@ export default async function AdminProductsPage({ searchParams }: PageProps<"/ad
           </select>
         </div>
         <button className="btn">Search</button>
-        {filtered && <Link href={href({ q: "", stock: "", brand: "" })} className="btn-ghost">Clear</Link>}
+        {filtered && <Link href={href({ q: "", stock: "", brand: "", category: "" })} className="btn-ghost">Clear</Link>}
       </form>
 
       <nav className="flex flex-wrap gap-2 text-sm" aria-label="Filter by dealer status">

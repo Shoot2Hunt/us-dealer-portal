@@ -27,7 +27,8 @@ import { checkSecondFactor } from "@/lib/auth/two-factor";
 import { passwordProblem } from "@/lib/auth/password-policy";
 import { clearLoginFailures, lockedMinutes, lockoutMessage, recordLoginFailure } from "@/lib/auth/throttle";
 import { clientKey, rateLimit, tooManyMessage } from "@/lib/rate-limit";
-import { adminNotifyEmails, appUrl, sendEmail } from "@/lib/email";
+import { appUrl, sendEmail } from "@/lib/email";
+import { BRANDING } from "@/lib/branding";
 import {
   accessRequestCopy,
   accessRequestToAdmins,
@@ -250,13 +251,8 @@ export async function requestAccess(_: FormState, form: FormData): Promise<FormS
     const brand = (await getBrands()).find((b) => b.storeKey === r.brandSlug);
     const summary: RequestSummary = { ...r, ...payment, brandName: brand?.name ?? storeName(r.brandSlug), files };
 
-    // The brand's own contacts plus the portal admins (ADMIN_NOTIFY_EMAIL, else admins and super admins).
-    const notify = [...new Set([...(brand?.notificationEmails ?? []), ...(await adminNotifyEmails())])];
-    if (notify.length) {
-      await sendEmail({ to: notify, kind: "access_request.admin", ...(await accessRequestToAdmins(summary)), replyTo: r.email });
-    } else {
-      reportError("access request", `No one to notify for ${r.brandSlug}: add notification emails to the brand in Sanity, set ADMIN_NOTIFY_EMAIL, or add a super admin`);
-    }
+    // Access requests always go to one person (BRANDING.accessRequestEmail).
+    await sendEmail({ to: BRANDING.accessRequestEmail, kind: "access_request.admin", ...(await accessRequestToAdmins(summary)), replyTo: r.email });
 
     if (wantsCopy) {
       const sent = await sendEmail({ to: r.email, kind: "access_request.copy", ...(await accessRequestCopy(summary)) });

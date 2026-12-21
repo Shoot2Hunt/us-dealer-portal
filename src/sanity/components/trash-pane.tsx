@@ -37,8 +37,8 @@ type Confirm = { kind: "empty" } | { kind: "delete"; ids: string[] };
 export const TRASH_CHILD = "trash";
 
 /**
- * "Trash · 3" at the bottom of a Studio list: opens that list's deleted items in the next pane.
- * The count follows deletes, restores and empties made anywhere in this Studio tab.
+ * The Trash button beside a Studio list's "New" button: opens that list's deleted items in the
+ * next pane. Its count follows deletes, restores and empties made anywhere in this Studio tab.
  */
 export function TrashLink({ kind, selected }: { kind: string; selected: boolean }) {
   const { ChildLink } = usePaneRouter();
@@ -53,19 +53,12 @@ export function TrashLink({ kind, selected }: { kind: string; selected: boolean 
   }, [load]);
   api.useDataChanged(api.TRASH, load);
 
+  const label = count ? `Trash (${count} ${count === 1 ? "item" : "items"})` : "Trash";
   return (
     <div className="dp-trash-link">
-      {/* Stays at the bottom of the pane, however long the list. */}
-      <style>{`.dp-trash-link { position: sticky; bottom: 0; z-index: 1; margin-top: auto; }
-.dp-trash-link > a { display: block; color: inherit; text-decoration: none; border-radius: 4px; }`}</style>
+      <style>{`.dp-trash-link > a { display: block; color: inherit; text-decoration: none; }`}</style>
       <ChildLink childId={TRASH_CHILD}>
-        <Card padding={3} radius={2} tone={selected ? "primary" : "default"} pressed={selected} selected={selected} style={{ borderTop: "1px solid var(--card-border-color)" }}>
-          <Flex align="center" gap={3}>
-            <Text size={1} muted><TrashIcon /></Text>
-            <Box flex={1}><Text size={1} muted>Trash</Text></Box>
-            {!!count && <Badge fontSize={0}>{count}</Badge>}
-          </Flex>
-        </Card>
+        <Button as="span" icon={TrashIcon} text={count ? String(count) : undefined} mode="ghost" selected={selected} fontSize={1} title={label} aria-label={label} />
       </ChildLink>
     </div>
   );

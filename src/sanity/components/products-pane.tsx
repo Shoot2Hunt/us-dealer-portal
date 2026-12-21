@@ -6,6 +6,7 @@ import { useClient } from "sanity";
 import { usePaneRouter } from "sanity/structure";
 import { SearchIcon } from "@sanity/icons/Search";
 import type { CatalogPage, CatalogRow } from "@/app/api/admin/catalog/route";
+import { categoryLabel } from "@/app/(site)/(portal)/inventory/filters";
 import { BRANDS } from "../../lib/brands";
 import * as api from "../data/api";
 import { newProductSettingsId } from "../data/panes";
@@ -82,6 +83,7 @@ export function ProductsPane(props: { childItemId?: string }) {
   const [q, setQ] = useState("");
   const [debouncedQ, setDebouncedQ] = useState("");
   const [brand, setBrand] = useState("");
+  const [category, setCategory] = useState("");
   const [stock, setStock] = useState<"any" | "in" | "out" | "backorder">("any");
   const [settings, setSettings] = useState<SettingsFilter>("all");
   const [page, setPage] = useState(1);
@@ -113,7 +115,7 @@ export function ProductsPane(props: { childItemId?: string }) {
           method: "POST",
           credentials: "same-origin",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ q: debouncedQ || undefined, brand: brand || undefined, stock, keys: keysKey ? keysKey.split("|") : keys, page }),
+          body: JSON.stringify({ q: debouncedQ || undefined, brand: brand || undefined, category: category || undefined, stock, keys: keysKey ? keysKey.split("|") : keys, page }),
         });
         if (cancelled) return;
         if (res.status === 401 || res.status === 403) return setState("signin");
@@ -129,7 +131,7 @@ export function ProductsPane(props: { childItemId?: string }) {
     };
     // `keys` is represented by keysKey.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [debouncedQ, brand, stock, keysKey, settings, page, overrides === null]);
+  }, [debouncedQ, brand, category, stock, keysKey, settings, page, overrides === null]);
 
   async function createBrands() {
     setCreatingBrands(true);
@@ -166,12 +168,26 @@ export function ProductsPane(props: { childItemId?: string }) {
         </Card>
       )}
 
-      <TextInput icon={SearchIcon} fontSize={1} placeholder="Search name or SKU…" value={q} onChange={(e) => setFilter(setQ)(e.currentTarget.value)} />
+      <TextInput icon={SearchIcon} fontSize={1} placeholder="Search name, SKU or category…" value={q} onChange={(e) => setFilter(setQ)(e.currentTarget.value)} />
       <Flex gap={2} wrap="wrap">
         <Box flex={1} style={{ minWidth: 140 }}>
-          <Select fontSize={1} value={brand} onChange={(e) => setFilter(setBrand)(e.currentTarget.value)}>
+          <Select
+            fontSize={1}
+            value={brand}
+            onChange={(e) => {
+              // Another brand has other categories: start that list fresh.
+              setCategory("");
+              setFilter(setBrand)(e.currentTarget.value);
+            }}
+          >
             <option value="">All brands</option>
             {(data?.stores ?? BRANDS).map((b) => <option key={b.key} value={b.key}>{b.name}</option>)}
+          </Select>
+        </Box>
+        <Box flex={1} style={{ minWidth: 140 }}>
+          <Select fontSize={1} value={category} onChange={(e) => setFilter(setCategory)(e.currentTarget.value)}>
+            <option value="">All categories</option>
+            {(data?.categories ?? []).map((c) => <option key={c} value={c}>{categoryLabel(c)}</option>)}
           </Select>
         </Box>
         <Box flex={1} style={{ minWidth: 120 }}>
@@ -274,6 +290,7 @@ function ProductRow({ row, override, selectedId }: { row: CatalogRow; override?:
             {override?.hidden && <Badge tone="critical" fontSize={0}>Hidden</Badge>}
             {override?.featured && <Badge tone="primary" fontSize={0}>Featured</Badge>}
             {onSale && <Badge tone="critical" fontSize={0}>Sale</Badge>}
+            {row.categories.map((c) => <Badge key={c} tone="default" fontSize={0}>{categoryLabel(c)}</Badge>)}
           </Flex>
         </Stack>
         <Stack gap={2} style={{ textAlign: "right", flexShrink: 0 }}>

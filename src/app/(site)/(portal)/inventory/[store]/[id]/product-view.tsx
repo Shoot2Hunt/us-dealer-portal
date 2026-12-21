@@ -227,7 +227,7 @@ function Price({ variant }: { variant: ProductVariant }) {
   const saving = dealerPrice !== null && compareAtPrice ? Math.round((1 - dealerPrice / compareAtPrice) * 100) : 0;
   const offRetail = dealerPrice !== null && retailPrice ? Math.round((1 - dealerPrice / retailPrice) * 100) : 0;
   return (
-    <div className={`relative overflow-hidden rounded-xl border p-4 ${onSale ? "border-red-200 bg-linear-to-br from-white to-red-50" : "border-line bg-linear-to-br from-white to-accent-soft/50"}`}>
+    <div className={`relative overflow-hidden rounded-xl border p-4 ${onSale ? "border-red-200 bg-linear-to-br from-white to-red-50" : "border-line bg-linear-to-br from-white to-accent-soft/50"} dark:bg-panel dark:bg-none`}>
       {onSale && (
         <span key={`sale-${variant.id}`} className="absolute right-3 top-3 inline-flex animate-pop-in items-center gap-1 rounded-full bg-red-600 px-2.5 py-1 text-xs font-bold uppercase tracking-wide text-white shadow-sm shadow-red-600/30">
           <span className="icon-[lucide--badge-percent] h-3.5 w-3.5" aria-hidden="true" /> {priceReason?.kind === "promotion" ? "Promo" : "Sale"}

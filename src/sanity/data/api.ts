@@ -91,3 +91,7 @@ export function useDataChanged(collection: string, fn: () => void) {
     };
   }, [collection, fn]);
 }
+
+/** One action on many records: "delete" (to the trash) or one of the collection's `bulk` change ids. */
+export const bulkRecords = (collection: string, ids: string[], action: string) =>
+  call<{ results: TrashResult[] }>("POST", `${base(collection)}/bulk`, { ids, action });

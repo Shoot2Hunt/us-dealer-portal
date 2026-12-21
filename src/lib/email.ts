@@ -1,6 +1,7 @@
 import "server-only";
-import { and, eq, inArray } from "drizzle-orm";
-import { db, emailLog, users } from "@/lib/db";
+import { eq } from "drizzle-orm";
+import { db, emailLog } from "@/lib/db";
+import { BRANDING } from "@/lib/branding";
 import { errorMessage, reportError } from "@/lib/errors";
 
 export type EmailMessage = {
@@ -195,24 +196,9 @@ export function appUrl(path = "") {
 }
 
 /**
- * Who gets admin alerts (new access requests, orders that need attention, payments):
- * ADMIN_NOTIFY_EMAIL (one address, or several separated by commas), else every active admin
- * and super admin (they handle requests for every brand), so alerts never silently go nowhere.
+ * Who gets staff alerts (orders that need approval, payment and sync problems, contact form
+ * messages): always BRANDING.staffEmail. Access requests go to BRANDING.accessRequestEmail.
  */
 export async function adminNotifyEmails(): Promise<string[]> {
-  const configured = (process.env.ADMIN_NOTIFY_EMAIL ?? "")
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
-  if (configured.length) return configured;
-  try {
-    const rows = await db()
-      .select({ email: users.email })
-      .from(users)
-      .where(and(inArray(users.role, ["admin", "super_admin"]), eq(users.status, "active")));
-    return rows.map((r) => r.email);
-  } catch (err) {
-    reportError("admin notify emails", err);
-    return [];
-  }
+  return [BRANDING.staffEmail];
 }

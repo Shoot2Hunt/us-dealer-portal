@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Badge, Box, Button, Card, Container, Flex, Grid, Heading, Spinner, Stack, Text, TextInput } from "@sanity/ui";
+import { Badge, Box, Button, Card, Checkbox, Container, Flex, Grid, Heading, Spinner, Stack, Text, TextInput } from "@sanity/ui";
 import { useToast } from "@sanity/ui/toast";
 import { usePaneRouter } from "sanity/structure";
 import { AddIcon } from "@sanity/icons/Add";
@@ -14,6 +14,7 @@ import { TRASH_DAYS } from "../../lib/trash-shared";
 import * as api from "./api";
 import { FieldInput, FieldStyles } from "./fields";
 import { TRASH_CHILD, TrashLink } from "../components/trash-pane";
+import { BulkBar, outcome, useSelection } from "../components/bulk-bar";
 
 /**
  * Studio panes for the data kept in Postgres (src/lib/admin-data/defs.ts): a list, one
@@ -41,8 +42,8 @@ function useDef(options?: Record<string, unknown>): CollectionDef | null {
 // ---------------------------------------------------------------- List
 
 const LIST_STYLES = `
-.dp-row > a { display: block; color: inherit; text-decoration: none; border-radius: 4px; cursor: pointer; }
-.dp-row > a:hover [data-ui="Card"] { background: var(--card-muted-bg-color, rgba(127,127,127,.08)); }
+.dp-row a { display: block; color: inherit; text-decoration: none; border-radius: 4px; cursor: pointer; }
+.dp-row a:hover [data-ui="Card"] { background: var(--card-muted-bg-color, rgba(127,127,127,.08)); }
 .dp-new > a { text-decoration: none; }
 `;
 
@@ -80,17 +81,43 @@ export function DataListPane(props: PaneProps) {
     return byFilter.filter((r) => fields.some((f) => String(r[f] ?? "").toLowerCase().includes(q)));
   }, [records, def, filter, query]);
 
+  // Bulk actions: tick rows, then turn on/off, mark as…, or move them to the trash.
+  const shownIds = useMemo(() => shown?.map((r) => String(r.id)) ?? [], [shown]);
+  const selection = useSelection(shownIds);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const toast = useToast();
+  const bulkable = !!def && (!!def.canDelete || !!def.bulk?.length);
+
+  async function runBulk(action: string, ids: string[]) {
+    if (!def || !ids.length) return;
+    setBulkBusy(true);
+    const r = await api.bulkRecords(def.key, ids, action);
+    setBulkBusy(false);
+    if (!r.ok) {
+      toast.push({ status: "error", title: "Couldn't do that", description: r.error });
+      return;
+    }
+    const { done, failed } = outcome(r.data.results);
+    const label = action === "delete" ? "moved to trash" : (def.bulk?.find((a) => a.id === action)?.title.toLowerCase() ?? "updated");
+    const noun = (n: number) => `${n} ${n === 1 ? def.singular.toLowerCase() : def.title.toLowerCase()}`;
+    if (done) toast.push({ status: "success", title: action === "delete" ? `${noun(done)} moved to trash` : `${label[0]!.toUpperCase()}${label.slice(1)}: ${noun(done)}` });
+    if (failed.length) toast.push({ status: "error", title: `${noun(failed.length)} couldn't be changed`, description: failed[0]!.error });
+    // Keep only the ones that failed ticked, so they can be tried again.
+    selection.setSelected(new Set(failed.map((f) => f.id)));
+    api.announceChange(def.key);
+    if (action === "delete") api.announceTrashChange();
+  }
+
   if (!def) return <Box padding={4}><Text size={1}>Unknown list.</Text></Box>;
 
   return (
-    <Stack gap={2} padding={2} style={{ minHeight: "100%" }}>
+    <Stack gap={2} padding={2}>
       <style>{LIST_STYLES}</style>
       <Flex gap={2}>
-        {def.search && (
-          <Box flex={1}>
-            <TextInput icon={SearchIcon} fontSize={1} placeholder="Search…" value={query} onChange={(e) => setQuery(e.currentTarget.value)} />
-          </Box>
-        )}
+        <Box flex={1}>
+          {def.search && <TextInput icon={SearchIcon} fontSize={1} placeholder="Search…" value={query} onChange={(e) => setQuery(e.currentTarget.value)} />}
+        </Box>
+        {def.canDelete && <TrashLink kind={def.key} selected={props.childItemId === TRASH_CHILD} />}
         {def.canCreate && (
           <div className="dp-new">
             <ChildLink childId="new">
@@ -103,28 +130,46 @@ export function DataListPane(props: PaneProps) {
       {error && (error.startsWith("Sign in") ? <SignIn message={error} /> : <Card padding={3} tone="critical" radius={2}><Text size={1}>{error}</Text></Card>)}
       {!shown && !error && <Flex justify="center" padding={4}><Spinner muted /></Flex>}
       {shown?.length === 0 && <Box padding={3}><Text size={1} muted>{query ? "Nothing matches." : (emptyText ?? `No ${def.title.toLowerCase()} yet.`)}</Text></Box>}
+      {bulkable && (
+        <BulkBar
+          ids={shownIds}
+          selection={selection}
+          noun={(n) => (n === 1 ? def.singular.toLowerCase() : def.title.toLowerCase())}
+          actions={def.bulk}
+          canDelete={!!def.canDelete}
+          busy={bulkBusy}
+          onAction={runBulk}
+        />
+      )}
       {shown && shown.length > 0 && (
         <Stack gap={1}>
           {shown.map((r) => {
             const id = String(r.id);
             const view = def.row?.(r) ?? { title: id };
             const selected = props.childItemId === id;
+            const ticked = selection.selected.has(id);
             return (
-              <div className="dp-row" key={id}>
-                <ChildLink childId={id}>
-                  <Card padding={3} radius={2} tone={selected ? "primary" : "default"} pressed={selected} selected={selected} style={{ opacity: view.muted ? 0.6 : 1 }}>
-                    <Stack gap={2}>
-                      <Text size={1} weight="semibold" textOverflow="ellipsis">{view.title}</Text>
-                      {view.subtitle && <Text size={0} muted textOverflow="ellipsis">{view.subtitle}</Text>}
-                    </Stack>
-                  </Card>
-                </ChildLink>
-              </div>
+              <Flex className="dp-row" key={id} align="center" gap={2}>
+                {bulkable && (
+                  <Box paddingLeft={2}>
+                    <Checkbox checked={ticked} disabled={bulkBusy} onChange={() => selection.toggle(id)} aria-label={`Select ${view.title}`} />
+                  </Box>
+                )}
+                <Box flex={1} style={{ minWidth: 0 }}>
+                  <ChildLink childId={id}>
+                    <Card padding={3} radius={2} tone={selected || ticked ? "primary" : "default"} pressed={selected} selected={selected} style={{ opacity: view.muted ? 0.6 : 1 }}>
+                      <Stack gap={2}>
+                        <Text size={1} weight="semibold" textOverflow="ellipsis">{view.title}</Text>
+                        {view.subtitle && <Text size={0} muted textOverflow="ellipsis">{view.subtitle}</Text>}
+                      </Stack>
+                    </Card>
+                  </ChildLink>
+                </Box>
+              </Flex>
             );
           })}
         </Stack>
       )}
-      {def.canDelete && <TrashLink kind={def.key} selected={props.childItemId === TRASH_CHILD} />}
     </Stack>
   );
 }

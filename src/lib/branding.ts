@@ -12,6 +12,10 @@ export const BRANDING = {
   portalName: "Unknown Suppressors Dealer Portal",
   /** Default support address: shown on the sign-in page, the footer and at the bottom of every email. */
   supportEmail: "sales@unknownsuppressors.com",
+  /** Every email meant for staff: orders to approve, payment and sync problems, contact form messages. */
+  staffEmail: "customerservice@unknownoutdoors.com",
+  /** New dealer access requests. */
+  accessRequestEmail: "cory@unknownoutdoors.com",
   /** Round logo (red K on white, already cut to a circle): the header and the email footer. */
   roundLogo: "/brands/unknown-suppressors-round.png",
   /** Wordmark, light on dark: the sign-in page. */

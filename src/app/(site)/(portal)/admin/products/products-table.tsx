@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { startTransition, useActionState, useState } from "react";
 import { usd } from "@/lib/money";
+import { categoryLabel } from "../../inventory/filters";
 import { setListingAction } from "./actions";
 
 /** Mirrors ListingRow in src/lib/product-listings.ts (that file is server-only). */
@@ -14,6 +15,8 @@ export type ProductRow = {
   imageUrl: string | null;
   permalink: string | null;
   skus: string[];
+  /** WooCommerce category slugs. */
+  categories: string[];
   variants: number;
   minPrice: number | null;
   maxPrice: number | null;
@@ -146,6 +149,13 @@ export function ProductsTable({ rows, total, filters }: { rows: ProductRow[]; to
                           {r.skus.length ? `SKU ${r.skus.slice(0, 3).join(", ")}${r.skus.length > 3 ? ` +${r.skus.length - 3}` : ""}` : "No SKU"}
                           {r.variants > 0 && ` · ${r.variants} variation${r.variants === 1 ? "" : "s"}`}
                         </span>
+                        {r.categories.length > 0 && (
+                          <span className="mt-1 flex flex-wrap gap-1">
+                            {r.categories.map((c) => (
+                              <span key={c} className="rounded-full border border-line bg-panel px-2 py-0.5 text-[11px] text-muted">{categoryLabel(c)}</span>
+                            ))}
+                          </span>
+                        )}
                       </span>
                     </label>
                   </td>

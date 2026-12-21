@@ -47,6 +47,8 @@ export type Field = Base &
 
 export type Section = { title?: string; description?: string; fields: Field[] };
 export type RowView = { title: string; subtitle?: string; muted?: boolean; badges?: { text: string; tone: "positive" | "caution" | "critical" | "primary" | "default" }[] };
+/** A change bulk actions apply to every selected record: these values, over what each already has. */
+export type BulkAction = { id: string; title: string; values: Values };
 
 export type CollectionDef = {
   key: string;
@@ -62,6 +64,8 @@ export type CollectionDef = {
   canCreate?: boolean;
   canDuplicate?: boolean;
   canDelete?: boolean;
+  /** Changes that can be made to many records at once from the list (Studio bulk actions). */
+  bulk?: BulkAction[];
   /** For "keyed": the rows that exist (others can't be created). */
   fixedIds?: { id: string; title: string }[];
   /** Cross-field checks: field name → message. */
@@ -104,6 +108,12 @@ const endsAfterStarts = (start: string, end: string) => (v: Values) => {
 };
 
 const usd = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
+
+/** Turn on / turn off, for lists with an `active` switch. */
+const ON_OFF: BulkAction[] = [
+  { id: "on", title: "Turn on", values: { active: true } },
+  { id: "off", title: "Turn off", values: { active: false } },
+];
 const brandName = (key: unknown) => BRANDS.find((b) => b.key === key)?.name ?? String(key ?? "");
 const day = (iso: unknown) => (typeof iso === "string" ? new Date(iso).toLocaleDateString() : null);
 
@@ -118,6 +128,7 @@ export const discountCodes: CollectionDef = {
   canCreate: true,
   canDuplicate: true,
   canDelete: true,
+  bulk: ON_OFF,
   sections: [
     {
       fields: [
@@ -158,6 +169,7 @@ export const promotions: CollectionDef = {
   canCreate: true,
   canDuplicate: true,
   canDelete: true,
+  bulk: ON_OFF,
   sections: [
     {
       fields: [
@@ -201,6 +213,12 @@ export const productSettings: CollectionDef = {
   description: "Dealer-only settings for one WooCommerce product. Open products from Catalog → Products to link them automatically.",
   canCreate: true,
   canDelete: true,
+  bulk: [
+    { id: "hide", title: "Hide from dealers", values: { hidden: true } },
+    { id: "show", title: "Show to dealers", values: { hidden: false } },
+    { id: "feature", title: "Feature", values: { featured: true } },
+    { id: "unfeature", title: "Stop featuring", values: { featured: false } },
+  ],
   sections: [
     {
       fields: [
@@ -253,7 +271,6 @@ export const brandRules: CollectionDef = {
     {
       fields: [
         { name: "dealerDiscountPercent", title: "Default dealer discount (%) off retail", description: "Used when a product has no dealer price of its own.", type: "number", min: 0, max: 100, default: 0 },
-        { name: "notificationEmails", title: "Emails notified of access requests and orders", type: "tags", email: true },
         { name: "sotRequiredCategories", title: "WooCommerce category slugs that need a verified SOT", description: "For example: suppressors. Dealers without a current SOT can't order these.", type: "tags", lower: true },
         {
           name: "shippingRestrictions",
@@ -287,6 +304,8 @@ export const contactMessages: CollectionDef = {
   singular: "Message",
   kind: "list",
   canDelete: true,
+  // One per status: "Mark as resolved" and so on.
+  bulk: CONTACT_STATUSES.map((s) => ({ id: `status-${s.value}`, title: `Mark as ${s.title.toLowerCase()}`, values: { status: s.value } })),
   sections: [
     {
       fields: [

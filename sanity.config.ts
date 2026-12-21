@@ -4,7 +4,6 @@ import { defineConfig } from "sanity";
 import { structureTool, type StructureBuilder } from "sanity/structure";
 import { visionTool } from "@sanity/vision";
 // @sanity/icons v5: each icon is imported from its own path.
-import { AddIcon } from "@sanity/icons/Add";
 import { BlockElementIcon } from "@sanity/icons/BlockElement";
 import { CheckmarkCircleIcon } from "@sanity/icons/CheckmarkCircle";
 import { ClockIcon } from "@sanity/icons/Clock";
@@ -43,10 +42,10 @@ const singleton = (S: StructureBuilder, type: string, title: string, icon?: Reac
 /**
  * A document list with Duplicate/Delete buttons that appear on the right when you hover
  * a document (src/sanity/components/document-list-pane.tsx). Opens documents in the next
- * pane, with a "Create" button in the list header unless `canCreate` is false.
+ * pane. Its toolbar has the list's Trash button and, unless `canCreate` is false, "New".
  */
 function docList(S: StructureBuilder, id: string, title: string, options: DocumentListOptions, icon?: React.ComponentType, canCreate = true) {
-  const pane = S.component(DocumentListPane).id(id).title(title).options(options);
+  const pane = S.component(DocumentListPane).id(id).title(title).options({ ...options, canCreate, title });
   return S.listItem()
     .id(id)
     .title(title)
@@ -55,11 +54,6 @@ function docList(S: StructureBuilder, id: string, title: string, options: Docume
       // The Pages list opens 320px wide, leaving the page editor (and its live preview) more room.
       // It can still be dragged wider.
       (id === "page" ? pane.minWidth(320).currentMaxWidth(320) : pane)
-        .menuItems(
-          canCreate
-            ? [S.menuItem().title(`New ${title.replace(/s$/, "").toLowerCase()}`).icon(AddIcon).intent({ type: "create", params: { type: options.type } }).showAsAction(true)]
-            : [],
-        )
         .child((docId: string) => (docId === TRASH_CHILD ? trashPane(S, options.type, title) : S.document().documentId(docId).schemaType(options.type))),
     );
 }

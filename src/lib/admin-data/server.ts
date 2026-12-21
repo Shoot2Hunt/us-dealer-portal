@@ -249,3 +249,22 @@ export async function newMessageCount(): Promise<number> {
   const [r] = await db().select({ n: sql<number>`count(*)::int` }).from(contactMessages).where(eq(contactMessages.status, "new"));
   return r?.n ?? 0;
 }
+
+// ---------------------------------------------------------------- Bulk actions
+
+/**
+ * One action on many records (Studio's list checkboxes): "delete" moves each to the trash;
+ * anything else is one of the collection's `bulk` changes, saved through updateRecord so it's
+ * checked, audited and conflict-free exactly like a save from the form. One result per id, so
+ * a record that can't take the change doesn't stop the rest.
+ */
+export async function bulkRecords(user: User, def: CollectionDef, ids: string[], action: string): Promise<TrashResult[]> {
+  const change = action === "delete" ? null : def.bulk?.find((a) => a.id === action);
+  if (action !== "delete" && !change) return ids.map((id) => ({ id, ok: false, error: "Unknown action" }));
+  const results: TrashResult[] = [];
+  for (const id of ids) {
+    const r = change ? await updateRecord(user, def, id, change.values) : await deleteRecord(user, def, id);
+    results.push(r.ok ? { id, ok: true } : { id, ok: false, error: r.error });
+  }
+  return results;
+}

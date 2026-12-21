@@ -286,11 +286,11 @@ export async function placeOrder(user: User, input: CheckoutInput): Promise<Chec
     (termsCents && dueDate ? ` $${dollars(termsCents)} will be invoiced, due ${formatDue(dueDate)}.` : "") +
     (feeTotalCents ? ` Includes a $${dollars(feeTotalCents)} card processing fee.` : "");
   // After the response: the dealer doesn't wait on the mail provider. sendEmail logs its own failures.
-  after(() => notifyOrderPlaced(user, order.id, order.number, dollars(totalCents + feeTotalCents), [...byStore.keys()], note, ctx.brands));
+  after(() => notifyOrderPlaced(user, order.id, order.number, dollars(totalCents + feeTotalCents), [...byStore.keys()], note));
   return { ok: true, orderId: order.id };
 }
 
-async function notifyOrderPlaced(user: User, orderId: string, number: number, total: string, stores: string[], note: string, brands: { storeKey: string; notificationEmails?: string[] }[]) {
+async function notifyOrderPlaced(user: User, orderId: string, number: number, total: string, stores: string[], note: string) {
   const link = appUrl(`/orders/${orderId}`);
   // Account → Notifications → Order notifications. The order is on their Orders page either way.
   if (user.notifyOrders) {
@@ -300,9 +300,8 @@ async function notifyOrderPlaced(user: User, orderId: string, number: number, to
       ...(await orderReceived({ name: user.name, number, total, note, url: link })),
     });
   }
-  const brandEmails = brands.filter((b) => stores.includes(b.storeKey)).flatMap((b) => b.notificationEmails ?? []);
   const who = user.company ?? user.name;
-  await sendEmail({ kind: "order.brand_notice", to: brandEmails, subject: `New dealer order #${number} from ${who} (pending approval)`, text: appUrl(`/admin/orders/${orderId}`) });
+  // Staff alerts go to one address (BRANDING.staffEmail), not to the brands' own contacts.
   await sendEmail({
     kind: "order.needs_approval",
     to: await adminNotifyEmails(),
