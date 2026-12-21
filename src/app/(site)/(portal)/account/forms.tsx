@@ -70,10 +70,8 @@ export function ProfileForm({ name, phone, address }: { name: string; phone: str
             const required = key === "firstName" || key === "lastName";
             return (
               <div key={key} className={key === "address1" ? "sm:col-span-2" : ""}>
-                <label className="label" htmlFor={`ship_${key}`}>
-                  {label}
-                  {required && <span className="text-red-600" aria-hidden="true"> *</span>}
-                </label>
+                {/* .label adds the red star itself for required fields (globals.css). */}
+                <label className="label" htmlFor={`ship_${key}`}>{label}</label>
                 {key === "phone" ? (
                   <PhoneInput id="ship_phone" name="ship_phone" defaultValue={start.phone ?? ""} autoComplete="tel" />
                 ) : (
