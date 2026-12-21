@@ -312,8 +312,8 @@ const usd0 = (n: number) => n.toLocaleString("en-US", { style: "currency", curre
 function TierLine({ status }: { status: TierStatus }) {
   return (
     <p className="mt-1 flex flex-wrap items-center gap-1.5">
-      <span className={`badge ${status.tier ? "bg-accent/10 text-accent" : "bg-panel text-muted"}`}>
-        {status.tier ? `${status.tier.name} · ${status.tier.percentOff}% off` : "No tier"}
+      <span className={`badge ${status.tier?.percentOff ? "bg-accent/10 text-accent" : "bg-panel text-muted"}`}>
+        {status.tier?.percentOff ? `${status.tier.name} · ${status.tier.percentOff}% off` : `${status.tier?.name ?? "No tier"} · standard`}
       </span>
       <span className="text-xs text-muted">
         {usd0(status.spend)} paid, last 12 mo{status.next && ` · ${usd0(status.toNext)} to ${status.next.name}`}

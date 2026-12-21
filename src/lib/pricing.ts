@@ -69,7 +69,8 @@ export function computePrice(input: {
   const candidates: Candidate[] = [{ price: base, reason: adminPrice !== null && standard !== null && adminPrice < standard ? { kind: "sale", label: "Sale" } : null }];
   if (promotion) candidates.push({ price: pctOff(base, promotion.percentOff), reason: { kind: "promotion", label: promotion.title } });
   // Tier pricing is its own % off retail and never stacks with a sale or promotion.
-  if (tier && retail !== null) candidates.push({ price: pctOff(retail, tier.percentOff), reason: { kind: "tier", label: `${tier.name} price` } });
+  // A 0% tier (the base tier) means standard pricing, never a price of its own.
+  if (tier && tier.percentOff > 0 && retail !== null) candidates.push({ price: pctOff(retail, tier.percentOff), reason: { kind: "tier", label: `${tier.name} price` } });
 
   // Lowest wins; on a tie, keep the earlier (simpler) reason.
   const best = candidates.reduce((a, b) => (b.price < a.price ? b : a));

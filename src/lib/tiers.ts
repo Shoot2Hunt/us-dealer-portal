@@ -9,12 +9,15 @@ import { db, orders } from "@/lib/db";
  * At checkout the dealer pays whichever is lower: the tier price or their
  * normal dealer price (Sanity fixed price or brand discount). Never stacked.
  *
- * To change the levels, edit this list (keep it sorted by minSpend).
+ * Every dealer is at least in the base tier ($0), which has no tier discount
+ * (percentOff 0 = standard dealer pricing only).
+ *
+ * To change the levels, edit this list (keep it sorted by minSpend, first at 0).
  */
 export const TIERS = [
-  { level: 1, name: "Tier 1", minSpend: 20_000, percentOff: 20 },
-  { level: 2, name: "Tier 2", minSpend: 35_000, percentOff: 25 },
-  { level: 3, name: "Tier 3", minSpend: 50_000, percentOff: 30 },
+  { level: 1, name: "Tier 1", minSpend: 0, percentOff: 0 },
+  { level: 2, name: "Tier 2", minSpend: 5_000, percentOff: 20 },
+  { level: 3, name: "Tier 3", minSpend: 10_000, percentOff: 25 },
 ] as const;
 
 export type Tier = (typeof TIERS)[number];

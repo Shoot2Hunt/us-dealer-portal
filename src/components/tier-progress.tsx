@@ -16,7 +16,7 @@ export function TierProgress({ status }: { status: TierStatus }) {
         <div>
           <p className="text-xs font-semibold uppercase tracking-wide text-muted">Your dealer tier</p>
           <p className="text-lg font-semibold">
-            {tier ? `${tier.name} · ${tier.percentOff}% off retail` : "Standard dealer pricing"}
+            {tier?.percentOff ? `${tier.name} · ${tier.percentOff}% off retail` : `${tier ? `${tier.name} · ` : ""}Standard dealer pricing`}
           </p>
         </div>
         <p className="text-muted">
@@ -40,9 +40,9 @@ export function TierProgress({ status }: { status: TierStatus }) {
           const reached = spend >= t.minSpend;
           return (
             <li key={t.level} className={`rounded-md border px-2 py-1.5 ${tier?.level === t.level ? "border-accent bg-accent/5" : "border-line"} ${reached ? "" : "text-muted"}`}>
-              <span className="font-semibold">{t.name}</span> · {t.percentOff}% off
+              <span className="font-semibold">{t.name}</span> · {t.percentOff ? `${t.percentOff}% off` : "Standard"}
               <br />
-              {usd0(t.minSpend)}+
+              {t.minSpend ? `${usd0(t.minSpend)}+` : "Starting tier"}
             </li>
           );
         })}
