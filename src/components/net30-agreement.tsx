@@ -35,17 +35,18 @@ export function Net30AgreementFields({ business, fflNumber, intro }: { business:
           {fflNumber ? ` (FFL ${fflNumber})` : ""}, and I have read and agree to the Net {NET30_DAYS} Dealer Credit Terms Agreement on its behalf.
         </span>
       </label>
-      <div className="grid grid-cols-2 gap-3">
+      {/* items-end: the two boxes stay level even if a label wraps on a narrow screen. */}
+      <div className="grid grid-cols-2 items-end gap-3">
         <div>
-          <label className="label" htmlFor="net30Signature">Signature (type your full name)</label>
-          <input className="input font-serif italic" id="net30Signature" name="net30Signature" required minLength={2} maxLength={100} autoComplete="off" />
+          <label className="label" htmlFor="net30Signature">Signature</label>
+          <input className="input font-serif italic placeholder:font-sans placeholder:not-italic" id="net30Signature" name="net30Signature" required minLength={2} maxLength={100} autoComplete="off" placeholder="Type your full name" />
         </div>
         <div>
           <label className="label" htmlFor="net30Title">Title</label>
           <input className="input" id="net30Title" name="net30Title" required minLength={2} maxLength={80} placeholder="e.g. Owner" autoComplete="organization-title" />
         </div>
       </div>
-      <p className="text-xs text-muted">Typing your name signs the agreement electronically{today ? `, dated ${today}` : ""}.</p>
+      <p className="text-xs text-muted">Typing your full name above signs the agreement electronically{today ? `, dated ${today}` : ""}.</p>
     </div>
   );
 }

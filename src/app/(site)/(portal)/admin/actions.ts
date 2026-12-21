@@ -19,6 +19,7 @@ import { syncStore } from "@/lib/woo/sync";
 import { z } from "zod";
 import { audit } from "@/lib/audit";
 import { approvePendingDealer, closePendingDealer } from "@/lib/dealer-accounts";
+import { dealerDeleteBlockers, deleteDealerAccount } from "@/lib/dealer-delete";
 import { isPendingDealer } from "@/lib/auth/roles";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -161,6 +162,40 @@ export async function updateDealer(form: FormData) {
   const [updated] = await db().update(users).set(changes).where(and(eq(users.id, id), eq(users.role, "dealer"))).returning({ id: users.id });
   if (updated) await audit(admin, "dealer.update", `user:${id}`, changes);
   revalidatePath("/admin/dealers");
+}
+
+/** The dealer quick action: suspend (signs them out at once) or reactivate. */
+export async function setDealerStatus(form: FormData) {
+  const admin = await requireCapability("dealers.edit");
+  const id = String(form.get("id"));
+  if (!UUID.test(id)) dealersNotice("That link is broken. Reload the page and try again.", false);
+  const status = form.get("status") === "suspended" ? ("suspended" as const) : ("active" as const);
+  const [dealer] = await db().select().from(users).where(and(eq(users.id, id), eq(users.role, "dealer")));
+  if (!dealer) dealersNotice("That dealer no longer exists. Reload the page.", false);
+  if (dealer.status !== status) {
+    await signOutOtherSessions(dealer.id, { status });
+    await audit(admin, "dealer.update", `user:${id}`, { status });
+  }
+  dealersNotice(`${dealer.company ?? dealer.name} is ${status === "suspended" ? "suspended and signed out" : "active again"}.`, true, id);
+}
+
+/**
+ * Delete a dealer's account (src/lib/dealer-delete.ts). Refused when they have open or paid
+ * orders, which must keep their owner: suspend those dealers instead.
+ */
+export async function deleteDealer(form: FormData) {
+  const admin = await requireCapability("dealers.edit");
+  const id = String(form.get("id"));
+  if (!UUID.test(id)) dealersNotice("That link is broken. Reload the page and try again.", false);
+  const [dealer] = await db().select().from(users).where(and(eq(users.id, id), eq(users.role, "dealer")));
+  if (!dealer) dealersNotice("That dealer no longer exists. Reload the page.", false);
+  const label = dealer.company ?? dealer.name;
+  const blocked = (await dealerDeleteBlockers([id])).get(id);
+  if (blocked) dealersNotice(`${label}: ${blocked}`, false, id);
+  const deletedOrders = await deleteDealerAccount(id);
+  await audit(admin, "dealer.delete", `user:${id}`, { email: dealer.email, company: dealer.company, name: dealer.name, fflNumber: dealer.fflNumber, deletedOrders });
+  const withOrders = deletedOrders ? ` and ${deletedOrders} cancelled order${deletedOrders === 1 ? "" : "s"}` : "";
+  dealersNotice(`Deleted ${label} (${dealer.email})${withOrders}.`, true);
 }
 
 /** Back to the Dealers section with a message, scrolled to the dealer it's about. */

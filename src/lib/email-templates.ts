@@ -1,6 +1,6 @@
 import "server-only";
 import { getSiteSettings, type SiteSettings } from "@/sanity/content";
-import { appUrl, type EmailMessage } from "@/lib/email";
+import { appUrl, emailAssetUrl, type EmailMessage } from "@/lib/email";
 import { BRANDING } from "@/lib/branding";
 import { AUTO_DEBIT_METHODS, debitDaysAfterShip, NET30_DAYS } from "@/lib/payment-terms";
 
@@ -54,7 +54,7 @@ function render(s: SiteSettings, opts: { preheader: string; heading: string; blo
   // brand's light-on-dark wordmark. Images need absolute URLs; the alt text stands in when blocked.
   const logo = s.logoUrl
     ? `<span style="display:inline-block;background:#ffffff;border-radius:6px;padding:6px 10px"><img src="${esc(s.logoUrl)}" alt="${esc(BRANDING.brandName)}" height="40" style="display:block;height:40px;border:0"></span>`
-    : `<img src="${esc(appUrl(BRANDING.emailWordmark))}" alt="${esc(BRANDING.brandName)}" width="220" height="48" style="display:block;margin:0 auto;width:220px;height:auto;border:0;color:#ffffff;font-size:22px;font-weight:700">`;
+    : `<img src="${esc(emailAssetUrl(BRANDING.emailWordmark))}" alt="${esc(BRANDING.brandName)}" width="220" height="48" style="display:block;margin:0 auto;width:220px;height:auto;border:0;color:#ffffff;font-size:22px;font-weight:700">`;
   const site = appUrl("");
   const contact = [
     s.supportEmail && `<a href="mailto:${esc(s.supportEmail)}" style="color:${ACCENT_LIGHT};text-decoration:none">${esc(s.supportEmail)}</a>`,
@@ -76,7 +76,7 @@ ${logo}
 ${htmlBlocks}
 </td></tr>
 <tr><td style="background:${INK};border-radius:0 0 8px 8px;padding:22px 28px;text-align:center;font-size:13px;line-height:1.6;color:#c9ccd2">
-<img src="${esc(appUrl(BRANDING.roundLogo))}" alt="" width="44" height="44" style="display:block;margin:0 auto 10px;width:44px;height:44px;border:0;border-radius:50%">
+<img src="${esc(emailAssetUrl(BRANDING.roundLogo))}" alt="" width="44" height="44" style="display:block;margin:0 auto 10px;width:44px;height:44px;border:0;border-radius:50%">
 <strong style="color:#ffffff;font-size:14px">${esc(portal)}</strong><br>
 ${contact ? `Questions? ${contact}<br>` : ""}
 <a href="${esc(appUrl("/login"))}" style="color:#c9ccd2;text-decoration:underline">${esc(site.replace(/^https?:\/\//, ""))}</a>

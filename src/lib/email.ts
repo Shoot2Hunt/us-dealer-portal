@@ -196,6 +196,16 @@ export function appUrl(path = "") {
 }
 
 /**
+ * Absolute URL for an image in an email. Email apps fetch images from the internet, so a
+ * localhost URL (emails sent from `npm run dev`) shows as broken. Set EMAIL_ASSET_URL to the
+ * live site (e.g. https://dealers.example.com) to load images from there; otherwise appUrl.
+ */
+export function emailAssetUrl(path: string) {
+  const base = process.env.EMAIL_ASSET_URL?.trim();
+  return base ? `${base.replace(/\/$/, "")}${path}` : appUrl(path);
+}
+
+/**
  * Who gets staff alerts (orders that need approval, payment and sync problems, contact form
  * messages): always BRANDING.staffEmail. Access requests go to BRANDING.accessRequestEmail.
  */

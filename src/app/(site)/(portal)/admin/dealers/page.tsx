@@ -1,5 +1,6 @@
 import { asc } from "drizzle-orm";
 import { db, users, type User } from "@/lib/db";
+import { dealerDeleteBlockers } from "@/lib/dealer-delete";
 import { requireCapability } from "@/lib/auth/session";
 import { ADMIN_ROLES, CAPABILITIES, can, isPendingDealer, ROLE_INFO, roleLabel, type Capability } from "@/lib/auth/roles";
 import { STORES, storeName } from "@/lib/woo/stores";
@@ -9,7 +10,7 @@ import { MANAGE_URL } from "@/sanity/members";
 import { LicenseDocPreview } from "@/components/license-doc-preview";
 import { ConfirmButton } from "@/components/confirm-button";
 import { DealerList, type DealerFlag, type DealerItem } from "./dealer-list";
-import { changeUserEmail, createAdmin, resendSetupLink, resetTwoFactor, updateAdmin, updateDealer } from "../actions";
+import { changeUserEmail, createAdmin, deleteDealer, resendSetupLink, resetTwoFactor, setDealerStatus, updateAdmin, updateDealer } from "../actions";
 import { AUTO_DEBIT_METHODS, debitDaysAfterShip, hasSignedNet30, isAutoDebitMethod, NET30_DAYS } from "@/lib/payment-terms";
 
 export default async function DealersPage({ searchParams }: PageProps<"/admin/dealers">) {
@@ -30,7 +31,8 @@ export default async function DealersPage({ searchParams }: PageProps<"/admin/de
   const all = await db().select().from(users).orderBy(asc(users.company), asc(users.name));
   const dealers = all.filter((u) => u.role === "dealer");
   const admins = all.filter((u) => u.role !== "dealer");
-  const [docs, tiers] = await Promise.all([docsForUsers(dealers.map((d) => d.id)), getTierStatuses(dealers.map((d) => d.id))]);
+  const dealerIds = dealers.map((d) => d.id);
+  const [docs, tiers, deleteBlockers] = await Promise.all([docsForUsers(dealerIds), getTierStatuses(dealerIds), dealerDeleteBlockers(dealerIds)]);
   // The editing form inside a dealer card (company and contact are in the card header).
   const dealerForm = (d: User) => (
     <form action={updateDealer} className="grid gap-3 text-sm md:grid-cols-[1.4fr_1fr_1fr_auto]">
@@ -125,6 +127,7 @@ export default async function DealersPage({ searchParams }: PageProps<"/admin/de
                 flags,
                 tier: tier.tier?.name ?? "",
                 summary: <DealerSummary dealer={d} flags={flags} tier={tier} />,
+                actions: <DealerActions dealer={d} canEdit={canEdit} deleteBlocked={deleteBlockers.get(d.id)} />,
                 body: dealerForm(d),
               };
             })}
@@ -215,6 +218,55 @@ function dealerFlags(d: User, soon: string): DealerFlag[] {
   if (d.status === "suspended") flags.push("suspended");
   if (!d.passwordHash) flags.push("no-password");
   return flags;
+}
+
+const actionBtn = "inline-flex h-8 w-8 items-center justify-center rounded-md text-muted transition hover:bg-surface hover:text-fg disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-muted";
+
+/** Quick actions at the right of a dealer's header (each its own small form). */
+function DealerActions({ dealer: d, canEdit, deleteBlocked }: { dealer: User; canEdit: boolean; deleteBlocked?: string }) {
+  const label = d.company ?? d.name;
+  const suspended = d.status === "suspended";
+  return (
+    <>
+      <a href={`mailto:${d.email}`} className={actionBtn} title={`Email ${d.email}`} aria-label={`Email ${label}`}>
+        <span className="icon-[lucide--mail] h-4 w-4" aria-hidden="true" />
+      </a>
+      <form action={resendSetupLink}>
+        <input type="hidden" name="id" value={d.id} />
+        <button className={actionBtn} title="Send a new password link" aria-label={`Send ${label} a password link`}>
+          <span className="icon-[lucide--key-round] h-4 w-4" aria-hidden="true" />
+        </button>
+      </form>
+      {canEdit && (
+        <form action={setDealerStatus}>
+          <input type="hidden" name="id" value={d.id} />
+          <input type="hidden" name="status" value={suspended ? "active" : "suspended"} />
+          <ConfirmButton
+            className={actionBtn}
+            title={suspended ? "Reactivate" : "Suspend (signs them out; they can't sign in or order)"}
+            aria-label={`${suspended ? "Reactivate" : "Suspend"} ${label}`}
+            confirm={suspended ? `Reactivate ${label}? They can sign in and order again.` : `Suspend ${label}? They're signed out and can't sign in or order until reactivated.`}
+          >
+            <span className={`${suspended ? "icon-[lucide--circle-check]" : "icon-[lucide--ban]"} h-4 w-4`} aria-hidden="true" />
+          </ConfirmButton>
+        </form>
+      )}
+      {canEdit && (
+        <form action={deleteDealer}>
+          <input type="hidden" name="id" value={d.id} />
+          <ConfirmButton
+            className={`${actionBtn} hover:bg-red-50 hover:text-red-700`}
+            disabled={Boolean(deleteBlocked)}
+            title={deleteBlocked ?? "Delete dealer (and any cancelled orders)"}
+            aria-label={`Delete ${label}`}
+            confirm={`Delete ${label} (${d.email})? Their account and any cancelled orders are removed for good. This can't be undone.`}
+          >
+            <span className="icon-[lucide--trash-2] h-4 w-4" aria-hidden="true" />
+          </ConfirmButton>
+        </form>
+      )}
+    </>
+  );
 }
 
 /** The one-line header of a dealer card, visible even when it's collapsed. */

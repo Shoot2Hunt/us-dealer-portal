@@ -22,6 +22,8 @@ export type DealerItem = {
   tier: string;
   /** Shown in the always-visible header row. */
   summary: ReactNode;
+  /** Quick-action buttons at the right of the header, shown on hover. */
+  actions: ReactNode;
   /** The full editing form, shown when expanded. */
   body: ReactNode;
 };
@@ -170,19 +172,25 @@ export function DealerList({ items, tiers }: { items: DealerItem[]; tiers: strin
         return (
           // Filtered-out and collapsed cards stay mounted (just hidden) so unsaved edits aren't lost.
           <div key={d.id} id={`dealer-${d.id}`} hidden={!shown.has(d.id)} className="card scroll-mt-24 p-0">
-            <button
-              type="button"
-              onClick={() => toggle(d.id)}
-              aria-expanded={isOpen}
-              aria-controls={`dealer-body-${d.id}`}
-              className="flex w-full items-start gap-3 rounded-lg px-5 py-3 text-left text-sm hover:bg-panel/60"
-            >
-              <span
-                className={`icon-[lucide--chevron-right] mt-0.5 h-4 w-4 shrink-0 text-muted transition-transform ${isOpen ? "rotate-90" : ""}`}
-                aria-hidden="true"
-              />
-              <span className="min-w-0 flex-1">{d.summary}</span>
-            </button>
+            <div className="group flex items-start rounded-lg hover:bg-panel/60">
+              <button
+                type="button"
+                onClick={() => toggle(d.id)}
+                aria-expanded={isOpen}
+                aria-controls={`dealer-body-${d.id}`}
+                className="flex min-w-0 flex-1 items-start gap-3 rounded-lg py-3 pl-5 text-left text-sm"
+              >
+                <span
+                  className={`icon-[lucide--chevron-right] mt-0.5 h-4 w-4 shrink-0 text-muted transition-transform ${isOpen ? "rotate-90" : ""}`}
+                  aria-hidden="true"
+                />
+                <span className="min-w-0 flex-1">{d.summary}</span>
+              </button>
+              {/* Quick actions: shown on hover or keyboard focus, always on touch screens. */}
+              <div className="flex shrink-0 items-center gap-1 py-2.5 pr-3 pl-2 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
+                {d.actions}
+              </div>
+            </div>
             <div id={`dealer-body-${d.id}`} hidden={!isOpen} className="border-t border-line px-5 py-4">
               {d.body}
             </div>
