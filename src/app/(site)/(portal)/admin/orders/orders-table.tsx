@@ -4,6 +4,7 @@ import Link from "next/link";
 import { startTransition, useActionState, useState } from "react";
 import { OrderStatus, orderStatusLabel } from "@/components/status";
 import { usd } from "@/lib/money";
+import { useConfirm, type ConfirmOptions } from "@/components/confirm-dialog";
 import { bulkOrdersAction } from "./actions";
 
 export type AdminOrderRow = {
@@ -28,6 +29,7 @@ export function OrdersTable({ rows, canManage }: { rows: AdminOrderRow[]; canMan
   const [state, dispatch, pending] = useActionState(bulkOrdersAction, null);
   const visible = rows.filter((r) => selected.has(r.id));
   const allOn = rows.length > 0 && rows.every((r) => selected.has(r.id));
+  const [confirm, confirmDialog] = useConfirm();
 
   const toggle = (id: string) =>
     setSelected((s) => {
@@ -37,18 +39,37 @@ export function OrdersTable({ rows, canManage }: { rows: AdminOrderRow[]; canMan
       return next;
     });
 
-  function submit(e: React.SyntheticEvent<HTMLFormElement>) {
+  async function submit(e: React.SyntheticEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!action || !visible.length) return;
-    const n = `${visible.length} order${visible.length === 1 ? "" : "s"}`;
-    const warning =
-      action === "delete"
-        ? `Delete ${n} for good?\n\nEach one is cancelled first: card/ACH payments are voided in Authorize.net and the brands' WooCommerce orders are cancelled. Orders with a settled charge or a received check are kept.\n\nThis can't be undone.`
-        : action === "status:cancelled"
-          ? `Cancel ${n}?\n\nCard/ACH payments are voided in Authorize.net and the brands' WooCommerce orders are cancelled.`
-          : null;
-    if (warning && !window.confirm(warning)) return;
+    // Read the form now (the event doesn't outlive the pop-up).
     const fd = new FormData(e.currentTarget);
+    const n = `${visible.length} order${visible.length === 1 ? "" : "s"}`;
+    const warning: ConfirmOptions | null =
+      action === "delete"
+        ? {
+            title: `Delete ${n} for good?`,
+            body: (
+              <>
+                <p>Each one is cancelled first: card/ACH payments are voided in Authorize.net and the brands&apos; WooCommerce orders are cancelled. Orders with a settled charge or a received check are kept.</p>
+                <p className="font-medium text-red-700">This can&apos;t be undone.</p>
+              </>
+            ),
+            confirmLabel: `Delete ${n}`,
+            tone: "danger",
+            icon: "icon-[lucide--trash-2]",
+          }
+        : action === "status:cancelled"
+          ? {
+              title: `Cancel ${n}?`,
+              body: "Card/ACH payments are voided in Authorize.net and the brands' WooCommerce orders are cancelled.",
+              confirmLabel: `Cancel ${n}`,
+              cancelLabel: "Keep them",
+              tone: "danger",
+              icon: "icon-[lucide--circle-x]",
+            }
+          : null;
+    if (warning && !(await confirm(warning))) return;
     startTransition(() => dispatch(fd));
     setSelected(new Set());
     setAction("");
@@ -56,6 +77,7 @@ export function OrdersTable({ rows, canManage }: { rows: AdminOrderRow[]; canMan
 
   return (
     <div className="space-y-3">
+      {confirmDialog}
       {state && (state.done.length > 0 || state.problems.length > 0) && (
         <div key={state.at} role="status" className={`animate-fade-up space-y-1 rounded-lg border p-3 text-sm ${state.problems.length ? "border-amber-300 bg-amber-50" : "border-green-200 bg-green-50"}`}>
           {state.done.length > 0 && (

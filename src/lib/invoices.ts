@@ -29,7 +29,7 @@ const PAID_STATUSES = new Set(["captured", "settled", "received"]);
 const CLEARING_STATUSES = new Set(["authorized", "pending_settlement"]);
 
 /** Due dates and "past due" are counted in the business's own time zone. */
-const BUSINESS_TZ = "America/Denver";
+export const BUSINESS_TZ = "America/Denver";
 
 export const cents = (n: number | string) => Math.round(Number(n) * 100);
 const dollars = (c: number) => (c / 100).toFixed(2);

@@ -245,7 +245,11 @@ function DealerActions({ dealer: d, canEdit, deleteBlocked }: { dealer: User; ca
             className={actionBtn}
             title={suspended ? "Reactivate" : "Suspend (signs them out; they can't sign in or order)"}
             aria-label={`${suspended ? "Reactivate" : "Suspend"} ${label}`}
-            confirm={suspended ? `Reactivate ${label}? They can sign in and order again.` : `Suspend ${label}? They're signed out and can't sign in or order until reactivated.`}
+            confirm={
+              suspended
+                ? { title: `Reactivate ${label}?`, body: "They can sign in and order again.", confirmLabel: "Reactivate", icon: "icon-[lucide--circle-check]" }
+                : { title: `Suspend ${label}?`, body: "They're signed out and can't sign in or order until reactivated.", confirmLabel: "Suspend", tone: "danger", icon: "icon-[lucide--ban]" }
+            }
           >
             <span className={`${suspended ? "icon-[lucide--circle-check]" : "icon-[lucide--ban]"} h-4 w-4`} aria-hidden="true" />
           </ConfirmButton>
@@ -259,7 +263,18 @@ function DealerActions({ dealer: d, canEdit, deleteBlocked }: { dealer: User; ca
             disabled={Boolean(deleteBlocked)}
             title={deleteBlocked ?? "Delete dealer (and any cancelled orders)"}
             aria-label={`Delete ${label}`}
-            confirm={`Delete ${label} (${d.email})? Their account and any cancelled orders are removed for good. This can't be undone.`}
+            confirm={{
+              title: `Delete ${label}?`,
+              body: (
+                <>
+                  <p>{d.email}</p>
+                  <p>Their account and any cancelled orders are removed for good. This can&apos;t be undone.</p>
+                </>
+              ),
+              confirmLabel: "Delete dealer",
+              tone: "danger",
+              icon: "icon-[lucide--trash-2]",
+            }}
           >
             <span className="icon-[lucide--trash-2] h-4 w-4" aria-hidden="true" />
           </ConfirmButton>
@@ -355,7 +370,18 @@ function AdminRow({ user: a, self, canReset2fa }: { user: User; self: boolean; c
               formNoValidate
               className="btn-ghost text-red-700"
               title="Deletes their account, signs them out everywhere and removes their Sanity Studio access"
-              confirm={`Remove ${a.name} (${a.email})? Their account is deleted and they lose portal and Sanity Studio access straight away.`}
+              confirm={{
+                title: `Remove ${a.name}?`,
+                body: (
+                  <>
+                    <p>{a.email}</p>
+                    <p>Their account is deleted and they lose portal and Sanity Studio access straight away.</p>
+                  </>
+                ),
+                confirmLabel: "Remove admin",
+                tone: "danger",
+                icon: "icon-[lucide--user-x]",
+              }}
             >
               Remove admin
             </ConfirmButton>
@@ -380,7 +406,12 @@ function EmailChange({ name, studio = false }: { name: string; studio?: boolean 
           formAction={changeUserEmail}
           formNoValidate
           className="btn-ghost"
-          confirm={`Change ${name}'s sign-in email? We'll email the old and the new address.${studio ? " Their Sanity Studio access moves to the new address." : ""}`}
+          confirm={{
+            title: `Change ${name}'s sign-in email?`,
+            body: `We'll email the old and the new address.${studio ? " Their Sanity Studio access moves to the new address." : ""}`,
+            confirmLabel: "Change email",
+            icon: "icon-[lucide--mail]",
+          }}
         >
           Save email
         </ConfirmButton>

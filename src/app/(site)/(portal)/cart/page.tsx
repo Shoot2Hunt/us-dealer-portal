@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCart, type CartItemDetails, type CartLine } from "@/components/cart";
 import { usd } from "@/lib/money";
+import { useConfirm } from "@/components/confirm-dialog";
 
 /** Brands together (each ships as its own order), in the order they were first added. */
 function sortByBrand(lines: CartLine[]) {
@@ -12,6 +13,7 @@ function sortByBrand(lines: CartLine[]) {
 
 export default function CartPage() {
   const cart = useCart();
+  const [confirm, confirmDialog] = useConfirm();
   if (!cart.lines.length) {
     return (
       <div className="card mx-auto flex max-w-md flex-col items-center gap-2 py-10 text-center">
@@ -27,13 +29,24 @@ export default function CartPage() {
   const itemsLabel = `${cart.count.toLocaleString()} item${cart.count === 1 ? "" : "s"}`;
   return (
     <div className="grid items-start gap-6 lg:grid-cols-[1fr_300px]">
+      {confirmDialog}
       <section className="rounded-lg border border-line bg-surface px-5 pb-4 pt-5 sm:px-6">
         <div className="flex items-end justify-between border-b border-line pb-2">
           <div>
             <h1 className="font-display text-3xl font-semibold tracking-tight">Shopping cart</h1>
             <button
               type="button"
-              onClick={() => window.confirm("Remove everything from your cart?") && cart.clear()}
+              onClick={async () => {
+                const ok = await confirm({
+                  title: "Remove everything from your cart?",
+                  body: `All ${itemsLabel} will be removed.`,
+                  confirmLabel: "Remove all",
+                  cancelLabel: "Keep items",
+                  tone: "danger",
+                  icon: "icon-[lucide--trash-2]",
+                });
+                if (ok) cart.clear();
+              }}
               className="mt-1 text-sm text-accent hover:text-accent-dark hover:underline"
             >
               Remove all items

@@ -6,6 +6,7 @@ import { startTransition, useActionState, useState } from "react";
 import type { Address } from "@/lib/db/schema";
 import { orderStatusLabel } from "@/components/status";
 import { PhoneInput } from "@/components/phone-input";
+import { useConfirm } from "@/components/confirm-dialog";
 import { deleteOrderAction, editOrderAction } from "../../actions";
 
 const STATUSES = ["processing", "awaiting_payment", "payment_problem", "failed", "cancelled"] as const;
@@ -28,16 +29,41 @@ export function EditOrderForm({ order }: { order: EditableOrder }) {
   const [status, setStatus] = useState(order.status);
   const [phone, setPhone] = useState(order.shipping.phone ?? "");
   const deleted = Boolean(deleteState?.done.some((d) => d.endsWith("deleted")));
+  const [confirm, confirmDialog] = useConfirm();
 
-  function save(e: React.SyntheticEvent<HTMLFormElement>) {
+  async function save(e: React.SyntheticEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (status === "cancelled" && order.status !== "cancelled" && !window.confirm(`Cancel order #${order.number}?\n\nCard/ACH payments are voided in Authorize.net and the brands' WooCommerce orders are cancelled.`)) return;
+    // Read the fields now: they're the same once the pop-up closes, but the event isn't.
     const fd = new FormData(e.currentTarget);
+    if (
+      status === "cancelled" &&
+      order.status !== "cancelled" &&
+      !(await confirm({
+        title: `Cancel order #${order.number}?`,
+        body: "Card/ACH payments are voided in Authorize.net and the brands' WooCommerce orders are cancelled.",
+        confirmLabel: "Cancel order",
+        cancelLabel: "Keep order",
+        tone: "danger",
+        icon: "icon-[lucide--circle-x]",
+      }))
+    ) return;
     startTransition(() => dispatch(fd));
   }
 
-  function remove() {
-    if (!window.confirm(`Delete order #${order.number} for good?\n\nIt's cancelled first (payments voided, WooCommerce orders cancelled). An order with a settled charge or a received check is kept.\n\nThis can't be undone.`)) return;
+  async function remove() {
+    const ok = await confirm({
+      title: `Delete order #${order.number} for good?`,
+      body: (
+        <>
+          <p>It&apos;s cancelled first (payments voided, WooCommerce orders cancelled). An order with a settled charge or a received check is kept.</p>
+          <p className="font-medium text-red-700">This can&apos;t be undone.</p>
+        </>
+      ),
+      confirmLabel: "Delete order",
+      tone: "danger",
+      icon: "icon-[lucide--trash-2]",
+    });
+    if (!ok) return;
     const fd = new FormData();
     fd.append("orderId", order.id);
     startTransition(() => dispatchDelete(fd));
@@ -62,6 +88,7 @@ export function EditOrderForm({ order }: { order: EditableOrder }) {
 
   return (
     <div className="space-y-6">
+      {confirmDialog}
       <form onSubmit={save} className="space-y-6">
         <input type="hidden" name="orderId" value={order.id} />
 

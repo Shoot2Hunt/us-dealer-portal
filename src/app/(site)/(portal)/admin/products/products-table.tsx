@@ -4,6 +4,7 @@ import Link from "next/link";
 import { startTransition, useActionState, useState } from "react";
 import { usd } from "@/lib/money";
 import { categoryLabel } from "../../inventory/filters";
+import { useConfirm } from "@/components/confirm-dialog";
 import { setListingAction } from "./actions";
 
 /** Mirrors ListingRow in src/lib/product-listings.ts (that file is server-only). */
@@ -48,6 +49,7 @@ export function ProductsTable({ rows, total, filters }: { rows: ProductRow[]; to
   const [state, dispatch, pending] = useActionState(setListingAction, null);
   const allOn = rows.length > 0 && rows.every((r) => selected.has(keyOf(r)));
   const count = allMatching ? total : selected.size;
+  const [confirm, confirmDialog] = useConfirm();
 
   const toggle = (k: string) => {
     const next = new Set(selected);
@@ -56,9 +58,17 @@ export function ProductsTable({ rows, total, filters }: { rows: ProductRow[]; to
     setSelected(next);
   };
 
-  function apply(listed: boolean) {
+  async function apply(listed: boolean) {
     if (!count) return;
-    if (allMatching && !window.confirm(`${listed ? "Show" : "Hide"} all ${total.toLocaleString()} matching products ${listed ? "to" : "from"} dealers?`)) return;
+    if (
+      allMatching &&
+      !(await confirm({
+        title: `${listed ? "Show" : "Hide"} all ${total.toLocaleString()} matching products ${listed ? "to" : "from"} dealers?`,
+        body: "This changes every product that matches your filters, not just this page.",
+        confirmLabel: listed ? "Show to dealers" : "Hide from dealers",
+        icon: listed ? "icon-[lucide--eye]" : "icon-[lucide--eye-off]",
+      }))
+    ) return;
     const fd = new FormData();
     fd.set("listed", listed ? "1" : "0");
     if (allMatching) {
@@ -70,6 +80,7 @@ export function ProductsTable({ rows, total, filters }: { rows: ProductRow[]; to
 
   return (
     <div className="space-y-3">
+      {confirmDialog}
       {state && (
         <p key={state.at} role="status" className={`animate-fade-up flex items-start gap-2 rounded-lg border p-3 text-sm ${state.error ? "border-amber-300 bg-amber-50 text-amber-900" : "border-green-200 bg-green-50 text-green-900"}`}>
           <span className={`${state.error ? "icon-[lucide--triangle-alert]" : "icon-[lucide--check]"} mt-0.5 h-4 w-4 shrink-0`} aria-hidden="true" /> {state.message}

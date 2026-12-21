@@ -5,6 +5,13 @@ import { decryptSecret, otpauthUri } from "@/lib/auth/totp";
 import { getSiteSettings } from "@/sanity/content";
 import { getTierStatus } from "@/lib/tiers";
 import { TierProgress } from "@/components/tier-progress";
+import type { User } from "@/lib/db";
+import { getPaymentSettings } from "@/lib/portal-data";
+import { BUSINESS_TZ, getTermsStatus, type TermsStatus } from "@/lib/invoices";
+import { usd } from "@/lib/money";
+import {
+  AUTO_DEBIT_METHODS, debitDaysAfterShip, hasSignedNet30, isAutoDebitMethod, NET30_AGREEMENT_PATH, NET30_AGREEMENT_READY, NET30_DAYS, SHIP_DATE_DEBIT_TERMS, termsLabel,
+} from "@/lib/payment-terms";
 import { LicenseRenewalForm, NotificationsForm, PasswordForm, ProfileForm, SignOutEverywhereButton, TwoFactorPanel } from "./forms";
 
 export const metadata = { title: "Your account" };
@@ -17,7 +24,12 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
   // Arriving from the first-sign-in setup screen.
   const justEnabled = (await searchParams)["2fa"] === "enabled" && twoFactorEnabled(user);
   const isDealer = user.role === "dealer";
-  const [s, tier, mustSetUp2fa] = await Promise.all([getSiteSettings(), isDealer ? getTierStatus(user.id) : null, twoFactorSetupRequired(user)]);
+  const [s, tier, mustSetUp2fa, terms] = await Promise.all([
+    getSiteSettings(),
+    isDealer ? getTierStatus(user.id) : null,
+    twoFactorSetupRequired(user),
+    isDealer ? getPaymentSettings().then((p) => getTermsStatus(user, p.enableTerms)) : null,
+  ]);
 
   const byEmail = user.twoFactorMethod === "email";
   // While setting up 2FA with an app (or switching to one from email), show the QR code for the pending secret.
@@ -30,6 +42,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
 
   const sections = [
     ["profile", "Profile"],
+    ...(isDealer ? ([["payment-terms", "Payment terms"]] as const) : []),
     ["notifications", "Notifications"],
     ["password", "Password"],
     ["two-factor", "Two-step verification"],
@@ -106,6 +119,13 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
           <ProfileForm name={user.name} phone={user.phone ?? ""} address={user.shippingAddress ?? null} />
         </section>
 
+        {isDealer && terms && (
+          <section id="payment-terms" className="scroll-mt-24 space-y-4">
+            <h2 className="text-lg font-semibold">Payment terms</h2>
+            <PaymentTermsCard user={user} terms={terms} supportEmail={s.supportEmail ?? null} />
+          </section>
+        )}
+
         <section id="notifications" className="scroll-mt-24 space-y-4">
           <div>
             <h2 className="text-lg font-semibold">Notifications</h2>
@@ -155,6 +175,94 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
           </div>
         </section>
       </div>
+    </div>
+  );
+}
+
+/** A moment in time (signed, requested, agreed), as a calendar day in the business's time zone, like invoice due dates. */
+const fmtWhen = (d: Date | null | undefined) => (d ? d.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: BUSINESS_TZ }) : null);
+
+/**
+ * The dealer's payment terms: the method on file for auto-debit, and where they stand on Net 30
+ * (not requested, requested and waiting, or approved), with the agreement they signed.
+ */
+function PaymentTermsCard({ user, terms, supportEmail }: { user: User; terms: TermsStatus; supportEmail: string | null }) {
+  const onTerms = user.paymentTermsDays !== null;
+  const requested = !onTerms && user.net30RequestedAt !== null;
+  const signed = hasSignedNet30(user);
+  const signedOlder = !signed && Boolean(user.net30SignedName);
+  // When it was signed: the checkout signing date, or (signed at signup) when the request was sent.
+  const signedOn = fmtWhen(user.net30SignedAt ?? user.net30RequestedAt);
+
+  const badge = onTerms
+    ? terms.approved
+      ? terms.available
+        ? { text: "Active", cls: "bg-green-100 text-green-800" }
+        : { text: "Paused", cls: "bg-amber-100 text-amber-900" }
+      : { text: "Unavailable", cls: "bg-panel text-muted" }
+    : requested
+      ? { text: "Awaiting approval", cls: "bg-sky-100 text-sky-800" }
+      : null;
+
+  return (
+    <div className="card space-y-3 text-sm">
+      <div className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
+        <Fact label="Payment method on file" value={isAutoDebitMethod(user.autoDebitMethod) ? AUTO_DEBIT_METHODS[user.autoDebitMethod] : null} />
+        <Fact label="Auto-debit agreed" value={fmtWhen(user.autoDebitAgreedAt)} />
+        <p className="sm:col-span-2">
+          <span className="text-muted">Terms: </span>
+          <span className="font-medium">{onTerms ? termsLabel(user.paymentTermsDays!) : `Net ${NET30_DAYS} ${requested ? "requested" : "not requested"}`}</span>
+          {badge && <span className={`badge ml-2 ${badge.cls}`}>{badge.text}</span>}
+        </p>
+        {requested && <Fact label={`Net ${NET30_DAYS} requested`} value={fmtWhen(user.net30RequestedAt)} />}
+        {onTerms && terms.approved && terms.creditLimit !== null && (
+          <Fact label="Credit available" value={`${usd(Math.max(0, terms.creditLimit - terms.owed))} of ${usd(terms.creditLimit)}`} />
+        )}
+      </div>
+
+      {/* How they're debited right now. */}
+      <p className="text-muted">
+        {onTerms && terms.approved
+          ? `Each shipment is auto-debited ${debitDaysAfterShip(terms.days)} days after its ship date, for that shipment's items only.`
+          : SHIP_DATE_DEBIT_TERMS}
+        {requested && ` Once Net ${NET30_DAYS} is approved, each shipment is auto-debited ${debitDaysAfterShip(NET30_DAYS)} days after it ships instead.`}
+      </p>
+      {onTerms && terms.approved && !terms.available && terms.reason && (
+        <p className="rounded-md bg-amber-50 px-3 py-2 text-amber-900">
+          {terms.reason} <a href="/billing" className="font-medium underline">Go to Billing</a>
+        </p>
+      )}
+      {onTerms && !terms.approved && <p className="text-muted">Ordering on terms is turned off for now. Contact us if you have questions.</p>}
+
+      {/* The Net 30 agreement. */}
+      {(onTerms || requested || user.net30SignedName) && (
+        <div className="flex flex-wrap items-start justify-between gap-3 border-t border-line pt-3">
+          <p className="flex items-start gap-2">
+            <span className="icon-[lucide--file-signature] mt-0.5 h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+            <span>
+              {signed ? (
+                <>
+                  Net {NET30_DAYS} agreement signed by <strong>{user.net30SignedName}</strong>
+                  {user.net30SignerTitle ? `, ${user.net30SignerTitle}` : ""}
+                  {signedOn ? ` on ${signedOn}` : ""}.
+                </>
+              ) : signedOlder ? (
+                <>You signed an earlier version of the Net {NET30_DAYS} agreement{signedOn ? ` on ${signedOn}` : ""}. You&apos;ll be asked to sign the current version at your next order on terms.</>
+              ) : (
+                <>You haven&apos;t signed the Net {NET30_DAYS} agreement yet. You&apos;ll be asked to sign it at your first order on terms.</>
+              )}
+            </span>
+          </p>
+          {NET30_AGREEMENT_READY && (
+            <a href={NET30_AGREEMENT_PATH} target="_blank" rel="noopener" className="inline-flex items-center gap-1 font-medium text-accent hover:underline">
+              <span className="icon-[lucide--file-text] h-4 w-4" aria-hidden="true" /> View agreement (PDF)
+            </a>
+          )}
+        </div>
+      )}
+      {!onTerms && !requested && (
+        <p className="text-xs text-muted">Want Net {NET30_DAYS} terms? Contact us{supportEmail ? ` at ${supportEmail}` : ""}.</p>
+      )}
     </div>
   );
 }

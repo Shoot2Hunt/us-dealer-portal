@@ -1,6 +1,8 @@
 "use client";
 
+import { useRef } from "react";
 import { useFormStatus } from "react-dom";
+import { useConfirm } from "@/components/confirm-dialog";
 import { approveOrderAction, rejectOrderAction } from "./actions";
 
 function Submit({ className, children, busy }: { className: string; children: React.ReactNode; busy: string }) {
@@ -14,15 +16,44 @@ function Submit({ className, children, busy }: { className: string; children: Re
 
 /**
  * Approve and Reject for one pending order. Used on the approvals list (`from="list"`) and the
- * admin order page. Approving charges the card, so it asks first.
+ * admin order page. Approving charges the card, so it asks first (useConfirm's pop-up).
  */
 export function ApprovalButtons({ orderId, number, charge, from, newDealer = false }: { orderId: string; number: number; charge: string | null; from: "list" | "order"; newDealer?: boolean }) {
+  const [confirm, confirmDialog] = useConfirm();
+  // Set once the admin agrees, so the re-submitted form goes through without asking again.
+  const confirmed = useRef(false);
   return (
     <div className="flex flex-wrap items-start gap-2">
+      {confirmDialog}
       <form
         action={approveOrderAction}
-        onSubmit={(e) => {
-          if (!window.confirm(`Approve order #${number}?${newDealer ? "\n\nThis also approves the dealer's account and marks their SOT verified." : ""}${charge ? `\n\n${charge} will be charged to the dealer's card.` : ""}\n\nPaid brands are released to ship.`)) e.preventDefault();
+        onSubmit={async (e) => {
+          if (confirmed.current) {
+            confirmed.current = false;
+            return;
+          }
+          e.preventDefault();
+          const form = e.currentTarget;
+          const ok = await confirm({
+            title: newDealer ? `Approve the dealer and order #${number}?` : `Approve order #${number}?`,
+            icon: "icon-[lucide--circle-check]",
+            confirmLabel: newDealer ? "Approve dealer and order" : "Approve order",
+            body: (
+              <>
+                {newDealer && <p>This also approves the dealer&apos;s account and marks their SOT verified.</p>}
+                {charge && (
+                  <p className="flex items-start gap-2 rounded-md bg-amber-50 px-3 py-2 text-amber-900">
+                    <span className="icon-[lucide--credit-card] mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span><strong>{charge}</strong> will be charged to the dealer&apos;s card.</span>
+                  </p>
+                )}
+                <p>Paid brands are released to ship.</p>
+              </>
+            ),
+          });
+          if (!ok) return;
+          confirmed.current = true;
+          form.requestSubmit();
         }}
       >
         <input type="hidden" name="orderId" value={orderId} />
