@@ -350,15 +350,19 @@ export function emailChanged(p: { name: string; from: string; to: string; toOldA
 
 // --- Two-step verification ---
 
-export function twoFactorEnabled(p: { name: string }) {
+export function twoFactorEnabled(p: { name: string; method?: "app" | "email" }) {
+  const email = p.method === "email";
+  const source = email ? "a code we email to this address" : "a code from your authenticator app";
   return build({
     subject: "Two-step verification is on",
-    preheader: "Your account now asks for a code from your authenticator app.",
+    preheader: `Your account now asks for ${source}.`,
     heading: "Two-step verification is on",
     blocks: [
       { p: `Hi ${p.name},` },
-      { p: `Two-step verification was turned on for your dealer portal account (${new Date().toUTCString()}). From now on, signing in asks for a code from your authenticator app as well as your password.` },
-      { note: "Keep your recovery codes somewhere safe. If you lose your phone, a recovery code is how you get back in." },
+      { p: `Two-step verification was turned on for your dealer portal account (${new Date().toUTCString()}). From now on, signing in asks for ${source} as well as your password.` },
+      email
+        ? { note: "For stronger protection, you can switch to an authenticator app at any time on your account page." }
+        : { note: "Keep your recovery codes somewhere safe. If you lose your phone, a recovery code is how you get back in." },
       { p: "Didn't do this? Reset your password right away and reply to this email." },
     ],
   });
@@ -378,6 +382,29 @@ export function twoFactorDisabled(p: { name: string; byAdmin: boolean }) {
       },
       { button: { label: "Turn it back on", url: appUrl("/account#two-factor") } },
       { p: "Didn't expect this? Reset your password right away and reply to this email." },
+    ],
+  });
+}
+
+export function signInCode(p: { name: string; code: string; minutes: number; setup: boolean }) {
+  return build({
+    subject: `${p.code} is your dealer portal ${p.setup ? "verification" : "sign-in"} code`,
+    preheader: `It expires in ${p.minutes} minutes.`,
+    heading: p.setup ? "Confirm your email" : "Your sign-in code",
+    blocks: [
+      { p: `Hi ${p.name},` },
+      {
+        p: p.setup
+          ? "Enter this code in the dealer portal to turn on two-step verification by email:"
+          : "Enter this code in the dealer portal to finish signing in:",
+      },
+      { details: [["Code", p.code]] },
+      { note: `It works once and expires in ${p.minutes} minutes. We'll never ask you for this code by phone or email.` },
+      {
+        p: p.setup
+          ? "Didn't ask for this? You can ignore this email."
+          : "Didn't try to sign in? Someone may know your password. Reset it right away and reply to this email.",
+      },
     ],
   });
 }

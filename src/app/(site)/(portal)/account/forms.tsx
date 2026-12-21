@@ -5,10 +5,13 @@ import { clearHandedOffCodes, useHandedOffCodes } from "@/lib/recovery-handoff";
 import { useFormStatus } from "react-dom";
 import type { Address } from "@/lib/db/schema";
 import { PhoneInput } from "@/components/phone-input";
+import { PasswordInput } from "@/components/password-input";
 import {
+  beginEmailTwoFactor,
   beginTwoFactorSetup,
   cancelTwoFactorSetup,
   changePassword,
+  confirmEmailTwoFactor,
   confirmTwoFactorSetup,
   regenerateRecoveryCodes,
   signOutEverywhere,
@@ -100,11 +103,11 @@ export function PasswordForm() {
       </div>
       <div>
         <label className="label" htmlFor="password">New password</label>
-        <input className="input" id="password" name="password" type="password" autoComplete="new-password" minLength={10} required />
+        <PasswordInput id="password" name="password" autoComplete="new-password" minLength={10} required />
       </div>
       <div>
         <label className="label" htmlFor="confirm">Confirm new password</label>
-        <input className="input" id="confirm" name="confirm" type="password" autoComplete="new-password" required />
+        <PasswordInput id="confirm" name="confirm" autoComplete="new-password" required />
       </div>
       <div className="space-y-3 sm:col-span-3">
         <Result state={state} />
@@ -122,18 +125,47 @@ export function PasswordForm() {
  */
 export function TwoFactorPanel(p: {
   enabled: boolean;
+  /** "email" also while an email setup is waiting for its code (emailPending). */
+  method: "app" | "email";
+  emailPending: boolean;
+  email: string;
   enabledOn: string | null;
   codesLeft: number;
+  /** A pending authenticator-app secret: setting one up, or switching to one from email. */
   setup: { qr: string; secret: string } | null;
 }) {
   const [confirmState, confirmAction] = useActionState(confirmTwoFactorSetup, undefined);
   const [regenState, regenAction] = useActionState(regenerateRecoveryCodes, undefined);
+  const [emailStartState, emailStartAction] = useActionState(beginEmailTwoFactor, undefined);
+  const [emailConfirmState, emailConfirmAction] = useActionState(confirmEmailTwoFactor, undefined);
   // Codes from the first-sign-in setup screen, handed over in this tab.
   const handedOff = useHandedOffCodes();
   const fresh = regenState?.codes ?? confirmState?.codes;
   const codes = p.enabled ? (fresh ?? handedOff ?? undefined) : undefined;
 
-  if (p.enabled) {
+  if (p.enabled && p.method === "email" && !p.setup) {
+    return (
+      <div className="card space-y-4 text-sm">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="badge bg-green-100 text-green-800">On</span>
+          <span className="text-muted">
+            By email since {p.enabledOn}. Each time you sign in, we email a code to {p.email}.
+          </span>
+        </div>
+        {emailConfirmState?.message && <Result state={emailConfirmState} />}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+          <p className="text-muted">
+            For stronger protection, use an authenticator app instead. It keeps working even if someone gets into your email.
+          </p>
+          <form action={beginTwoFactorSetup}>
+            <Submit className="btn-ghost" pendingText="Starting…">Switch to an authenticator app</Submit>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  if (p.enabled && !p.setup) {
     return (
       <div className="card space-y-5 text-sm">
         <div className="flex flex-wrap items-center gap-2">
@@ -171,6 +203,11 @@ export function TwoFactorPanel(p: {
   if (p.setup) {
     return (
       <div className="card space-y-4 text-sm">
+        {p.enabled && (
+          <p className="text-muted">
+            Switching to an authenticator app. Until you finish, we&apos;ll keep emailing you codes.
+          </p>
+        )}
         <ol className="list-decimal space-y-4 pl-5">
           <li>
             <p className="font-medium">Scan this QR code with your authenticator app.</p>
@@ -199,15 +236,45 @@ export function TwoFactorPanel(p: {
     );
   }
 
+  if (p.emailPending) {
+    return (
+      <div className="card space-y-4 text-sm">
+        <form action={emailConfirmAction} className="space-y-2">
+          <label className="font-medium" htmlFor="email-setup-code">Enter the 6-digit code we emailed to {p.email}.</label>
+          <div className="flex flex-wrap gap-2">
+            <CodeInput id="email-setup-code" name="code" className="max-w-40" autoFocus />
+            <Submit pendingText="Checking…">Turn on</Submit>
+          </div>
+          <Result state={emailConfirmState} />
+        </form>
+        <div className="flex flex-wrap items-center gap-4">
+          <form action={emailStartAction}>
+            <Submit className="font-medium text-accent hover:underline" pendingText="Sending…">Send a new code</Submit>
+          </form>
+          <form action={cancelTwoFactorSetup}>
+            <Submit className="text-muted hover:text-fg" pendingText="Cancelling…">Cancel setup</Submit>
+          </form>
+        </div>
+        <Result state={emailStartState} />
+      </div>
+    );
+  }
+
   return (
-    <div className="card flex flex-wrap items-center justify-between gap-3 text-sm">
+    <div className="card space-y-3 text-sm">
       <div className="flex items-center gap-2">
         <span className="badge bg-panel text-muted">Off</span>
         <span className="text-muted">Your account is protected by your password only.</span>
       </div>
-      <form action={beginTwoFactorSetup}>
-        <Submit pendingText="Starting…">Set up two-step verification</Submit>
-      </form>
+      <div className="flex flex-wrap gap-2">
+        <form action={emailStartAction}>
+          <Submit pendingText="Sending code…">Email me codes</Submit>
+        </form>
+        <form action={beginTwoFactorSetup}>
+          <Submit className="btn-ghost" pendingText="Starting…">Use an authenticator app</Submit>
+        </form>
+      </div>
+      <Result state={emailStartState} />
     </div>
   );
 }

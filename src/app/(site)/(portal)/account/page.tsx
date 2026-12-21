@@ -19,9 +19,10 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
   const isDealer = user.role === "dealer";
   const [s, tier, mustSetUp2fa] = await Promise.all([getSiteSettings(), isDealer ? getTierStatus(user.id) : null, twoFactorSetupRequired(user)]);
 
-  // While setting up 2FA, show the QR code for the pending secret.
+  const byEmail = user.twoFactorMethod === "email";
+  // While setting up 2FA with an app (or switching to one from email), show the QR code for the pending secret.
   let setup: { qr: string; secret: string } | null = null;
-  if (!twoFactorEnabled(user) && user.totpPendingSecret) {
+  if ((!twoFactorEnabled(user) || byEmail) && user.totpPendingSecret) {
     const secret = decryptSecret(user.totpPendingSecret);
     const uri = otpauthUri(secret, user.email, s.portalName ?? "Dealer Portal");
     setup = { qr: await QRCode.toDataURL(uri, { margin: 1, width: 220 }), secret: secret.match(/.{1,4}/g)!.join(" ") };
@@ -53,8 +54,10 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
             <div>
               <p className="font-semibold">Two-step verification is set up</p>
               <p className="mt-0.5">
-                From now on you&apos;ll enter a code from your authenticator app when you sign in. Save your recovery codes below,
-                then you&apos;re ready to go.
+                {byEmail
+                  ? <>From now on we&apos;ll email you a code each time you sign in. You&apos;re ready to go.</>
+                  : <>From now on you&apos;ll enter a code from your authenticator app when you sign in. Save your recovery codes below,
+                    then you&apos;re ready to go.</>}
               </p>
               <a href={isDealer ? "/inventory" : "/admin"} className="btn-accent mt-3 inline-flex text-sm">
                 <span className="icon-[lucide--arrow-right] h-4 w-4" aria-hidden="true" /> Go to the portal
@@ -69,8 +72,8 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
               <p className="font-semibold">Two-step verification is required</p>
               <p className="mt-0.5">
                 Your organization requires two-step verification for {isDealer ? "dealer" : "admin"} accounts. Until it&apos;s on, the
-                rest of the portal sends you back here. It takes about a minute with an authenticator app (Google Authenticator,
-                Microsoft Authenticator, 1Password…).
+                rest of the portal sends you back here. It takes about a minute: get codes by email, or use an authenticator app
+                (Google Authenticator, Microsoft Authenticator, 1Password…).
               </p>
               <a href="/setup-2fa" className="btn-accent mt-3 inline-flex text-sm">
                 <span className="icon-[lucide--shield-check] h-4 w-4" aria-hidden="true" /> Set it up now
@@ -120,12 +123,15 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
           <div>
             <h2 className="text-lg font-semibold">Two-step verification</h2>
             <p className="text-sm text-muted">
-              Ask for a code from an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password, Authy…) when you sign in,
-              so a stolen password alone can&apos;t get into your account.
+              Ask for a code when you sign in, emailed to you or from an authenticator app (Google Authenticator, Microsoft
+              Authenticator, 1Password, Authy…), so a stolen password alone can&apos;t get into your account.
             </p>
           </div>
           <TwoFactorPanel
             enabled={twoFactorEnabled(user)}
+            method={byEmail ? "email" : "app"}
+            emailPending={byEmail && !twoFactorEnabled(user)}
+            email={user.email}
             enabledOn={fmtDate(user.totpEnabledAt)}
             codesLeft={user.recoveryCodeHashes?.length ?? 0}
             setup={setup}

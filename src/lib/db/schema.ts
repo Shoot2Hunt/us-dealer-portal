@@ -99,6 +99,12 @@ export const users = pgTable("users", {
   totpLockedUntil: timestamp("totp_locked_until", { withTimezone: true }),
   /** SHA-256 hashes of unused one-time recovery codes. */
   recoveryCodeHashes: text("recovery_code_hashes").array(),
+  /** How the sign-in code arrives once 2FA is on: "app" (authenticator, the default) or "email". */
+  twoFactorMethod: text("two_factor_method").$type<"app" | "email">(),
+  /** Emailed 6-digit code (src/lib/auth/email-code.ts): keyed hash, expiry, and when it was sent. Cleared once used. */
+  emailCodeHash: text("email_code_hash"),
+  emailCodeExpires: timestamp("email_code_expires", { withTimezone: true }),
+  emailCodeSentAt: timestamp("email_code_sent_at", { withTimezone: true }),
   approvedBy: uuid("approved_by"),
   // --- Billing details (Billing page). ---
   /** Billing name and address; null = same as the shipping address. */

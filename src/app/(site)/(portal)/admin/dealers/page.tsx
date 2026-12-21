@@ -4,10 +4,11 @@ import { requireCapability } from "@/lib/auth/session";
 import { ADMIN_ROLES, CAPABILITIES, can, isPendingDealer, ROLE_INFO, roleLabel, type Capability } from "@/lib/auth/roles";
 import { STORES, storeName } from "@/lib/woo/stores";
 import { docsForUsers } from "@/lib/license-docs";
-import { getTierStatuses, type TierStatus } from "@/lib/tiers";
+import { getTierStatuses, TIERS, type TierStatus } from "@/lib/tiers";
 import { MANAGE_URL } from "@/sanity/members";
 import { LicenseDocPreview } from "@/components/license-doc-preview";
 import { ConfirmButton } from "@/components/confirm-button";
+import { DealerList, type DealerFlag, type DealerItem } from "./dealer-list";
 import { changeUserEmail, createAdmin, resendSetupLink, resetTwoFactor, updateAdmin, updateDealer } from "../actions";
 import { AUTO_DEBIT_METHODS, debitDaysAfterShip, hasSignedNet30, isAutoDebitMethod, NET30_DAYS } from "@/lib/payment-terms";
 
@@ -30,91 +31,105 @@ export default async function DealersPage({ searchParams }: PageProps<"/admin/de
   const dealers = all.filter((u) => u.role === "dealer");
   const admins = all.filter((u) => u.role !== "dealer");
   const [docs, tiers] = await Promise.all([docsForUsers(dealers.map((d) => d.id)), getTierStatuses(dealers.map((d) => d.id))]);
+  // The editing form inside a dealer card (company and contact are in the card header).
+  const dealerForm = (d: User) => (
+    <form action={updateDealer} className="grid gap-3 text-sm md:grid-cols-[1.4fr_1fr_1fr_auto]">
+      <input type="hidden" name="id" value={d.id} />
+      <div>
+        {canEdit && <EmailChange name={d.name} />}
+        <p className="text-muted">
+          FFL {d.fflNumber ?? "—"}{!d.passwordHash && " · hasn't set a password yet"}
+          {d.totpEnabledAt && <span className="badge ml-1.5 bg-green-100 text-green-800">2FA on</span>}
+        </p>
+        <TierLine status={tiers.get(d.id)!} />
+        <p className="text-muted">
+          Payment on file: {isAutoDebitMethod(d.autoDebitMethod) ? AUTO_DEBIT_METHODS[d.autoDebitMethod] : "not given"}
+          {d.paymentTermsDays !== null && ` · Net ${d.paymentTermsDays} (auto-debit ${debitDaysAfterShip(d.paymentTermsDays)} days after each ship date)`}
+        </p>
+        {d.net30RequestedAt && d.paymentTermsDays === null && (
+          <p className="mt-1 rounded-md bg-sky-50 px-2 py-1 text-sky-900">
+            <span className="badge mr-1.5 bg-sky-100 text-sky-800">Net {NET30_DAYS} requested</span>
+            Signed by {d.net30SignedName}{d.net30SignerTitle ? `, ${d.net30SignerTitle},` : ""} on {d.net30RequestedAt.toLocaleDateString()}. Set Net terms to {NET30_DAYS} to approve.
+          </p>
+        )}
+        {d.paymentTermsDays !== null && (
+          <p className="text-muted">
+            {hasSignedNet30(d)
+              ? `Net ${NET30_DAYS} agreement signed by ${d.net30SignedName}${d.net30SignerTitle ? `, ${d.net30SignerTitle}` : ""}${d.net30SignedAt ? ` on ${d.net30SignedAt.toLocaleDateString()}` : ""}.`
+              : `Hasn't signed the current Net ${NET30_DAYS} agreement yet: they'll be asked to at checkout before ordering on terms.`}
+          </p>
+        )}
+        <div className="mt-2">
+          <LicenseDocPreview compact docs={docs.filter((doc) => doc.userId === d.id)} />
+        </div>
+      </div>
+      {/* Licence, brand access and suspension are super-admin decisions (segregation of duties). */}
+      <fieldset disabled={!canEdit} className="contents" title={canEdit ? undefined : "Only super admins can change these"}>
+      <div className="space-y-2">
+        <label className="block">FFL expires <input type="date" name="fflExpires" defaultValue={d.fflExpires ?? ""} className="input mt-1" /></label>
+        <label className="flex items-center gap-2"><input type="checkbox" name="sotVerified" defaultChecked={d.sotVerified} /> SOT verified</label>
+        <label className="block">SOT expires <input type="date" name="sotExpires" defaultValue={d.sotExpires ?? ""} className="input mt-1" /></label>
+        <div className="grid grid-cols-2 gap-2 border-t border-line pt-2">
+          <label className="block" title="Lets the dealer choose Net terms at checkout (set 30 to approve a Net 30 request). Blank = no terms.">
+            Net terms (days)
+            <input type="number" name="paymentTermsDays" min={1} max={180} step={1} placeholder="None" defaultValue={d.paymentTermsDays ?? ""} className="input mt-1" />
+          </label>
+          <label className="block" title="Most they can owe on invoices at once. Blank = no limit.">
+            Credit limit ($)
+            <input name="creditLimit" inputMode="decimal" placeholder="No limit" defaultValue={d.creditLimit ?? ""} className="input mt-1" />
+          </label>
+        </div>
+      </div>
+      {STORES.length > 1 && (
+        <div className="space-y-1">
+          <p className="font-medium">Brands (none checked = all)</p>
+          {STORES.map((s) => (
+            <label key={s.key} className="flex items-center gap-2">
+              <input type="checkbox" name="allowedBrands" value={s.key} defaultChecked={d.allowedBrands?.includes(s.key)} /> {s.name}
+            </label>
+          ))}
+        </div>
+      )}
+      </fieldset>
+      <div className="flex flex-col gap-2">
+        <select name="status" defaultValue={d.status} className="input" disabled={!canEdit}>
+          <option value="active">Active</option>
+          <option value="suspended">Suspended</option>
+        </select>
+        {canEdit ? <button className="btn">Save</button> : <p className="text-xs text-muted">Only super admins can change licences, brands or status.</p>}
+        <button formAction={resendSetupLink} formNoValidate className="btn-ghost">Send password link</button>
+        {canReset2fa && d.totpEnabledAt && (
+          <button formAction={resetTwoFactor} formNoValidate className="btn-ghost text-red-700" title="Turns off two-step verification and signs them out. Use when they've lost their phone and recovery codes.">
+            Reset 2FA
+          </button>
+        )}
+      </div>
+    </form>
+  );
+  const soon = licenceWarnDate();
   return (
     <div className="space-y-8">
       <section id="dealers" className="scroll-mt-24 space-y-3">
         <h1 className="text-2xl font-semibold tracking-tight">Dealers</h1>
         {atDealers && messages}
         {!dealers.length && <p className="text-muted">No dealers yet.</p>}
-        {dealers.map((d) => (
-          <form key={d.id} id={`dealer-${d.id}`} action={updateDealer} className="card scroll-mt-24 grid gap-3 text-sm md:grid-cols-[1.4fr_1fr_1fr_auto]">
-            <input type="hidden" name="id" value={d.id} />
-            <div>
-              <p className="font-semibold">
-                {d.company ?? d.name}
-                {isPendingDealer(d) && <span className="badge ml-1.5 bg-violet-100 text-violet-800" title="Signed up and can order; approve their request or their first order">Pending approval</span>}
-              </p>
-              <p className="text-muted">{d.name} · {d.email}</p>
-              {canEdit && <EmailChange name={d.name} />}
-              <p className="text-muted">
-                FFL {d.fflNumber ?? "—"}{!d.passwordHash && " · hasn't set a password yet"}
-                {d.totpEnabledAt && <span className="badge ml-1.5 bg-green-100 text-green-800">2FA on</span>}
-              </p>
-              <TierLine status={tiers.get(d.id)!} />
-              <p className="text-muted">
-                Payment on file: {isAutoDebitMethod(d.autoDebitMethod) ? AUTO_DEBIT_METHODS[d.autoDebitMethod] : "not given"}
-                {d.paymentTermsDays !== null && ` · Net ${d.paymentTermsDays} (auto-debit ${debitDaysAfterShip(d.paymentTermsDays)} days after each ship date)`}
-              </p>
-              {d.net30RequestedAt && d.paymentTermsDays === null && (
-                <p className="mt-1 rounded-md bg-sky-50 px-2 py-1 text-sky-900">
-                  <span className="badge mr-1.5 bg-sky-100 text-sky-800">Net {NET30_DAYS} requested</span>
-                  Signed by {d.net30SignedName}{d.net30SignerTitle ? `, ${d.net30SignerTitle},` : ""} on {d.net30RequestedAt.toLocaleDateString()}. Set Net terms to {NET30_DAYS} to approve.
-                </p>
-              )}
-              {d.paymentTermsDays !== null && (
-                <p className="text-muted">
-                  {hasSignedNet30(d)
-                    ? `Net ${NET30_DAYS} agreement signed by ${d.net30SignedName}${d.net30SignerTitle ? `, ${d.net30SignerTitle}` : ""}${d.net30SignedAt ? ` on ${d.net30SignedAt.toLocaleDateString()}` : ""}.`
-                    : `Hasn't signed the current Net ${NET30_DAYS} agreement yet: they'll be asked to at checkout before ordering on terms.`}
-                </p>
-              )}
-              <div className="mt-2">
-                <LicenseDocPreview compact docs={docs.filter((doc) => doc.userId === d.id)} />
-              </div>
-            </div>
-            {/* Licence, brand access and suspension are super-admin decisions (segregation of duties). */}
-            <fieldset disabled={!canEdit} className="contents" title={canEdit ? undefined : "Only super admins can change these"}>
-            <div className="space-y-2">
-              <label className="block">FFL expires <input type="date" name="fflExpires" defaultValue={d.fflExpires ?? ""} className="input mt-1" /></label>
-              <label className="flex items-center gap-2"><input type="checkbox" name="sotVerified" defaultChecked={d.sotVerified} /> SOT verified</label>
-              <label className="block">SOT expires <input type="date" name="sotExpires" defaultValue={d.sotExpires ?? ""} className="input mt-1" /></label>
-              <div className="grid grid-cols-2 gap-2 border-t border-line pt-2">
-                <label className="block" title="Lets the dealer choose Net terms at checkout (set 30 to approve a Net 30 request). Blank = no terms.">
-                  Net terms (days)
-                  <input type="number" name="paymentTermsDays" min={1} max={180} step={1} placeholder="None" defaultValue={d.paymentTermsDays ?? ""} className="input mt-1" />
-                </label>
-                <label className="block" title="Most they can owe on invoices at once. Blank = no limit.">
-                  Credit limit ($)
-                  <input name="creditLimit" inputMode="decimal" placeholder="No limit" defaultValue={d.creditLimit ?? ""} className="input mt-1" />
-                </label>
-              </div>
-            </div>
-            {STORES.length > 1 && (
-              <div className="space-y-1">
-                <p className="font-medium">Brands (none checked = all)</p>
-                {STORES.map((s) => (
-                  <label key={s.key} className="flex items-center gap-2">
-                    <input type="checkbox" name="allowedBrands" value={s.key} defaultChecked={d.allowedBrands?.includes(s.key)} /> {s.name}
-                  </label>
-                ))}
-              </div>
-            )}
-            </fieldset>
-            <div className="flex flex-col gap-2">
-              <select name="status" defaultValue={d.status} className="input" disabled={!canEdit}>
-                <option value="active">Active</option>
-                <option value="suspended">Suspended</option>
-              </select>
-              {canEdit ? <button className="btn">Save</button> : <p className="text-xs text-muted">Only super admins can change licences, brands or status.</p>}
-              <button formAction={resendSetupLink} formNoValidate className="btn-ghost">Send password link</button>
-              {canReset2fa && d.totpEnabledAt && (
-                <button formAction={resetTwoFactor} formNoValidate className="btn-ghost text-red-700" title="Turns off two-step verification and signs them out. Use when they've lost their phone and recovery codes.">
-                  Reset 2FA
-                </button>
-              )}
-            </div>
-          </form>
-        ))}
+        {dealers.length > 0 && (
+          <DealerList
+            tiers={TIERS.map((t) => t.name)}
+            items={dealers.map((d): DealerItem => {
+              const flags = dealerFlags(d, soon);
+              const tier = tiers.get(d.id)!;
+              return {
+                id: d.id,
+                search: [d.company, d.name, d.email, d.fflNumber].filter(Boolean).join(" ").toLowerCase(),
+                flags,
+                tier: tier.tier?.name ?? "",
+                summary: <DealerSummary dealer={d} flags={flags} tier={tier} />,
+                body: dealerForm(d),
+              };
+            })}
+          />
+        )}
       </section>
 
       <section id="admins" className="scroll-mt-24 space-y-5">
@@ -174,6 +189,48 @@ export default async function DealersPage({ searchParams }: PageProps<"/admin/de
         {admin.role === "super_admin" && <RolesTable />}
       </section>
     </div>
+  );
+}
+
+/** Warn about an FFL or SOT this many days before it expires. */
+const LICENCE_WARN_DAYS = 30;
+
+/** Licences expiring on or before this date (YYYY-MM-DD) get flagged. */
+function licenceWarnDate() {
+  return new Date(Date.now() + LICENCE_WARN_DAYS * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** What the Dealers filter can pick a dealer out by. Dates are YYYY-MM-DD strings, so they compare as text. */
+function dealerFlags(d: User, soon: string): DealerFlag[] {
+  const flags: DealerFlag[] = [];
+  const expiring = (date: string | null) => date !== null && date <= soon;
+  const pending = isPendingDealer(d);
+  const netRequested = Boolean(d.net30RequestedAt) && d.paymentTermsDays === null;
+  const licence = expiring(d.fflExpires) || (d.sotVerified && expiring(d.sotExpires));
+  if (pending || netRequested || licence) flags.push("attention");
+  if (pending) flags.push("pending");
+  if (netRequested) flags.push("net-requested");
+  if (d.paymentTermsDays !== null) flags.push("on-terms");
+  if (licence) flags.push("licence");
+  if (d.status === "suspended") flags.push("suspended");
+  if (!d.passwordHash) flags.push("no-password");
+  return flags;
+}
+
+/** The one-line header of a dealer card, visible even when it's collapsed. */
+function DealerSummary({ dealer: d, flags, tier }: { dealer: User; flags: DealerFlag[]; tier: TierStatus }) {
+  return (
+    <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <span className="font-semibold">{d.company ?? d.name}</span>
+      <span className="flex flex-wrap gap-1.5">
+        {flags.includes("pending") && <span className="badge bg-violet-100 text-violet-800" title="Signed up and can order; approve their request or their first order">Pending approval</span>}
+        {flags.includes("net-requested") && <span className="badge bg-sky-100 text-sky-800">Net {NET30_DAYS} requested</span>}
+        {flags.includes("licence") && <span className="badge bg-amber-50 text-amber-800">Licence expiring</span>}
+        {flags.includes("suspended") && <span className="badge bg-panel text-muted">Suspended</span>}
+        {tier.tier?.percentOff ? <span className="badge bg-accent/10 text-accent">{tier.tier.name}</span> : null}
+      </span>
+      <span className="w-full text-muted">{d.name} · {d.email}</span>
+    </span>
   );
 }
 

@@ -24,6 +24,7 @@ import {
   TWO_FACTOR_SETUP_PATH,
 } from "@/lib/auth/session";
 import { checkSecondFactor } from "@/lib/auth/two-factor";
+import { sendEmailCode } from "@/lib/auth/email-code";
 import { passwordProblem } from "@/lib/auth/password-policy";
 import { clearLoginFailures, lockedMinutes, lockoutMessage, recordLoginFailure } from "@/lib/auth/throttle";
 import { clientKey, rateLimit, tooManyMessage } from "@/lib/rate-limit";
@@ -135,6 +136,20 @@ export async function verifyLogin(_: FormState, form: FormData): Promise<FormSta
     return failure("verify login", err);
   }
   redirect(pending.next || homeFor(pending.user));
+}
+
+/** Verify page, for accounts that get codes by email: send another one. */
+export async function resendLoginCode(): Promise<FormState> {
+  try {
+    const pending = await getTwoFactorUser();
+    if (!pending) return { error: "Your sign-in timed out. Go back and enter your email and password again." };
+    if (pending.user.twoFactorMethod !== "email") return { error: "This account uses an authenticator app." };
+    const sent = await sendEmailCode(pending.user);
+    if (!sent.ok) return { error: sent.error };
+    return { ok: true, notice: `New code sent to ${pending.user.email}. It replaces any earlier code.` };
+  } catch (err) {
+    return failure("resend login code", err);
+  }
 }
 
 export async function logout() {

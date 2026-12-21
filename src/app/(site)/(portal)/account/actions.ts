@@ -16,6 +16,8 @@ import {
   twoFactorEnabled,
 } from "@/lib/auth/session";
 import { checkSecondFactor } from "@/lib/auth/two-factor";
+import { CLEARED_EMAIL_CODE, consumeEmailCode, sendEmailCode } from "@/lib/auth/email-code";
+import { rateLimit, tooManyMessage } from "@/lib/rate-limit";
 import { passwordProblem } from "@/lib/auth/password-policy";
 import { decryptSecret, encryptSecret, newRecoveryCodes, newTotpSecret, verifyTotp } from "@/lib/auth/totp";
 import { sendEmail } from "@/lib/email";
@@ -135,18 +137,99 @@ export async function signOutEverywhere(): Promise<void> {
 
 // --- Two-step verification ---
 
-/** Step 1: make a secret and show the QR code. Nothing changes for sign-in until it's confirmed. */
+/**
+ * Step 1: make a secret and show the QR code. Nothing changes for sign-in until it's confirmed.
+ * Also how someone getting codes by email switches to an app (email keeps working until then).
+ */
 export async function beginTwoFactorSetup(): Promise<void> {
   const user = await requireSignedIn();
-  if (twoFactorEnabled(user)) return;
-  await db().update(users).set({ totpPendingSecret: encryptSecret(newTotpSecret()) }).where(eq(users.id, user.id));
+  if (twoFactorEnabled(user) && user.twoFactorMethod !== "email") return;
+  await db()
+    .update(users)
+    .set({
+      totpPendingSecret: encryptSecret(newTotpSecret()),
+      // Drop a half-finished email setup.
+      ...(twoFactorEnabled(user) ? {} : { twoFactorMethod: null, ...CLEARED_EMAIL_CODE }),
+    })
+    .where(eq(users.id, user.id));
   refresh();
 }
 
 export async function cancelTwoFactorSetup(): Promise<void> {
   const user = await requireSignedIn();
-  await db().update(users).set({ totpPendingSecret: null }).where(eq(users.id, user.id));
+  await db()
+    .update(users)
+    .set({ totpPendingSecret: null, ...(twoFactorEnabled(user) ? {} : { twoFactorMethod: null, ...CLEARED_EMAIL_CODE }) })
+    .where(eq(users.id, user.id));
   refresh();
+}
+
+/**
+ * Two-step verification by email, step 1 (and "send another code"): mark the setup as started
+ * (method "email", not yet enabled) and email a code to prove the inbox works.
+ */
+export async function beginEmailTwoFactor(): Promise<AccountState> {
+  const user = await requireSignedIn();
+  if (twoFactorEnabled(user)) return { error: "Two-step verification is already on." };
+  try {
+    if (user.twoFactorMethod !== "email" || user.totpPendingSecret) {
+      await db().update(users).set({ twoFactorMethod: "email", totpPendingSecret: null }).where(eq(users.id, user.id));
+    }
+    const sent = await sendEmailCode(user, { setup: true });
+    if (!sent.ok) return { error: sent.error };
+    refresh();
+  } catch (err) {
+    return failure("begin email 2fa", err);
+  }
+  return { ok: true, message: `Code sent to ${user.email}.` };
+}
+
+/** Step 2: the code from the email. Then it's on. */
+export async function confirmEmailTwoFactor(_: AccountState, form: FormData): Promise<AccountState> {
+  const result = await enableEmailTwoFactor(form);
+  if (result?.ok) refresh();
+  return result;
+}
+
+/** The first-sign-in setup screen: as confirmEmailTwoFactor, minus the refresh (the screen moves on itself). */
+export async function confirmFirstEmailTwoFactor(_: AccountState, form: FormData): Promise<AccountState> {
+  return enableEmailTwoFactor(form);
+}
+
+async function enableEmailTwoFactor(form: FormData): Promise<AccountState> {
+  const user = await requireSignedIn();
+  if (twoFactorEnabled(user)) return { error: "Two-step verification is already on." };
+  if (user.twoFactorMethod !== "email" || !user.emailCodeHash) return { error: "Setup expired. Send a new code." };
+  try {
+    // Guessing a 6-digit code: a handful of tries, then wait.
+    const limit = await rateLimit(`2fa-email-setup:${user.id}`, 8, 15);
+    if (!limit.ok) return { error: tooManyMessage(limit.retryMinutes) };
+    if (!(await consumeEmailCode(user, String(form.get("code") ?? "")))) {
+      return { error: "That code isn't right or has expired. Check the latest email from us, or send a new code." };
+    }
+    await db()
+      .update(users)
+      .set({
+        twoFactorMethod: "email",
+        totpEnabledAt: new Date(),
+        totpSecret: null,
+        totpPendingSecret: null,
+        totpLastStep: null,
+        totpFailedAttempts: 0,
+        totpLockedUntil: null,
+        // Recovery codes are for a lost phone; email accounts don't need them.
+        recoveryCodeHashes: null,
+        ...CLEARED_EMAIL_CODE,
+        twoFactorRequired: false,
+      })
+      .where(eq(users.id, user.id));
+  } catch (err) {
+    return failure("enable email 2fa", err);
+  }
+  notify("2fa enabled email", async () =>
+    sendEmail({ to: user.email, kind: "2fa.enabled", ...(await twoFactorEnabledEmail({ name: user.name, method: "email" })) }),
+  );
+  return { ok: true, message: "Two-step verification is on. We'll email you a code each time you sign in." };
 }
 
 /** Step 2: the user proves their app is set up by entering a code. Then it's on. */
@@ -166,7 +249,8 @@ export async function confirmFirstTwoFactor(_: AccountState, form: FormData): Pr
 
 async function enableTwoFactor(form: FormData): Promise<AccountState> {
   const user = await requireSignedIn();
-  if (twoFactorEnabled(user)) return { error: "Two-step verification is already on." };
+  // Already on by email is fine: that's switching to the app.
+  if (twoFactorEnabled(user) && user.twoFactorMethod !== "email") return { error: "Two-step verification is already on." };
   if (!user.totpPendingSecret) return { error: "Setup expired. Start again." };
 
   let codes: string[];
@@ -186,6 +270,8 @@ async function enableTwoFactor(form: FormData): Promise<AccountState> {
         totpFailedAttempts: 0,
         totpLockedUntil: null,
         recoveryCodeHashes: recovery.hashes,
+        twoFactorMethod: "app",
+        ...CLEARED_EMAIL_CODE,
         // First-sign-in setup is done; from here the Studio → Security policy decides.
         twoFactorRequired: false,
       })
@@ -194,7 +280,7 @@ async function enableTwoFactor(form: FormData): Promise<AccountState> {
     return failure("enable 2fa", err);
   }
   notify("2fa enabled email", async () =>
-    sendEmail({ to: user.email, kind: "2fa.enabled", ...(await twoFactorEnabledEmail({ name: user.name })) }),
+    sendEmail({ to: user.email, kind: "2fa.enabled", ...(await twoFactorEnabledEmail({ name: user.name, method: "app" })) }),
   );
   return { ok: true, codes, message: "Two-step verification is on." };
 }

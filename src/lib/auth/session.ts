@@ -7,7 +7,9 @@ import { createHash, randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { db, users, type User } from "@/lib/db";
 import { getSecuritySettings } from "@/lib/portal-data";
+import { reportError } from "@/lib/errors";
 import { can, isAdminRole, isPendingDealer, type Capability } from "./roles";
+import { sendEmailCode } from "./email-code";
 import {
   readSession,
   readTwoFactorTicket,
@@ -51,14 +53,24 @@ export async function signOutOtherSessions(userId: string, extra: Partial<User> 
 
 // --- Two-step verification at sign-in ---
 
-export const twoFactorEnabled = (user: User) => Boolean(user.totpEnabledAt && user.totpSecret);
+/** On, by authenticator app (has a secret) or by emailed codes. */
+export const twoFactorEnabled = (user: User) =>
+  Boolean(user.totpEnabledAt && (user.twoFactorMethod === "email" || user.totpSecret));
 
-/** Password was right; remember that for a few minutes while we ask for the code. */
+/**
+ * Password was right; remember that for a few minutes while we ask for the code. Accounts that
+ * get codes by email are sent one now (the verify page can send another).
+ */
 export async function startTwoFactor(user: User, next: string) {
   const token = await signTwoFactorTicket({ sub: user.id, v: user.sessionVersion, next });
   const jar = await cookies();
   jar.delete(SESSION_COOKIE);
   jar.set(TWO_FACTOR_COOKIE, token, { ...cookieBase, maxAge: TWO_FACTOR_MINUTES * 60 });
+  if (user.twoFactorMethod === "email") {
+    // A failure here isn't fatal: the verify page shows "Send a new code".
+    const sent = await sendEmailCode(user);
+    if (!sent.ok) reportError("2fa email code", new Error(sent.error));
+  }
 }
 
 /** The user waiting to enter their code, or null if there's no valid ticket. */
