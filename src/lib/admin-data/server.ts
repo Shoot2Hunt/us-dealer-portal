@@ -3,10 +3,12 @@ import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, getTableColumns, ne, sql, type SQL } from "drizzle-orm";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import { revalidateTag } from "next/cache";
-import { brandRules, contactMessages, db, discountCodes, portalSettings, productSettings, promotions, type User } from "@/lib/db";
+import { brandRules, contactMessages, db, discountCodes, portalSettings, productSettings, promotions, trashItems, type User } from "@/lib/db";
 import { audit } from "@/lib/audit";
+import { can } from "@/lib/auth/roles";
 import { PORTAL_DATA_TAG } from "@/lib/portal-data";
-import { cleanValues, defaultValues, maskSecrets, valueFields, type CollectionDef, type Values } from "./defs";
+import { trashExpiry, type TrashResult } from "@/lib/trash-shared";
+import { cleanValues, defaultValues, getCollection, maskSecrets, valueFields, type CollectionDef, type Values } from "./defs";
 
 /**
  * Reads and writes for the Studio data panes (/api/admin/data). Every save is checked with
@@ -141,15 +143,74 @@ export async function updateRecord(user: User, def: CollectionDef, id: string, i
   return { ok: true, id, record: (await getRecord(def, id))! };
 }
 
+/**
+ * Delete moves the record to Studio → Trash (src/lib/trash.ts): the whole row is copied there
+ * and removed from its table in one step, so it's never in both places or in neither.
+ */
 export async function deleteRecord(user: User, def: CollectionDef, id: string): Promise<SaveResult> {
   if (!def.canDelete) return { ok: false, status: 400, error: `${def.title} can't be deleted` };
   const existing = await getRecord(def, id);
   if (!existing) return { ok: false, status: 404, error: `This ${def.singular.toLowerCase()} no longer exists` };
   const { table } = tableOf(def);
-  await db().delete(table).where(eq(cols(table).id!, id));
+  const c = cols(table);
+  // The raw row (getRecord leaves out the rate-limit hash), so a restore puts back exactly this.
+  const [row] = (await db().select().from(table).where(eq(c.id!, id)).limit(1)) as Record<string, unknown>[];
+  if (!row) return { ok: false, status: 404, error: `This ${def.singular.toLowerCase()} no longer exists` };
+  const title = (def.row?.(existing).title || def.singular).slice(0, 200);
+  await db().batch([
+    db().insert(trashItems).values({
+      id: randomUUID(),
+      source: "data",
+      kind: def.key,
+      itemId: id,
+      title,
+      data: toJson(row),
+      deletedById: user.id,
+      deletedByEmail: user.email,
+      expiresAt: trashExpiry(),
+    }),
+    db().delete(table).where(eq(c.id!, id)),
+  ]);
   changed();
-  await audit(user, `data.delete`, `${def.key}:${id}`, { summary: def.row?.(existing).title });
+  await audit(user, `data.delete`, `${def.key}:${id}`, { summary: title, trash: true });
   return { ok: true, id, record: existing };
+}
+
+/** A trashed row → database row: only columns the table still has, ISO strings back to dates. */
+function fromJson(table: PgTable, data: Record<string, unknown>): Record<string, unknown> {
+  const row: Record<string, unknown> = {};
+  for (const [key, col] of Object.entries(cols(table))) {
+    if (!(key in data)) continue;
+    const v = data[key];
+    row[key] = col.dataType === "date" && typeof v === "string" ? new Date(v) : v;
+  }
+  return row;
+}
+
+/**
+ * Put a trashed record back in its table and take it out of the trash, in one step. Refused
+ * when something now clashes with it (the same id, the same discount code, settings for the
+ * same product): the admin sorts that out first, and the record stays in the trash meanwhile.
+ */
+export async function restoreTrashedRecord(user: User, item: { id: string; kind: string; itemId: string; data: Record<string, unknown> }): Promise<TrashResult> {
+  const fail = (error: string): TrashResult => ({ id: item.id, ok: false, error });
+  const def = getCollection(item.kind);
+  if (!def || def.kind !== "list" || !TABLES[def.key]) return fail("This kind of item can't be restored any more.");
+  if (!can(user, def.capability ?? "content.edit")) return fail("Your portal role can't restore this.");
+  const noun = def.singular.toLowerCase();
+  if (await getRecord(def, item.itemId)) return fail(`This ${noun} already exists again. Delete it from the trash instead.`);
+  const clash = await uniqueErrors(def, item.data, item.itemId);
+  if (clash.code) return fail(`Another discount code now uses “${String(item.data.code)}”. Change or delete that one first, then restore this.`);
+  if (clash.product) return fail("This product has newer settings. Delete those first (Catalog → Products), then restore these.");
+
+  const { table } = tableOf(def);
+  await db().batch([
+    db().insert(table).values({ ...fromJson(table, item.data), id: item.itemId } as never),
+    db().delete(trashItems).where(eq(trashItems.id, item.id)),
+  ]);
+  changed();
+  await audit(user, "data.restore", `${def.key}:${item.itemId}`, { summary: def.row?.(item.data).title });
+  return { id: item.id, ok: true };
 }
 
 // ---------------------------------------------------------------- Settings (one object each)

@@ -10,8 +10,10 @@ import { SearchIcon } from "@sanity/icons/Search";
 import { TrashIcon } from "@sanity/icons/Trash";
 import { cleanValues, defaultValues, getCollection, valueFields, type CollectionDef, type Field, type Values } from "../../lib/admin-data/defs";
 import { BRANDS } from "../../lib/brands";
+import { TRASH_DAYS } from "../../lib/trash-shared";
 import * as api from "./api";
 import { FieldInput, FieldStyles } from "./fields";
+import { TRASH_CHILD, TrashLink } from "../components/trash-pane";
 
 /**
  * Studio panes for the data kept in Postgres (src/lib/admin-data/defs.ts): a list, one
@@ -81,7 +83,7 @@ export function DataListPane(props: PaneProps) {
   if (!def) return <Box padding={4}><Text size={1}>Unknown list.</Text></Box>;
 
   return (
-    <Stack gap={2} padding={2}>
+    <Stack gap={2} padding={2} style={{ minHeight: "100%" }}>
       <style>{LIST_STYLES}</style>
       <Flex gap={2}>
         {def.search && (
@@ -122,6 +124,7 @@ export function DataListPane(props: PaneProps) {
           })}
         </Stack>
       )}
+      {def.canDelete && <TrashLink kind={def.key} selected={props.childItemId === TRASH_CHILD} />}
     </Stack>
   );
 }
@@ -266,13 +269,15 @@ function RecordEditor({ def, id, initial, onReload }: { def: CollectionDef; id: 
   }, [busy, def, values, saved, isNew, id, toast, replaceCurrent]);
 
   async function remove() {
-    if (!id || !window.confirm(`Delete this ${def.singular.toLowerCase()}? This can't be undone.`)) return;
+    // No confirmation: it goes to Studio → Trash, where it can be restored for 30 days.
+    if (!id) return;
     setBusy(true);
     const r = await api.deleteRecord(def.key, id);
     setBusy(false);
     if (!r.ok) return setProblem({ message: r.error });
     api.announceChange(def.key);
-    toast.push({ status: "success", title: `${def.singular} deleted` });
+    api.announceTrashChange();
+    toast.push({ status: "success", title: `${def.singular} moved to trash`, description: `Restore it from Trash at the bottom of this list within ${TRASH_DAYS} days.` });
     closeCurrent();
   }
 

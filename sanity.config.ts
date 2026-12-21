@@ -27,6 +27,11 @@ import { QUICK_ACTION_RULES, quickHeaderActions } from "./src/sanity/components/
 import { DocumentListPane, type DocumentListOptions } from "./src/sanity/components/document-list-pane";
 import { ProductsPane } from "./src/sanity/components/products-pane";
 import { CachePane } from "./src/sanity/components/cache-pane";
+import { TRASH_CHILD, TrashPane } from "./src/sanity/components/trash-pane";
+
+/** A list's own trash, opened from the "Trash" link at the bottom of the list. */
+const trashPane = (S: StructureBuilder, kind: string, title: string) =>
+  S.component(TrashPane).id(TRASH_CHILD).title(`${title}: trash`).options({ kind, title });
 import { DataListPane, DataRecordPane, DataSettingsPane } from "./src/sanity/data/panes";
 import { COLLECTIONS, type CollectionKey } from "./src/lib/admin-data/defs";
 
@@ -55,7 +60,7 @@ function docList(S: StructureBuilder, id: string, title: string, options: Docume
             ? [S.menuItem().title(`New ${title.replace(/s$/, "").toLowerCase()}`).icon(AddIcon).intent({ type: "create", params: { type: options.type } }).showAsAction(true)]
             : [],
         )
-        .child((docId: string) => S.document().documentId(docId).schemaType(options.type)),
+        .child((docId: string) => (docId === TRASH_CHILD ? trashPane(S, options.type, title) : S.document().documentId(docId).schemaType(options.type))),
     );
 }
 
@@ -83,7 +88,7 @@ function dataList(S: StructureBuilder, id: string, collection: CollectionKey, ic
         .id(id)
         .title(title)
         .options({ collection, filter: extra.filter, emptyText: extra.emptyText })
-        .child(recordPane(S, collection)),
+        .child((childId: string) => (childId === TRASH_CHILD ? trashPane(S, collection, COLLECTIONS[collection].title) : recordPane(S, collection)(childId))),
     );
 }
 

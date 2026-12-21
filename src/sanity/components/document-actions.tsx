@@ -1,13 +1,16 @@
 "use client";
 
-import { useCallback } from "react";
-import { getDraftId, getPublishedId, useDocumentOperation, useDocumentStore, useEditState, useSchema, type DocumentFieldAction } from "sanity";
+import { useCallback, useRef } from "react";
+import { getDraftId, getPublishedId, useClient, useDocumentOperation, useDocumentStore, useEditState, useSchema, type DocumentFieldAction } from "sanity";
 import { useToast } from "@sanity/ui/toast";
 import { useRouter } from "sanity/router";
 import { usePaneRouter } from "sanity/structure";
 import { TrashIcon } from "@sanity/icons/Trash";
 import { CopyIcon } from "@sanity/icons/Copy";
 import { EyeOpenIcon } from "@sanity/icons/EyeOpen";
+import { TRASH_DAYS, type SanitySnapshot } from "../../lib/trash-shared";
+import * as api from "../data/api";
+import { apiVersion } from "../env";
 
 /** Studio menus: set by sanity.config.ts so this file has no schema import cycle. */
 export const QUICK_ACTION_RULES = {
@@ -30,34 +33,65 @@ export function useQuickActions(documentId: string, type: string, onDeleted?: ()
   const { delete: del, duplicate } = useDocumentOperation(publishedId, type);
   const { draft, published } = useEditState(publishedId, type);
   const hasDraft = !!draft;
-  const docTitle = (draft ?? published)?.title;
+  const current = draft ?? published;
+  // Brands are named by `name`, most other documents by `title`.
+  const docTitle = current?.title ?? current?.name ?? current?.label;
   const typeTitle = useSchema().get(type)?.title ?? "Document";
   const documentStore = useDocumentStore();
+  const client = useClient({ apiVersion });
+  const removing = useRef(false);
   const toast = useToast();
   const { navigateIntent } = useRouter();
 
-  const remove = useCallback(() => {
-    if (del.disabled) return;
-    if (!window.confirm("Delete this document? This removes the draft and the published version, and can't be undone.")) return;
-    const name = typeof docTitle === "string" && docTitle.trim() ? `“${docTitle.trim()}”` : `This ${typeTitle.toLowerCase()}`;
-    // Report the outcome once Sanity confirms it. Subscribed outside React: the pane (and this
-    // hook) closes right after the click, while the toast host lives at the Studio root.
-    const sub = documentStore.pair.operationEvents(publishedId, type).subscribe((event) => {
-      if (event.op !== "delete") return;
-      sub.unsubscribe();
-      clearTimeout(giveUp);
-      toast.push(
-        event.type === "success"
-          ? { status: "success", title: `${name} was deleted` }
-          : { status: "error", title: `${name} couldn't be deleted`, description: errorText(event.error) },
-      );
-    });
-    const giveUp = setTimeout(() => sub.unsubscribe(), 30_000);
-    // Name the draft explicitly: called with no list, Sanity deletes only the published
-    // version, which fails while a draft exists (and does nothing for a never-published draft).
-    del.execute(hasDraft ? [getDraftId(publishedId)] : []);
-    onDeleted?.();
-  }, [del, hasDraft, publishedId, type, docTitle, typeTitle, documentStore, toast, onDeleted]);
+  const remove = useCallback(async () => {
+    if (del.disabled || removing.current) return;
+    removing.current = true;
+    try {
+      const plain = typeof docTitle === "string" && docTitle.trim() ? docTitle.trim() : "";
+      const name = plain ? `“${plain}”` : `This ${typeTitle.toLowerCase()}`;
+      const draftId = getDraftId(publishedId);
+
+      // No confirmation: a copy goes to Studio → Trash first (src/lib/trash.ts), and the
+      // document is only deleted once that copy is safely kept.
+      let snapshot: SanitySnapshot;
+      try {
+        const docs = await client.fetch<Record<string, unknown>[]>(`*[_id in $ids]`, { ids: [publishedId, draftId] }, { perspective: "raw" });
+        snapshot = { published: docs.find((d) => d._id === publishedId) ?? null, draft: docs.find((d) => d._id === draftId) ?? null };
+      } catch (e) {
+        toast.push({ status: "error", title: `${name} couldn't be deleted`, description: errorText(e) });
+        return;
+      }
+      if (!snapshot.published && !snapshot.draft) return;
+      const kept = await api.trashSanityDocument({ type, documentId: publishedId, title: plain || `Untitled ${typeTitle.toLowerCase()}`, snapshot });
+      if (!kept.ok) {
+        toast.push({ status: "error", title: `${name} wasn't deleted`, description: `Couldn't move it to the trash: ${kept.error}` });
+        return;
+      }
+
+      // Report the outcome once Sanity confirms it. Subscribed outside React: the pane (and this
+      // hook) closes right after the click, while the toast host lives at the Studio root.
+      const sub = documentStore.pair.operationEvents(publishedId, type).subscribe((event) => {
+        if (event.op !== "delete") return;
+        sub.unsubscribe();
+        clearTimeout(giveUp);
+        if (event.type === "success") {
+          api.announceTrashChange();
+          toast.push({ status: "success", title: `${name} moved to trash`, description: `Restore it from Trash at the bottom of this list within ${TRASH_DAYS} days.` });
+        } else {
+          // Still in Sanity: take back the copy so the trash doesn't list it.
+          void api.deleteFromTrash({ ids: [kept.data.id], undo: true });
+          toast.push({ status: "error", title: `${name} couldn't be deleted`, description: errorText(event.error) });
+        }
+      });
+      const giveUp = setTimeout(() => sub.unsubscribe(), 30_000);
+      // Name the draft explicitly: called with no list, Sanity deletes only the published
+      // version, which fails while a draft exists (and does nothing for a never-published draft).
+      del.execute(hasDraft ? [draftId] : []);
+      onDeleted?.();
+    } finally {
+      removing.current = false;
+    }
+  }, [del, hasDraft, publishedId, type, docTitle, typeTitle, documentStore, toast, onDeleted, client]);
 
   const copy = useCallback(() => {
     if (duplicate.disabled) return;

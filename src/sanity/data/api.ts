@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import type { Values } from "../../lib/admin-data/defs";
+import type { SanitySnapshot, TrashItemView, TrashResult } from "../../lib/trash-shared";
 
 /**
  * Studio → the portal's /api/admin/data. Studio runs on the portal's own site, so the portal
@@ -44,6 +45,25 @@ export const updateRecord = (collection: string, id: string, values: Values, bas
 export const saveSettings = (collection: string, values: Values, baseUpdatedAt?: string) => call<{ id: string; record: Values }>("PUT", base(collection), { values, baseUpdatedAt });
 export const deleteRecord = (collection: string, id: string) => call<{ id: string }>("DELETE", base(collection, id));
 export const newMessageCount = () => call<{ count: number }>("GET", `${base("contactMessages")}?count=new`);
+
+// --- Trash (src/lib/trash.ts) ---------------------------------------------------------
+
+const trashUrl = (kind?: string, countOnly = false) => {
+  const q = new URLSearchParams();
+  if (kind) q.set("kind", kind);
+  if (countOnly) q.set("count", "1");
+  return `/api/admin/trash${q.size ? `?${q}` : ""}`;
+};
+/** The whole trash, or one list's share (`kind`: a Sanity type or collection key). */
+export const listTrash = (kind?: string) => call<{ items: TrashItemView[] }>("GET", trashUrl(kind));
+export const trashCount = (kind?: string) => call<{ count: number }>("GET", trashUrl(kind, true));
+export const trashSanityDocument = (doc: { type: string; documentId: string; title: string; snapshot: SanitySnapshot }) => call<{ id: string }>("POST", "/api/admin/trash", doc);
+export const restoreTrash = (ids: string[]) => call<{ results: TrashResult[] }>("POST", "/api/admin/trash/restore", { ids });
+export const deleteFromTrash = (which: { ids: string[]; undo?: boolean } | { all: true; kind?: string }) => call<{ deleted: number }>("DELETE", "/api/admin/trash", which);
+
+/** Tell an open Trash pane to reload (something was just deleted). */
+export const announceTrashChange = () => announceChange(TRASH);
+export const TRASH = "__trash";
 
 // --- Keeping open panes in step -----------------------------------------------------
 

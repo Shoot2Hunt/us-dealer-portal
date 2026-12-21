@@ -567,3 +567,30 @@ export const brandRules = pgTable("brand_rules", {
   ...editedTimestamps,
 });
 
+
+/**
+ * Studio → Trash. Whatever an admin deletes in Studio lands here first and can be restored
+ * until `expiresAt` (30 days, src/lib/trash.ts), then it's removed for good.
+ *   source "data":   a row of an admin-data table (src/lib/admin-data); `kind` is its collection
+ *                    key and `data` the whole row, dates as ISO strings.
+ *   source "sanity": a Sanity document; `kind` is its type and `data` is
+ *                    { published, draft }. Studio puts these back itself, with the admin's own
+ *                    Sanity login (the portal doesn't write to Sanity).
+ */
+export const trashItems = pgTable(
+  "trash_items",
+  {
+    id: text("id").primaryKey(),
+    source: text("source").$type<"data" | "sanity">().notNull(),
+    kind: text("kind").notNull(),
+    /** The deleted record's or document's own id. */
+    itemId: text("item_id").notNull(),
+    title: text("title").notNull(),
+    data: jsonb("data").$type<Record<string, unknown>>().notNull(),
+    deletedById: uuid("deleted_by_id"),
+    deletedByEmail: text("deleted_by_email"),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [index("trash_items_expires_at").on(t.expiresAt), index("trash_items_deleted_at").on(t.deletedAt)],
+);

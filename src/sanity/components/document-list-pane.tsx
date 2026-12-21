@@ -7,7 +7,8 @@ import { usePaneRouter } from "sanity/structure";
 import { TrashIcon } from "@sanity/icons/Trash";
 import { CopyIcon } from "@sanity/icons/Copy";
 import { SearchIcon } from "@sanity/icons/Search";
-import { useQuickActions } from "./document-actions";
+import { QUICK_ACTION_RULES, useQuickActions } from "./document-actions";
+import { TRASH_CHILD, TrashLink } from "./trash-pane";
 
 export type DocumentListOptions = {
   type: string;
@@ -97,7 +98,7 @@ export function DocumentListPane(props: { options?: Record<string, unknown>; chi
   if (!schemaType) return <Box padding={4}><Text size={1}>Unknown document type “{type}”.</Text></Box>;
 
   return (
-    <Stack gap={2} padding={2}>
+    <Stack gap={2} padding={2} style={{ minHeight: "100%" }}>
       <style>{STYLES}</style>
       <TextInput icon={SearchIcon} fontSize={1} placeholder="Search…" value={query} onChange={(e) => setQuery(e.currentTarget.value)} />
       {error && <Card padding={3} tone="critical" radius={2}><Text size={1}>Couldn&apos;t load documents: {error}</Text></Card>}
@@ -112,6 +113,7 @@ export function DocumentListPane(props: { options?: Record<string, unknown>; chi
           ))}
         </Stack>
       )}
+      {!QUICK_ACTION_RULES.noActions.has(type) && <TrashLink kind={type} selected={props.childItemId === TRASH_CHILD} />}
     </Stack>
   );
 }

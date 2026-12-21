@@ -4,6 +4,7 @@ import { EnvelopeIcon } from "@sanity/icons/Envelope";
 import { SparklesIcon } from "@sanity/icons/Sparkles";
 import { NAV_ICONS } from "../../lib/nav-icons";
 import { MenuItemRow } from "../components/menu-item-row";
+import { ThemePresetInput } from "../components/theme-preset-input";
 import { BODY_FONTS, CORNER_STYLES, HEADING_FONTS, THEME_PRESETS } from "../../lib/theme";
 
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
@@ -49,6 +50,7 @@ export const themeSettings = defineType({
         list: [...Object.entries(THEME_PRESETS).map(([value, p]) => ({ title: p.title, value })), { title: "Custom colors…", value: "custom" }],
         layout: "radio",
       },
+      components: { input: ThemePresetInput },
     }),
     customColor("customAccent", "Accent color", "Buttons, links and highlights."),
     customColor("customInk", "Dark color", "Header, footer and text. Keep it dark so white text stays readable."),
