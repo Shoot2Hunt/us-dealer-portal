@@ -150,7 +150,7 @@ export function TrashPane(props: { options?: Record<string, unknown> }) {
       try {
         const tx = client.transaction();
         for (const d of docs) tx.createIfNotExists(forCreate(d));
-        await tx.commit({ visibility: "async" });
+        await tx.commit({ visibility: "sync" });
         ready.push(id);
       } catch (e) {
         results.push({ id, ok: false, error: `Sanity refused it: ${e instanceof Error ? e.message : String(e)}` });
@@ -172,8 +172,9 @@ export function TrashPane(props: { options?: Record<string, unknown> }) {
       return next;
     });
     setSelected(new Set(failed.map((r) => r.id)));
-    // Open lists of the restored Postgres records reload (Sanity lists update by themselves).
-    for (const k of new Set(done.map((r) => byId.get(r.id)).filter((i) => i?.source === "data").map((i) => i!.kind))) api.announceChange(k);
+    // Every open list that got something back reloads now, Sanity lists included: their live
+    // listener can lag behind, which left restored documents missing until a page refresh.
+    for (const k of new Set(done.map((r) => byId.get(r.id)).filter((i) => !!i).map((i) => i!.kind))) api.announceChange(k);
     if (done.length) {
       const one = done.length === 1 ? byId.get(done[0]!.id) : undefined;
       toast.push({ status: "success", title: one ? `“${one.title}” restored` : `${plural(done.length, "item")} restored` });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Box, Button, Card, Flex, Spinner, Stack, Text, TextInput } from "@sanity/ui";
 import { Preview, useClient, useSchema } from "sanity";
 import { usePaneRouter } from "sanity/structure";
@@ -8,6 +8,7 @@ import { TrashIcon } from "@sanity/icons/Trash";
 import { CopyIcon } from "@sanity/icons/Copy";
 import { SearchIcon } from "@sanity/icons/Search";
 import { QUICK_ACTION_RULES, useQuickActions } from "./document-actions";
+import { useDataChanged } from "../data/api";
 import { TRASH_CHILD, TrashLink } from "./trash-pane";
 
 export type DocumentListOptions = {
@@ -47,6 +48,11 @@ export function DocumentListPane(props: { options?: Record<string, unknown>; chi
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const paramsKey = JSON.stringify(params ?? {});
+  // Reload when Studio says this type changed (e.g. restored from its trash), without waiting
+  // for Sanity's live listener.
+  const [reloads, setReloads] = useState(0);
+  const reload = useCallback(() => setReloads((n) => n + 1), []);
+  useDataChanged(type, reload);
 
   useEffect(() => {
     let cancelled = false;
@@ -88,7 +94,7 @@ export function DocumentListPane(props: { options?: Record<string, unknown>; chi
       clearTimeout(timer);
       sub.unsubscribe();
     };
-  }, [client, type, filter, paramsKey]);
+  }, [client, type, filter, paramsKey, reloads]);
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
