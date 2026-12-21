@@ -147,13 +147,13 @@ export function TwoFactorPanel(p: {
         <div className="flex flex-wrap items-center gap-2">
           <span className="badge bg-green-100 text-green-800">On</span>
           <span className="text-muted">
-            By email since {p.enabledOn}. Each time you sign in, we email a code to {p.email}.
+            Each time you sign in, we email a code to {p.email}.
           </span>
         </div>
         {emailConfirmState?.message && <Result state={emailConfirmState} />}
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
           <p className="text-muted">
-            For stronger protection, use an authenticator app instead. It keeps working even if someone gets into your email.
+            For stronger protection, use an authenticator app instead.
           </p>
           <form action={beginTwoFactorSetup}>
             <Submit className="btn-ghost" pendingText="Starting…">Switch to an authenticator app</Submit>
