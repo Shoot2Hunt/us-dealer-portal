@@ -240,6 +240,8 @@ export async function createDealer(form: FormData) {
     sendInvite: form.get("sendInvite") === "on",
     // Net 30: on terms straight away (the store gives them the Net 30 Dealer role).
     paymentTermsDays: form.get("net30") === "on" ? NET30_DAYS : null,
+    // "$5,000" → 5000; blank = no limit. Only kept with Net 30 (createUser drops it otherwise).
+    creditLimit: text("creditLimit").replace(/[$,\s]/g, ""),
   });
   if (!r.ok) {
     // "Email: A dealer account already uses this email", not just the bare message.

@@ -20,6 +20,7 @@ export type TierOption = { id: string; name: string; percentOff: number };
 export function AddDealerForm({ tiers }: { tiers: TierOption[] }) {
   const [ffl, setFfl] = useState<UploadedFile | null>(null);
   const [sot, setSot] = useState<UploadedFile | null>(null);
+  const [net30, setNet30] = useState(false);
 
   return (
     <details className="group rounded-xl border-2 border-accent/40 bg-accent/5 p-4 text-sm shadow-sm open:bg-accent/[0.03]">
@@ -71,13 +72,22 @@ export function AddDealerForm({ tiers }: { tiers: TierOption[] }) {
         <input type="hidden" name="fflUploadId" value={ffl?.id ?? ""} />
         <input type="hidden" name="sotUploadId" value={sot?.id ?? ""} />
 
-        <label className="flex items-start gap-2 md:col-span-3">
-          <input type="checkbox" name="net30" className="mt-1" />
-          <span>
-            <span className="font-medium">Net 30</span>
-            <span className="block text-xs text-muted">They can pay by invoice, due in 30 days. Their WooCommerce role becomes Net 30 Dealer. Set a credit limit in their card once added.</span>
-          </span>
-        </label>
+        <div className="flex flex-wrap items-start gap-x-6 gap-y-3 md:col-span-3">
+          <label className="flex max-w-md items-start gap-2">
+            <input type="checkbox" name="net30" className="mt-1" checked={net30} onChange={(e) => setNet30(e.target.checked)} />
+            <span>
+              <span className="font-medium">Net 30</span>
+              <span className="block text-xs text-muted">They can pay by invoice, due in 30 days. Their WooCommerce role becomes Net 30 Dealer.</span>
+            </span>
+          </label>
+          {net30 && (
+            <label className="block" title="Most they can owe on invoices at once. Blank = no limit.">
+              Credit limit ($)
+              <input name="creditLimit" inputMode="decimal" placeholder="No limit" className="input mt-1 w-40" autoFocus />
+              <span className="mt-1 block text-xs text-muted">Most they can owe at once. Blank = no limit.</span>
+            </label>
+          )}
+        </div>
         <label className="flex items-center gap-2 md:col-span-2 md:self-center">
           <input type="checkbox" name="sendInvite" defaultChecked /> Send a welcome email with a link to set their password
         </label>
