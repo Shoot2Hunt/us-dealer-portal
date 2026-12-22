@@ -88,8 +88,7 @@ export function CartDrawer() {
                           <span className="icon-[lucide--image] h-6 w-6" />
                         </div>
                       )}
-                      <div className="min-w-0 flex-1">
-                        <p className="text-[11px] font-semibold uppercase tracking-wide text-accent">{l.brandName}</p>
+                      <div className="min-w-0 flex-1">                        
                         <p className="truncate text-sm font-medium" title={l.name}>{l.name}</p>
                         <p className="text-xs text-muted">{l.sku ?? "No SKU"} · {usd(l.unitPrice)} each</p>
                       </div>

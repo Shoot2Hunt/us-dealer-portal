@@ -87,7 +87,7 @@ export default async function ProductPage({ params, searchParams }: PageProps<"/
                 </span>
                 Product description
               </h2>
-              <span className="hidden text-sm text-white/70 sm:block">From {product.brandName}</span>
+              {/* <span className="hidden text-sm text-white/70 sm:block">From {product.brandName}</span>*/}
             </div>
             <div className="px-6 py-6">
             {description ? (

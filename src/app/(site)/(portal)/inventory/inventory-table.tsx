@@ -199,7 +199,7 @@ export function InventoryTable({ initial, savedView }: { initial: Data; savedVie
           ) : (
           <div className="overflow-x-auto rounded-lg border border-line">
             <table className="w-full text-sm">
-              <thead className="bg-linear-to-r from-panel to-accent-soft/60 text-left font-display text-xs uppercase tracking-wide text-muted">
+              <thead className="bg-panel text-left font-display text-xs uppercase tracking-wide text-muted">
                 <tr>
                   <th className="px-3 py-2">Product</th>
                   {MULTI_BRAND && <th className="px-3 py-2">Brand</th>}
@@ -470,12 +470,12 @@ function Card({ item }: { item: CatalogItem }) {
 
   return (
     <article className="group flex animate-fade-up flex-col">
-      <Link href={href} transitionTypes={["nav-forward"]} className="relative block aspect-square overflow-hidden rounded-lg bg-panel ring-1 ring-line">
+      <Link href={href} transitionTypes={["nav-forward"]} className="group/img relative block aspect-square overflow-hidden rounded-lg bg-panel ring-1 ring-line">
         {item.imageUrl ? (
           // Same name as the product page's main photo, so it morphs between the two.
           <ViewTransition name={`product-img-${item.id}`} share="morph" default="none">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={item.imageUrl} alt={item.name} loading="lazy" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" />
+            <img src={item.imageUrl} alt={item.name} loading="lazy" className="h-full w-full object-cover transition-transform duration-300 group-hover/img:scale-105" />
           </ViewTransition>
         ) : (
           <span className="flex h-full w-full items-center justify-center text-muted/40">
