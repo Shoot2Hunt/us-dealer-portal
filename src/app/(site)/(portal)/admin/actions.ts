@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { and, eq, or } from "drizzle-orm";
-import { accessRequests, db, licenseDocuments, orderLines, orders, payments, storeCustomers, storeOrders, users, type User } from "@/lib/db";
+import { accessRequests, db, licenseDocuments, orderLines, orders, payments, storeCustomers, storeOrders, users, type Address, type User } from "@/lib/db";
 import { issueSetupToken, requireAdmin, requireCapability, signOutOtherSessions } from "@/lib/auth/session";
 import { can, canManageBrand, isAdminRole, roleLabel, type AdminRole } from "@/lib/auth/roles";
 import { inviteStudioMember, removeStudioMember } from "@/sanity/members";
@@ -24,6 +24,11 @@ import { approvePendingDealer, closePendingDealer } from "@/lib/dealer-accounts"
 import { dealerDeleteBlockers, deleteDealerAccount } from "@/lib/dealer-delete";
 import { isPendingDealer } from "@/lib/auth/roles";
 import { getTiers } from "@/lib/tiers";
+import { dealers as dealersDef, valueFields } from "@/lib/admin-data/defs";
+import { createUser } from "@/lib/admin-data/users";
+import { claimLicenseUploadsForUser, findUnclaimedUploads } from "@/lib/license-docs";
+import { uploadTokenHash } from "@/lib/upload-session";
+import { onNetTerms, syncWooNet30Role } from "@/lib/woo/customer-role";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -166,15 +171,95 @@ export async function updateDealer(form: FormData) {
     sotExpires: formDate(form.get("sotExpires")),
     allowedBrands: brands.length ? brands : null,
   };
+  const [before] = await db().select({ paymentTermsDays: users.paymentTermsDays }).from(users).where(and(eq(users.id, id), eq(users.role, "dealer")));
   const [updated] = await db()
     .update(users)
     .set(changes)
     .where(and(eq(users.id, id), eq(users.role, "dealer")))
-    .returning({ id: users.id });
-  if (!updated) dealersNotice("That dealer no longer exists. Reload the page.", false);
+    .returning();
+  if (!before || !updated) dealersNotice("That dealer no longer exists. Reload the page.", false);
   await audit(admin, "dealer.update", `user:${id}`, changes);
   revalidatePath("/admin/tiers");
+  // On or off Net terms: the store's Net 30 Dealer role follows.
+  const woo = onNetTerms(before) !== onNetTerms(updated) ? await syncWooNet30Role(updated) : { ok: true as const };
+  if (!woo.ok) dealersNotice(`Saved, but: ${woo.message}`, false, id);
   dealersNotice("Saved.", true, id);
+}
+
+/**
+ * The optional shipping address from "Add a dealer": all blank = none; otherwise street, city,
+ * a 2-letter state and a ZIP are needed (as on the Account page). The name, company and phone
+ * come from the dealer's own fields. Returns the address, null, or an error message.
+ */
+function dealerAddressFromForm(form: FormData): Address | null | string {
+  const get = (k: string) => String(form.get(k) ?? "").trim().replace(/\s+/g, " ");
+  const [address1, address2, city, state, postcode] = ["ship_address1", "ship_address2", "ship_city", "ship_state", "ship_postcode"].map(get);
+  if (![address1, address2, city, state, postcode].some(Boolean)) return null;
+  if (address1.length < 3) return "Shipping address: enter a street address, or leave the address blank.";
+  if (city.length < 2) return "Shipping address: enter a city.";
+  if (!/^[A-Za-z]{2}$/.test(state)) return "Shipping address: enter the state as 2 letters, e.g. TX.";
+  if (!/^\d{5}(-\d{4})?$/.test(postcode)) return "Shipping address: enter a 5-digit ZIP code.";
+  const [firstName = "", ...rest] = get("name").split(" ");
+  return {
+    firstName,
+    lastName: rest.join(" "),
+    company: get("company") || undefined,
+    address1: address1.slice(0, 200),
+    address2: address2.slice(0, 200) || undefined,
+    city: city.slice(0, 100),
+    state: state.toUpperCase(),
+    postcode,
+    phone: get("phone") || undefined,
+  };
+}
+
+/**
+ * "Add a dealer" (super admins). Saved through the same code as Studio → Users → Dealers
+ * (src/lib/admin-data/users.ts): unique email, approved straight away, optional welcome email.
+ */
+export async function createDealer(form: FormData) {
+  const admin = await requireCapability("dealers.edit");
+  const text = (name: string) => String(form.get(name) ?? "").trim();
+  // FFL/SOT copies were uploaded from this browser as they were picked; check them before
+  // creating the account, so a bad upload doesn't leave a dealer half added.
+  const uploadIds = Object.fromEntries((["ffl", "sot"] as const).map((k) => [k, text(`${k}UploadId`)]).filter(([, id]) => id)) as Partial<Record<"ffl" | "sot", string>>;
+  const files = Object.keys(uploadIds).length ? await findUnclaimedUploads(uploadIds as Record<"ffl" | "sot", string>, await uploadTokenHash()) : [];
+  if (typeof files === "string") dealersNotice(files.replace("Your ", "The "), false);
+  const address = dealerAddressFromForm(form);
+  if (typeof address === "string") dealersNotice(address, false);
+  const r = await createUser(admin, dealersDef, {
+    name: text("name"),
+    email: text("email"),
+    company: text("company"),
+    phone: text("phone"),
+    fflNumber: text("fflNumber"),
+    fflExpires: text("fflExpires"),
+    sotExpires: text("sotExpires"),
+    sotVerified: form.get("sotVerified") === "on",
+    status: "active",
+    sendInvite: form.get("sendInvite") === "on",
+    // Net 30: on terms straight away (the store gives them the Net 30 Dealer role).
+    paymentTermsDays: form.get("net30") === "on" ? NET30_DAYS : null,
+  });
+  if (!r.ok) {
+    // "Email: A dealer account already uses this email", not just the bare message.
+    const [field, message] = Object.entries(r.errors ?? {})[0] ?? [];
+    const title = valueFields(dealersDef).find((f) => f.name === field)?.title;
+    dealersNotice(title && message ? `${title}: ${message}` : r.error, false);
+  }
+  await claimLicenseUploadsForUser(r.id, files.map((f) => f.id));
+  if (address) await db().update(users).set({ shippingAddress: address }).where(eq(users.id, r.id));
+  // Tier: blank = automatic from spend; otherwise one of the current tiers (as in their card).
+  const tierRaw = text("tierOverride");
+  if (tierRaw && (await getTiers()).some((t) => t.id === tierRaw)) {
+    await db().update(users).set({ tierOverride: tierRaw }).where(eq(users.id, r.id));
+    await audit(admin, "dealer.update", `user:${r.id}`, { tierOverride: tierRaw });
+    revalidatePath("/admin/tiers");
+  }
+  const label = String(r.record.company || r.record.name);
+  const copies = files.length ? ` Saved their ${files.map((f) => f.kind.toUpperCase()).join(" and ")} ${files.length > 1 ? "copies" : "copy"}.` : "";
+  const emailed = form.get("sendInvite") === "on" && !r.warning?.includes("welcome email") ? " We emailed them a welcome with a link to set their password." : "";
+  dealersNotice(`Added ${label}.${copies}${emailed}${r.warning ? ` ${r.warning}` : ""}`, !r.warning, r.id);
 }
 
 /**
@@ -194,13 +279,14 @@ export async function approveNet30(form: FormData) {
   const creditLimit = /^\d{1,9}(\.\d{1,2})?$/.test(limitRaw) ? Number(limitRaw).toFixed(2) : null;
   await db().update(users).set({ paymentTermsDays: NET30_DAYS, creditLimit }).where(eq(users.id, id));
   await audit(admin, "dealer.net30.approve", `user:${id}`, { paymentTermsDays: NET30_DAYS, creditLimit });
+  const woo = await syncWooNet30Role({ ...dealer, paymentTermsDays: NET30_DAYS });
 
   const limitText = creditLimit ? `$${Number(creditLimit).toLocaleString("en-US", { minimumFractionDigits: 2 })}` : null;
   const sent = await sendEmail({ to: dealer.email, kind: "net30.approved", ...(await net30Approved({ name: dealer.name, creditLimit: limitText, url: appUrl("/account#payment-terms") })) });
   const { enableTerms } = await getPaymentSettings();
   dealersNotice(
-    `${label} is approved for Net ${NET30_DAYS}${limitText ? ` with a ${limitText} credit limit` : ""}.${sent.ok ? " We emailed them." : " The email to them failed: see the Email log."}${enableTerms ? "" : " Note: ordering on terms is turned off in payment settings, so they won't see it at checkout until it's on."}`,
-    true,
+    `${label} is approved for Net ${NET30_DAYS}${limitText ? ` with a ${limitText} credit limit` : ""}.${sent.ok ? " We emailed them." : " The email to them failed: see the Email log."}${enableTerms ? "" : " Note: ordering on terms is turned off in payment settings, so they won't see it at checkout until it's on."}${woo.ok ? "" : ` ${woo.message}`}`,
+    woo.ok,
     id,
   );
 }
@@ -361,7 +447,7 @@ const newAdminSchema = z.object({
 /** Back to the Admins section with a message saying what happened (or what went wrong). */
 function adminsNotice(message: string, ok = true): never {
   revalidatePath("/admin/dealers");
-  redirect(`/admin/dealers?${new URLSearchParams({ [ok ? "notice" : "error"]: message })}#admins`);
+  redirect(`/admin/dealers?${new URLSearchParams({ [ok ? "notice" : "error"]: message, tab: "admins" })}#admins`);
 }
 
 /** Role and brand from an admin form. A brand admin must have a brand, or they'd see nothing. */

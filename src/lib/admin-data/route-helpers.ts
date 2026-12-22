@@ -23,7 +23,7 @@ export async function authorize(collection: string): Promise<{ user: User; def: 
 }
 
 export function respond(r: SaveResult) {
-  return r.ok ? NextResponse.json({ id: r.id, record: r.record }) : NextResponse.json({ error: r.error, errors: r.errors }, { status: r.status });
+  return r.ok ? NextResponse.json({ id: r.id, record: r.record, warning: r.warning }) : NextResponse.json({ error: r.error, errors: r.errors }, { status: r.status });
 }
 
 /** The JSON body as { values, baseUpdatedAt }, or null when it isn't an object. */

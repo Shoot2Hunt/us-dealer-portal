@@ -1,11 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { authorize, badBody, guard, readBody, respond } from "@/lib/admin-data/route-helpers";
-import { deleteRecord, getRecord, updateRecord } from "@/lib/admin-data/server";
+import { deleteRecord, getRecord, runRecordAction, updateRecord } from "@/lib/admin-data/server";
 
 /**
  * One record of a Studio data collection (see ../route.ts).
  *   GET → the record
  *   PUT { values, baseUpdatedAt } → save it (409 if someone else saved since baseUpdatedAt)
+ *   POST { action } → run one of the collection's record actions (e.g. send a welcome email)
  *   DELETE → delete it
  */
 type Ctx = { params: Promise<{ collection: string; id: string }> };
@@ -35,6 +36,18 @@ export async function PUT(req: NextRequest, { params }: Ctx) {
   const body = await readBody(req);
   if (!body) return badBody();
   return guard(`admin data update ${c.def.key}`, async () => respond(await updateRecord(c.user, c.def, c.id, body.values, body.baseUpdatedAt)));
+}
+
+export async function POST(req: NextRequest, { params }: Ctx) {
+  const c = await check(params);
+  if (c instanceof NextResponse) return c;
+  const body = (await req.json().catch(() => null)) as { action?: unknown } | null;
+  if (typeof body?.action !== "string") return NextResponse.json({ error: "Send { action }" }, { status: 400 });
+  const action = body.action;
+  return guard(`admin data action ${c.def.key}`, async () => {
+    const r = await runRecordAction(c.user, c.def, c.id, action);
+    return r.ok ? NextResponse.json({ message: r.message }) : NextResponse.json({ error: r.error }, { status: r.status });
+  });
 }
 
 export async function DELETE(_req: NextRequest, { params }: Ctx) {

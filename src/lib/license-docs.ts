@@ -121,6 +121,15 @@ export async function saveDealerLicenseFile(userId: string, file: ValidatedLicen
   return row.id;
 }
 
+/** Attach checked uploads (findUnclaimedUploads) to a dealer an admin just added: theirs straight away. */
+export async function claimLicenseUploadsForUser(userId: string, ids: string[]) {
+  if (!ids.length) return;
+  await db()
+    .update(licenseDocuments)
+    .set({ userId, uploadTokenHash: null })
+    .where(and(inArray(licenseDocuments.id, ids), isNull(licenseDocuments.accessRequestId), isNull(licenseDocuments.userId)));
+}
+
 /** Attach checked uploads to the new access request. */
 export async function claimLicenseUploads(accessRequestId: string, ids: string[]) {
   if (!ids.length) return;

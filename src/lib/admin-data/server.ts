@@ -9,6 +9,7 @@ import { can } from "@/lib/auth/roles";
 import { PORTAL_DATA_TAG } from "@/lib/portal-data";
 import { trashExpiry, type TrashResult } from "@/lib/trash-shared";
 import { cleanValues, defaultValues, getCollection, maskSecrets, valueFields, type CollectionDef, type Values } from "./defs";
+import { createUser, getUser, isUserCollection, listUsers, sendWelcome, updateUser } from "./users";
 
 /**
  * Reads and writes for the Studio data panes (/api/admin/data). Every save is checked with
@@ -27,7 +28,8 @@ const TABLES: Record<string, Table> = {
 };
 
 export type SaveResult =
-  | { ok: true; id: string; record: Values }
+  /** `warning`: it saved, but something that goes with it didn't (e.g. an email failed). */
+  | { ok: true; id: string; record: Values; warning?: string }
   | { ok: false; status: 400 | 404 | 409; error: string; errors?: Record<string, string> };
 
 const cols = (t: PgTable) => getTableColumns(t) as unknown as Record<string, PgColumn>;
@@ -60,6 +62,7 @@ function changed() {
 // ---------------------------------------------------------------- Lists
 
 export async function listRecords(def: CollectionDef): Promise<Values[]> {
+  if (isUserCollection(def)) return listUsers(def);
   const { table, order, limit } = tableOf(def);
   const q = db().select().from(table).orderBy(...order(cols(table)));
   const rows = (await (limit ? q.limit(limit) : q)) as Record<string, unknown>[];
@@ -72,6 +75,7 @@ export async function listRecords(def: CollectionDef): Promise<Values[]> {
 }
 
 export async function getRecord(def: CollectionDef, id: string): Promise<Values | null> {
+  if (isUserCollection(def)) return getUser(def, id);
   const { table } = tableOf(def);
   const [row] = (await db().select().from(table).where(eq(cols(table).id!, id)).limit(1)) as Record<string, unknown>[];
   if (row) {
@@ -105,6 +109,7 @@ const invalid = (errors: Record<string, string>): SaveResult => ({ ok: false, st
 
 export async function createRecord(user: User, def: CollectionDef, input: Values): Promise<SaveResult> {
   if (def.kind !== "list" || !def.canCreate) return { ok: false, status: 400, error: `New ${def.singular.toLowerCase()}s can't be created here` };
+  if (isUserCollection(def)) return createUser(user, def, input);
   const { values, errors } = cleanValues(def, input);
   if (Object.keys(errors).length) return invalid(errors);
   const unique = await uniqueErrors(def, values, null);
@@ -123,6 +128,7 @@ export async function createRecord(user: User, def: CollectionDef, input: Values
  * else saved since, nothing is written and they're asked to reload (409).
  */
 export async function updateRecord(user: User, def: CollectionDef, id: string, input: Values, baseUpdatedAt?: string): Promise<SaveResult> {
+  if (isUserCollection(def)) return updateUser(user, def, id, input);
   const existing = await getRecord(def, id);
   if (!existing) return { ok: false, status: 404, error: `This ${def.singular.toLowerCase()} no longer exists` };
   const saved = typeof existing.updatedAt === "string";
@@ -141,6 +147,15 @@ export async function updateRecord(user: User, def: CollectionDef, id: string, i
   changed();
   await audit(user, `data.update`, `${def.key}:${id}`, { fields: valueFields(def).filter((f) => JSON.stringify(existing[f.name] ?? null) !== JSON.stringify(values[f.name] ?? null)).map((f) => f.name) });
   return { ok: true, id, record: (await getRecord(def, id))! };
+}
+
+export type ActionResult = { ok: true; message: string } | { ok: false; status: 400 | 404; error: string };
+
+/** One of the collection's `actions` buttons, on one saved record. */
+export async function runRecordAction(user: User, def: CollectionDef, id: string, action: string): Promise<ActionResult> {
+  if (!def.actions?.some((a) => a.id === action)) return { ok: false, status: 400, error: "Unknown action" };
+  if (action === "welcome" && isUserCollection(def)) return sendWelcome(user, def, id);
+  return { ok: false, status: 400, error: "Unknown action" };
 }
 
 /**

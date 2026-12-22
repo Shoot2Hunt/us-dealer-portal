@@ -19,6 +19,8 @@ import { PackageIcon } from "@sanity/icons/Package";
 import { ResetIcon } from "@sanity/icons/Reset";
 import { SparklesIcon } from "@sanity/icons/Sparkles";
 import { TagIcon } from "@sanity/icons/Tag";
+import { UserIcon } from "@sanity/icons/User";
+import { UsersIcon } from "@sanity/icons/Users";
 import { apiVersion, dataset, projectId } from "./src/sanity/env";
 import { schemaTypes, SINGLETONS } from "./src/sanity/schemaTypes";
 import { statisticsTool } from "./src/sanity/tools/statistics";
@@ -135,6 +137,11 @@ export default defineConfig({
             inbox(S, "In progress", "in_progress", ClockIcon),
             inbox(S, "Resolved", "resolved", CheckmarkCircleIcon),
             inbox(S, "All messages", null, InboxIcon),
+
+            // Dealer and admin accounts (Postgres users table). Super admins only.
+            S.divider().title("Users"),
+            dataList(S, "dealers", "dealers", UsersIcon),
+            dataList(S, "admins", "admins", UserIcon),
 
             S.divider().title("Catalog"),
             S.listItem()

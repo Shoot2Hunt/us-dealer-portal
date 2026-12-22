@@ -5,6 +5,7 @@ import { db, storeCustomers, type Address, type User } from "@/lib/db";
 import { woo, WooError, type WooOrder } from "./client";
 import { billingAddressFor } from "@/lib/billing";
 import { getStore, type StoreKey } from "./stores";
+import { wooNet30Meta } from "./customer-role";
 
 function wooAddress(a: Address, email?: string) {
   return {
@@ -33,6 +34,8 @@ export async function ensureWooCustomer(storeKey: StoreKey, user: User, address:
   const store = getStore(storeKey);
   const existing = await woo<{ id: number }[]>(store, "/customers", { query: { email: user.email, role: "all" } });
   let id = existing.data[0]?.id;
+  // Already a customer there: bring the Net 30 Dealer role in line with their terms.
+  if (id) await woo(store, `/customers/${id}`, { method: "PUT", body: { meta_data: [wooNet30Meta(user)] } }).catch(() => undefined);
   if (!id) {
     const created = await woo<{ id: number }>(store, "/customers", {
       method: "POST",
@@ -47,7 +50,8 @@ export async function ensureWooCustomer(storeKey: StoreKey, user: User, address:
         password: randomBytes(24).toString("base64url"),
         billing: wooAddress(billingAddressFor(user) ?? address, user.billingEmail ?? user.email),
         shipping: wooAddress(address),
-        meta_data: [{ key: "_dealer_portal_user_id", value: user.id }],
+        // wooNet30Meta: the store's mu-plugin gives dealers on Net terms the Net 30 Dealer role.
+        meta_data: [{ key: "_dealer_portal_user_id", value: user.id }, wooNet30Meta(user)],
       },
     });
     id = created.data.id;

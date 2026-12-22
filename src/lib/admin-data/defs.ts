@@ -7,9 +7,9 @@
  * Plain data and pure functions with no server imports, so it is safe in Studio.
  * Field names match the Drizzle column names in src/lib/db/schema.ts.
  */
-import { BRAND_OPTIONS, BRANDS } from "../brands";
+import { BRAND_OPTIONS, BRANDS, MULTI_BRAND } from "../brands";
 import { CONTACT_TOPICS } from "../contact";
-import type { Capability } from "../auth/roles";
+import { ADMIN_ROLES, ROLE_INFO, type Capability } from "../auth/roles";
 
 export type Values = Record<string, unknown>;
 export type Option = { title: string; value: string | number };
@@ -36,6 +36,8 @@ export type Field = Base &
     | { type: "number"; min?: number; max?: number; integer?: boolean; positive?: boolean; default?: number; ui?: "dealerPrice" }
     | { type: "boolean"; default?: boolean }
     | { type: "datetime" }
+    /** A calendar day, saved as "YYYY-MM-DD" (e.g. a licence expiry). */
+    | { type: "date" }
     | { type: "select"; options: Option[]; default?: string | number; radio?: boolean }
     | { type: "multi"; options: Option[]; default?: string[] }
     | { type: "tags"; lower?: boolean; email?: boolean }
@@ -49,6 +51,8 @@ export type Section = { title?: string; description?: string; fields: Field[] };
 export type RowView = { title: string; subtitle?: string; muted?: boolean; badges?: { text: string; tone: "positive" | "caution" | "critical" | "primary" | "default" }[] };
 /** A change bulk actions apply to every selected record: these values, over what each already has. */
 export type BulkAction = { id: string; title: string; values: Values };
+/** A button on a saved record that does something other than save (e.g. send an email). */
+export type RecordAction = { id: string; title: string; description?: string };
 
 export type CollectionDef = {
   key: string;
@@ -76,6 +80,10 @@ export type CollectionDef = {
   search?: string[];
   /** Filters the list pane can be opened with (e.g. the inbox by status). */
   filters?: Record<string, (v: Values) => boolean>;
+  /** Buttons shown on a saved record, run on the server (src/lib/admin-data/server.ts runRecordAction). */
+  actions?: RecordAction[];
+  /** The line under "Saved" / "Created" in Studio. Default: dealers see it on their next page load. */
+  savedNote?: string;
 };
 
 // ---------------------------------------------------------------- Shared field sets
@@ -340,6 +348,137 @@ export const contactMessages: CollectionDef = {
   },
 };
 
+// ---------------------------------------------------------------- Users (the portal's users table)
+
+/*
+ * Dealer and admin accounts. Saved through src/lib/admin-data/users.ts, not the generic table
+ * code: only these fields are read or written (never passwords or 2FA secrets), emails must be
+ * unique, and a new account can be emailed its set-password link.
+ */
+
+const WELCOME_ACTION: RecordAction = {
+  id: "welcome",
+  title: "Send welcome email",
+  description: "Emails them a welcome with a fresh link to set their password. Any earlier link stops working.",
+};
+
+const STATUS_OPTIONS: Option[] = [
+  { title: "Active", value: "active" },
+  { title: "Suspended (can't sign in)", value: "suspended" },
+];
+const isSaved = (v: Values) => typeof v.id === "string";
+
+const accountFields = (signsIn: string): Field[] => [
+  { name: "name", title: "Name", type: "string", required: true, min: 2, max: 100 },
+  {
+    name: "email",
+    title: "Email",
+    description: `${signsIn} with this. To change it later, use Change email in Admin → Dealers (it tells both addresses).`,
+    type: "string",
+    required: true,
+    lower: true,
+    email: true,
+    max: 200,
+  },
+];
+
+const inviteSection: Section = {
+  title: "Welcome email",
+  fields: [
+    {
+      name: "sendInvite",
+      title: "Send a welcome email",
+      description: "With a link to set their password. Turn off to add the account quietly: you can send it later with the Send welcome email button.",
+      type: "boolean",
+      default: true,
+      hidden: isSaved,
+    },
+  ],
+};
+
+export const dealers: CollectionDef = {
+  key: "dealers",
+  title: "Dealers",
+  singular: "Dealer",
+  kind: "list",
+  capability: "dealers.edit",
+  description: "Dealer accounts. Added here they're approved straight away. Delete or reset 2FA from Admin → Dealers.",
+  canCreate: true,
+  actions: [WELCOME_ACTION],
+  savedNote: "Changes apply on their next page load.",
+  sections: [
+    {
+      fields: [
+        ...accountFields("The dealer signs in"),
+        { name: "company", title: "Company", type: "string", max: 200 },
+        { name: "phone", title: "Phone", type: "string", max: 40 },
+        { name: "status", title: "Status", type: "select", radio: true, options: STATUS_OPTIONS, default: "active", required: true },
+      ],
+    },
+    {
+      title: "Licences",
+      fields: [
+        { name: "fflNumber", title: "FFL number", type: "string", max: 40 },
+        { name: "fflExpires", title: "FFL expires", type: "date", half: true },
+        { name: "sotExpires", title: "SOT expires", type: "date", half: true },
+        { name: "sotVerified", title: "SOT verified", description: "Needed to order SOT-only products (Brand rules).", type: "boolean", default: false },
+      ],
+    },
+    {
+      title: "Ordering",
+      fields: [
+        { name: "allowedBrands", title: "Brands they can order", description: "None ticked = every brand.", type: "multi", options: BRAND_OPTIONS, hidden: () => !MULTI_BRAND },
+        { name: "paymentTermsDays", title: "Net terms (days)", description: "Lets them choose invoicing at checkout. Blank = no terms.", type: "number", integer: true, min: 1, max: 180, half: true },
+        { name: "creditLimit", title: "Credit limit ($)", description: "Most they can owe on invoices at once. Blank = no limit.", type: "number", min: 0, max: 999_999_999, half: true },
+      ],
+    },
+    inviteSection,
+  ],
+  row: (v) => ({
+    title: `${String(v.company || v.name || v.email || "Dealer")}${v.status === "suspended" ? " (suspended)" : ""}`,
+    subtitle: [v.company ? v.name : null, v.email, v.pending ? "pending approval" : null].filter(Boolean).join(" · "),
+    muted: v.status === "suspended",
+  }),
+  search: ["company", "name", "email", "fflNumber"],
+};
+
+export const admins: CollectionDef = {
+  key: "admins",
+  title: "Admins",
+  singular: "Admin",
+  kind: "list",
+  capability: "admins.manage",
+  description: "Portal staff. Remove an admin or reset their 2FA from Admin → Dealers → Admins.",
+  canCreate: true,
+  actions: [WELCOME_ACTION],
+  savedNote: "A new role or a suspension signs them out so it takes effect now.",
+  sections: [
+    {
+      fields: [
+        ...accountFields("They sign in"),
+        {
+          name: "role",
+          title: "Role",
+          type: "select",
+          radio: true,
+          required: true,
+          default: "admin",
+          options: ADMIN_ROLES.map((r) => ({ title: `${ROLE_INFO[r].label}: ${ROLE_INFO[r].description}`, value: r })),
+        },
+        { name: "brandSlug", title: "Brand they manage", type: "select", options: BRAND_OPTIONS, default: BRANDS[0].key, hidden: (v) => v.role !== "brand_admin" || !MULTI_BRAND },
+        { name: "status", title: "Status", type: "select", radio: true, options: STATUS_OPTIONS, default: "active", required: true },
+      ],
+    },
+    inviteSection,
+  ],
+  row: (v) => ({
+    title: `${String(v.name || v.email || "Admin")}${v.status === "suspended" ? " (suspended)" : ""}`,
+    subtitle: [ROLE_INFO[v.role as keyof typeof ROLE_INFO]?.label, v.email].filter(Boolean).join(" · "),
+    muted: v.status === "suspended",
+  }),
+  search: ["name", "email"],
+};
+
 // ---------------------------------------------------------------- Settings (one object each)
 
 export const paymentSettings: CollectionDef = {
@@ -497,6 +636,8 @@ export const COLLECTIONS = {
   productSettings,
   brandRules,
   contactMessages,
+  dealers,
+  admins,
   paymentSettings,
   securitySettings,
   pluginSettings,
@@ -585,6 +726,11 @@ function cleanField(f: Field, raw: unknown): [unknown, string?] {
       const t = typeof raw === "string" ? Date.parse(raw) : NaN;
       if (Number.isNaN(t)) return [null, "Not a valid date"];
       return [new Date(t).toISOString()];
+    }
+    case "date": {
+      if (blank) return [null, f.required ? "Required" : undefined];
+      const s = typeof raw === "string" ? raw.slice(0, 10) : "";
+      return /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) ? [s] : [null, "Not a valid date"];
     }
     case "select": {
       if (blank) return [f.default ?? null, f.required && f.default === undefined ? "Required" : undefined];

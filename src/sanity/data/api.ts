@@ -28,7 +28,7 @@ async function call<T>(method: string, url: string, body?: unknown): Promise<Api
       res.status === 401
         ? "Sign in to the dealer portal as an admin in this browser, then try again."
         : res.status === 403
-          ? "Your portal role can't open this. Only admins and super admins can change payment, security and site settings."
+          ? "Your portal role can't open this. Ask a super admin."
           : json?.error ?? `Something went wrong (error ${res.status}). Try again in a moment.`;
     return { ok: false, status: res.status, error, errors: json?.errors };
   } catch {
@@ -39,10 +39,11 @@ async function call<T>(method: string, url: string, body?: unknown): Promise<Api
 export const listRecords = (collection: string) => call<{ records: Values[] }>("GET", base(collection));
 export const getRecord = (collection: string, id: string) => call<{ record: Values }>("GET", base(collection, id));
 export const getSettings = (collection: string) => call<{ record: Values }>("GET", base(collection));
-export const createRecord = (collection: string, values: Values) => call<{ id: string; record: Values }>("POST", base(collection), { values });
+export const createRecord = (collection: string, values: Values) => call<{ id: string; record: Values; warning?: string }>("POST", base(collection), { values });
 export const updateRecord = (collection: string, id: string, values: Values, baseUpdatedAt?: string) =>
-  call<{ id: string; record: Values }>("PUT", base(collection, id), { values, baseUpdatedAt });
-export const saveSettings = (collection: string, values: Values, baseUpdatedAt?: string) => call<{ id: string; record: Values }>("PUT", base(collection), { values, baseUpdatedAt });
+  call<{ id: string; record: Values; warning?: string }>("PUT", base(collection, id), { values, baseUpdatedAt });
+export const saveSettings = (collection: string, values: Values, baseUpdatedAt?: string) => call<{ id: string; record: Values; warning?: string }>("PUT", base(collection), { values, baseUpdatedAt });
+export const runAction = (collection: string, id: string, action: string) => call<{ message: string }>("POST", base(collection, id), { action });
 export const deleteRecord = (collection: string, id: string) => call<{ id: string }>("DELETE", base(collection, id));
 export const newMessageCount = () => call<{ count: number }>("GET", `${base("contactMessages")}?count=new`);
 

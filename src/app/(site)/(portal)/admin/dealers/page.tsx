@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { asc } from "drizzle-orm";
 import { db, users, type User } from "@/lib/db";
 import { dealerDeleteBlockers } from "@/lib/dealer-delete";
@@ -11,6 +12,7 @@ import { LicenseDocPreview } from "@/components/license-doc-preview";
 import { ConfirmButton } from "@/components/confirm-button";
 import { Toast } from "@/components/toast";
 import { DealerList, type DealerFlag, type DealerItem } from "./dealer-list";
+import { AddDealerForm } from "./add-dealer-form";
 import { approveNet30, changeUserEmail, createAdmin, declineNet30, deleteDealer, resendSetupLink, resetTwoFactor, setDealerStatus, updateAdmin, updateDealer } from "../actions";
 import { AUTO_DEBIT_METHODS, debitDaysAfterShip, hasSignedNet30, isAutoDebitMethod, NET30_DAYS } from "@/lib/payment-terms";
 
@@ -21,8 +23,9 @@ export default async function DealersPage({ searchParams }: PageProps<"/admin/de
   const manageAdmins = can(admin, "admins.manage");
   const notice = typeof sp.notice === "string" ? sp.notice : null;
   const error = typeof sp.error === "string" ? sp.error : null;
-  // Dealer actions put their message at the top; admin actions in the Admins section.
+  // Dealer actions pop up a message; admin actions show theirs at the top of the Admins tab.
   const atDealers = sp.at === "dealers";
+  const tab = sp.tab === "admins" ? "admins" : "dealers";
   const messages = (
     <>
       {notice && <p role="status" className="rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-800">{notice}</p>}
@@ -156,10 +159,17 @@ export default async function DealersPage({ searchParams }: PageProps<"/admin/de
   );
   const soon = licenceWarnDate();
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
+      <h1 className="text-2xl font-semibold tracking-tight">Dealers &amp; admins</h1>
+      <nav className="flex gap-1 border-b border-line" aria-label="Dealers and admins">
+        <TabLink href="/admin/dealers?tab=admins" active={tab === "admins"} label="Admins" count={admins.length} />
+        <TabLink href="/admin/dealers?tab=dealers" active={tab === "dealers"} label="Dealers" count={dealers.length} />
+      </nav>
+      {atDealers && (notice || error) && <Toast key={crypto.randomUUID()} message={(notice ?? error)!} ok={Boolean(notice)} />}
+
+      {tab === "dealers" && (
       <section id="dealers" className="scroll-mt-24 space-y-3">
-        <h1 className="text-2xl font-semibold tracking-tight">Dealers</h1>
-        {atDealers && (notice || error) && <Toast key={crypto.randomUUID()} message={(notice ?? error)!} ok={Boolean(notice)} />}
+        {canEdit && <AddDealerForm tiers={tierList.map((t) => ({ id: t.id, name: t.name, percentOff: t.percentOff }))} />}
         {!dealers.length && <p className="text-muted">No dealers yet.</p>}
         {dealers.length > 0 && (
           <DealerList
@@ -181,8 +191,10 @@ export default async function DealersPage({ searchParams }: PageProps<"/admin/de
         )}
       </section>
 
+      )}
+
+      {tab === "admins" && (
       <section id="admins" className="scroll-mt-24 space-y-5">
-        <h2 className="text-xl font-semibold">Admins</h2>
         {!atDealers && messages}
 
         {manageAdmins && (
@@ -237,7 +249,20 @@ export default async function DealersPage({ searchParams }: PageProps<"/admin/de
 
         {admin.role === "super_admin" && <RolesTable />}
       </section>
+      )}
     </div>
+  );
+}
+
+function TabLink({ href, active, label, count }: { href: string; active: boolean; label: string; count: number }) {
+  return (
+    <Link
+      href={href}
+      aria-current={active ? "page" : undefined}
+      className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium ${active ? "border-accent text-accent" : "border-transparent text-muted hover:text-current"}`}
+    >
+      {label} <span className="text-xs font-normal text-muted">({count})</span>
+    </Link>
   );
 }
 

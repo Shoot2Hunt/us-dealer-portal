@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Badge, Box, Button, Card, Checkbox, Container, Flex, Grid, Heading, Spinner, Stack, Text, TextInput } from "@sanity/ui";
 import { useToast } from "@sanity/ui/toast";
 import { usePaneRouter } from "sanity/structure";
 import { AddIcon } from "@sanity/icons/Add";
 import { CopyIcon } from "@sanity/icons/Copy";
+import { EnvelopeIcon } from "@sanity/icons/Envelope";
 import { SearchIcon } from "@sanity/icons/Search";
 import { TrashIcon } from "@sanity/icons/Trash";
 import { cleanValues, defaultValues, getCollection, valueFields, type CollectionDef, type Field, type Values } from "../../lib/admin-data/defs";
@@ -192,8 +193,24 @@ export function DataRecordPane(props: PaneProps) {
   const id = String(props.options?.id ?? "");
   const productStart = def?.key === "productSettings" ? parseNewProductSettingsId(id) : null;
   const isNew = id === "new" || productStart !== null;
-  const [record, setRecord] = useState<Values | null>(null);
+  // The record with the id it was loaded for, and which load it came from. Switching records
+  // reuses this pane, so the form must only show a record whose id matches, and must redraw on
+  // every load (users have no updatedAt to tell one load from the next).
+  const [loaded, setLoaded] = useState<{ id: string; n: number; record: Values } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const current = useRef(id);
+  // Declared before the load effect below, so it runs first.
+  useEffect(() => {
+    current.current = id;
+  }, [id]);
+  const loads = useRef(0);
+  const setRecord = useCallback(
+    (forId: string, record: Values) => {
+      // A slow response for a record the admin has already left: ignore it.
+      if (current.current === forId) setLoaded({ id: forId, n: ++loads.current, record });
+    },
+    [],
+  );
 
   const load = useCallback(async () => {
     if (!def) return;
@@ -208,14 +225,15 @@ export function DataRecordPane(props: PaneProps) {
           if (p) start = { ...start, sku: p.sku, label: p.name };
         } catch {}
       }
-      return setRecord(start);
+      return setRecord(id, start);
     }
     const r = await api.getRecord(def.key, id);
-    if (r.ok) setRecord(r.data.record);
+    if (current.current !== id) return;
+    if (r.ok) setRecord(id, r.data.record);
     else setError(r.error);
     // productStart is derived from id.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [def, id, isNew]);
+  }, [def, id, isNew, setRecord]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- load the record when the pane opens
@@ -224,8 +242,8 @@ export function DataRecordPane(props: PaneProps) {
 
   if (!def) return <Box padding={4}><Text size={1}>Unknown list.</Text></Box>;
   if (error) return <Box padding={4}>{error.startsWith("Sign in") ? <SignIn message={error} /> : <Card padding={3} tone="critical" radius={2}><Text size={1}>{error}</Text></Card>}</Box>;
-  if (!record) return <Flex justify="center" padding={5}><Spinner muted /></Flex>;
-  return <RecordEditor key={`${id}:${String(record.updatedAt ?? "")}`} def={def} id={isNew ? null : id} initial={record} onReload={load} />;
+  if (!loaded || loaded.id !== id) return <Flex justify="center" padding={5}><Spinner muted /></Flex>;
+  return <RecordEditor key={`${id}:${loaded.n}`} def={def} id={isNew ? null : id} initial={loaded.record} onReload={load} />;
 }
 
 /** Options: { collection }. A settings object (payment, security, site settings). */
@@ -309,7 +327,8 @@ function RecordEditor({ def, id, initial, onReload }: { def: CollectionDef; id: 
     setSaved(r.data.record);
     setValues(r.data.record);
     api.announceChange(def.key);
-    toast.push({ status: "success", title: isNew ? `${def.singular} created` : "Saved", description: "Dealers see it on their next page load." });
+    toast.push({ status: "success", title: isNew ? `${def.singular} created` : "Saved", description: def.savedNote ?? "Dealers see it on their next page load." });
+    if (r.data.warning) toast.push({ status: "warning", title: "One thing didn't work", description: r.data.warning, duration: 10000 });
     if (isNew) replaceCurrent({ id: r.data.id });
   }, [busy, def, values, saved, isNew, id, toast, replaceCurrent]);
 
@@ -324,6 +343,15 @@ function RecordEditor({ def, id, initial, onReload }: { def: CollectionDef; id: 
     api.announceTrashChange();
     toast.push({ status: "success", title: `${def.singular} moved to trash`, description: `Restore it from Trash at the bottom of this list within ${TRASH_DAYS} days.` });
     closeCurrent();
+  }
+
+  async function runAction(action: { id: string; title: string }) {
+    if (!id) return;
+    setBusy(true);
+    const r = await api.runAction(def.key, id, action.id);
+    setBusy(false);
+    if (!r.ok) return toast.push({ status: "error", title: `Couldn't ${action.title.toLowerCase()}`, description: r.error });
+    toast.push({ status: "success", title: `${action.title}: done`, description: r.data.message });
   }
 
   async function duplicate() {
@@ -406,6 +434,10 @@ function RecordEditor({ def, id, initial, onReload }: { def: CollectionDef; id: 
             <Flex gap={2} align="center" wrap="wrap">
               <Button type="button" tone="primary" text={busy ? "Saving…" : isNew ? "Create" : "Save"} loading={busy} disabled={busy || !dirty} onClick={() => void save()} />
               <Box flex={1}><Text size={0} muted>{dirty ? "Ctrl+S saves" : "All changes saved"}</Text></Box>
+              {!isNew &&
+                def.actions?.map((a) => (
+                  <Button key={a.id} type="button" mode="ghost" icon={EnvelopeIcon} text={a.title} title={a.description} disabled={busy} onClick={() => void runAction(a)} />
+                ))}
               {!isNew && def.canDuplicate && <Button type="button" mode="ghost" icon={CopyIcon} text="Duplicate" disabled={busy} onClick={() => void duplicate()} />}
               {!isNew && def.canDelete && <Button type="button" mode="ghost" tone="critical" icon={TrashIcon} text="Delete" disabled={busy} onClick={() => void remove()} />}
             </Flex>

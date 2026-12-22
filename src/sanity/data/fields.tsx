@@ -37,7 +37,7 @@ function toLocalInput(iso: unknown): string {
 const fromLocalInput = (s: string) => (s ? new Date(s).toISOString() : null);
 
 const STYLES = `
-.dp-field input[type="datetime-local"] { color-scheme: light dark; }
+.dp-field input[type="datetime-local"], .dp-field input[type="date"] { color-scheme: light dark; }
 `;
 export const FieldStyles = () => <style>{STYLES}</style>;
 
@@ -125,6 +125,23 @@ export function FieldInput(props: Props) {
             <Flex gap={2}>
               <Box flex={1}>
                 <TextInput type="datetime-local" value={toLocalInput(value)} customValidity={error} onChange={(e) => onChange(fromLocalInput(e.currentTarget.value))} />
+              </Box>
+              {typeof value === "string" && <Button type="button" mode="bleed" icon={CloseIcon} title="Clear" aria-label="Clear" onClick={() => onChange(null)} />}
+            </Flex>
+          )}
+        </Stack>
+      );
+
+    case "date":
+      return (
+        <Stack gap={3} className="dp-field">
+          <Heading field={field} error={error} />
+          {ro ? (
+            <Text size={1}>{typeof value === "string" ? new Date(`${value}T00:00:00`).toLocaleDateString() : "—"}</Text>
+          ) : (
+            <Flex gap={2}>
+              <Box flex={1}>
+                <TextInput type="date" value={typeof value === "string" ? value : ""} customValidity={error} onChange={(e) => onChange(e.currentTarget.value || null)} />
               </Box>
               {typeof value === "string" && <Button type="button" mode="bleed" icon={CloseIcon} title="Clear" aria-label="Clear" onClick={() => onChange(null)} />}
             </Flex>
