@@ -74,6 +74,11 @@ export const users = pgTable("users", {
   sotExpires: date("sot_expires"),
   /** Null means the dealer can see and order from every brand. */
   allowedBrands: text("allowed_brands").array(),
+  /**
+   * A dealer_tiers id an admin pinned this dealer to (Admin → Dealers). Null = automatic,
+   * from paid spend. If the tier is later deleted, the dealer goes back to automatic.
+   */
+  tierOverride: text("tier_override"),
   shippingAddress: jsonb("shipping_address").$type<Address>(),
   setupTokenHash: text("setup_token_hash"),
   setupTokenExpires: timestamp("setup_token_expires", { withTimezone: true }),

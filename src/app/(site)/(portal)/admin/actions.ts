@@ -23,6 +23,7 @@ import { audit } from "@/lib/audit";
 import { approvePendingDealer, closePendingDealer } from "@/lib/dealer-accounts";
 import { dealerDeleteBlockers, deleteDealerAccount } from "@/lib/dealer-delete";
 import { isPendingDealer } from "@/lib/auth/roles";
+import { getTiers } from "@/lib/tiers";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -152,7 +153,11 @@ export async function updateDealer(form: FormData) {
   const termsDays = /^\d{1,3}$/.test(termsRaw) && Number(termsRaw) >= 1 && Number(termsRaw) <= 180 ? Number(termsRaw) : null;
   const limitRaw = String(form.get("creditLimit") ?? "").replace(/[$,\s]/g, "");
   const creditLimit = /^\d{1,9}(\.\d{1,2})?$/.test(limitRaw) ? Number(limitRaw).toFixed(2) : null;
+  // Tier: blank = automatic from spend; otherwise one of the current tiers' ids.
+  const tierRaw = String(form.get("tierOverride") ?? "");
+  const tierOverride = tierRaw && (await getTiers()).some((t) => t.id === tierRaw) ? tierRaw : null;
   const changes = {
+    tierOverride,
     paymentTermsDays: termsDays,
     creditLimit: termsDays === null ? null : creditLimit,
     status: form.get("status") === "suspended" ? ("suspended" as const) : ("active" as const),
@@ -161,9 +166,15 @@ export async function updateDealer(form: FormData) {
     sotExpires: formDate(form.get("sotExpires")),
     allowedBrands: brands.length ? brands : null,
   };
-  const [updated] = await db().update(users).set(changes).where(and(eq(users.id, id), eq(users.role, "dealer"))).returning({ id: users.id });
-  if (updated) await audit(admin, "dealer.update", `user:${id}`, changes);
-  revalidatePath("/admin/dealers");
+  const [updated] = await db()
+    .update(users)
+    .set(changes)
+    .where(and(eq(users.id, id), eq(users.role, "dealer")))
+    .returning({ id: users.id });
+  if (!updated) dealersNotice("That dealer no longer exists. Reload the page.", false);
+  await audit(admin, "dealer.update", `user:${id}`, changes);
+  revalidatePath("/admin/tiers");
+  dealersNotice("Saved.", true, id);
 }
 
 /**

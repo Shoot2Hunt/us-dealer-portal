@@ -5,10 +5,11 @@ import { requireCapability } from "@/lib/auth/session";
 import { ADMIN_ROLES, CAPABILITIES, can, isPendingDealer, ROLE_INFO, roleLabel, type Capability } from "@/lib/auth/roles";
 import { STORES, storeName } from "@/lib/woo/stores";
 import { docsForUsers } from "@/lib/license-docs";
-import { getTiers, getTierStatuses, type TierStatus } from "@/lib/tiers";
+import { getTiers, getTierStatuses, tierForSpend, type TierStatus } from "@/lib/tiers";
 import { MANAGE_URL } from "@/sanity/members";
 import { LicenseDocPreview } from "@/components/license-doc-preview";
 import { ConfirmButton } from "@/components/confirm-button";
+import { Toast } from "@/components/toast";
 import { DealerList, type DealerFlag, type DealerItem } from "./dealer-list";
 import { approveNet30, changeUserEmail, createAdmin, declineNet30, deleteDealer, resendSetupLink, resetTwoFactor, setDealerStatus, updateAdmin, updateDealer } from "../actions";
 import { AUTO_DEBIT_METHODS, debitDaysAfterShip, hasSignedNet30, isAutoDebitMethod, NET30_DAYS } from "@/lib/payment-terms";
@@ -104,6 +105,15 @@ export default async function DealersPage({ searchParams }: PageProps<"/admin/de
       {/* Licence, brand access and suspension are super-admin decisions (segregation of duties). */}
       <fieldset disabled={!canEdit} className="contents" title={canEdit ? undefined : "Only super admins can change these"}>
       <div className="space-y-2">
+        <label className="block" title="Automatic follows their paid spend. Pick a tier to keep them in it whatever they spend.">
+          Tier
+          <select name="tierOverride" defaultValue={tiers.get(d.id)?.manual ? (d.tierOverride ?? "") : ""} className="input mt-1">
+            <option value="">Automatic ({tierForSpend(tiers.get(d.id)?.spend ?? 0, tierList).tier?.name ?? "no tier"})</option>
+            {tierList.map((t) => (
+              <option key={t.id} value={t.id}>{t.name} · {t.percentOff ? `${t.percentOff}% off` : "standard"}</option>
+            ))}
+          </select>
+        </label>
         <label className="block">FFL expires <input type="date" name="fflExpires" defaultValue={d.fflExpires ?? ""} className="input mt-1" /></label>
         <label className="flex items-center gap-2"><input type="checkbox" name="sotVerified" defaultChecked={d.sotVerified} /> SOT verified</label>
         <label className="block">SOT expires <input type="date" name="sotExpires" defaultValue={d.sotExpires ?? ""} className="input mt-1" /></label>
@@ -149,7 +159,7 @@ export default async function DealersPage({ searchParams }: PageProps<"/admin/de
     <div className="space-y-8">
       <section id="dealers" className="scroll-mt-24 space-y-3">
         <h1 className="text-2xl font-semibold tracking-tight">Dealers</h1>
-        {atDealers && messages}
+        {atDealers && (notice || error) && <Toast key={crypto.randomUUID()} message={(notice ?? error)!} ok={Boolean(notice)} />}
         {!dealers.length && <p className="text-muted">No dealers yet.</p>}
         {dealers.length > 0 && (
           <DealerList
@@ -491,13 +501,14 @@ function RolesTable() {
 
 const usd0 = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 
-/** Automatic volume tier from paid spend in the last 12 months (src/lib/tiers.ts). */
+/** Volume tier: automatic from paid spend in the last 12 months, or set by an admin (src/lib/tiers.ts). */
 function TierLine({ status }: { status: TierStatus }) {
   return (
     <p className="mt-1 flex flex-wrap items-center gap-1.5">
       <span className={`badge ${status.tier?.percentOff ? "bg-accent/10 text-accent" : "bg-panel text-muted"}`}>
         {status.tier?.percentOff ? `${status.tier.name} · ${status.tier.percentOff}% off` : `${status.tier?.name ?? "No tier"} · standard`}
       </span>
+      {status.manual && <span className="badge bg-panel text-muted" title="Set by an admin; doesn't change with spend">Set manually</span>}
       <span className="text-xs text-muted">
         {usd0(status.spend)} paid, last 12 mo{status.next && ` · ${usd0(status.toNext)} to ${status.next.name}`}
       </span>

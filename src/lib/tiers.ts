@@ -2,7 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { unstable_cache } from "next/cache";
 import { and, asc, eq, gte, inArray, sql, sum } from "drizzle-orm";
-import { db, dealerTiers, orders } from "@/lib/db";
+import { db, dealerTiers, orders, users } from "@/lib/db";
 
 /**
  * Dealer volume tiers. A dealer's tier comes from what they've spent on PAID
@@ -13,6 +13,9 @@ import { db, dealerTiers, orders } from "@/lib/db";
  * The tiers live in Postgres (dealer_tiers) and are edited in Admin → Dealer tiers.
  * The lowest tier starts at $0, so every dealer is in a tier; a 0% tier means
  * standard dealer pricing only.
+ *
+ * An admin can pin a dealer to a tier (users.tier_override, Admin → Dealers). A pinned
+ * dealer stays in that tier whatever they spend, until it's set back to automatic.
  */
 export type Tier = {
   /** 1 for the lowest tier, counting up by minSpend. */
@@ -71,6 +74,8 @@ export type TierStatus = {
   toNext: number;
   /** Every tier, lowest first, for showing the ladder. */
   tiers: Tier[];
+  /** True when an admin pinned the dealer to `tier` (next is then null). */
+  manual: boolean;
 };
 
 /**
@@ -81,38 +86,47 @@ export type TierStatus = {
 const paidInWindow = () =>
   and(eq(orders.status, "processing"), eq(orders.invoiceOpen, false), gte(orders.createdAt, new Date(Date.now() - TIER_WINDOW_DAYS * 864e5)));
 
-/** `tiers` must be sorted lowest first (as getTiers returns them). */
-export function tierForSpend(spend: number, tiers: Tier[]): TierStatus {
+/**
+ * `tiers` must be sorted lowest first (as getTiers returns them). `overrideId` is the
+ * dealer's pinned tier, if any; an id that no longer matches a tier is ignored.
+ */
+export function tierForSpend(spend: number, tiers: Tier[], overrideId?: string | null): TierStatus {
+  const pinned = overrideId ? tiers.find((t) => t.id === overrideId) : undefined;
+  if (pinned) return { spend, tier: pinned, next: null, toNext: 0, tiers, manual: true };
   const tier = [...tiers].reverse().find((t) => spend >= t.minSpend) ?? null;
   const next = tiers.find((t) => spend < t.minSpend) ?? null;
   // Round up to whole dollars so $19,999.99 shows "$1 more", not "$0 more".
-  return { spend, tier, next, toNext: next ? Math.max(1, Math.ceil(next.minSpend - spend)) : 0, tiers };
+  return { spend, tier, next, toNext: next ? Math.max(1, Math.ceil(next.minSpend - spend)) : 0, tiers, manual: false };
 }
 
 /** One dealer's tier. Cached per request, since pricing asks for it more than once. */
 export const getTierStatus = cache(async (userId: string): Promise<TierStatus> => {
-  const [tiers, [row]] = await Promise.all([
+  const [tiers, [row], [user]] = await Promise.all([
     getTiers(),
     db()
       .select({ total: sum(orders.total) })
       .from(orders)
       .where(and(eq(orders.userId, userId), paidInWindow())),
+    db().select({ tierOverride: users.tierOverride }).from(users).where(eq(users.id, userId)),
   ]);
-  return tierForSpend(Number(row?.total ?? 0), tiers);
+  return tierForSpend(Number(row?.total ?? 0), tiers, user?.tierOverride);
 });
 
 /** Tiers for many dealers at once (admin Dealers page). */
 export async function getTierStatuses(userIds: string[]): Promise<Map<string, TierStatus>> {
   const tiers = await getTiers();
-  const out = new Map(userIds.map((id) => [id, tierForSpend(0, tiers)]));
-  if (!userIds.length) return out;
-  const rows = await db()
-    .select({ userId: orders.userId, total: sql<string>`sum(${orders.total})` })
-    .from(orders)
-    .where(and(inArray(orders.userId, userIds), paidInWindow()))
-    .groupBy(orders.userId);
-  for (const r of rows) out.set(r.userId, tierForSpend(Number(r.total ?? 0), tiers));
-  return out;
+  if (!userIds.length) return new Map();
+  const [rows, overrides] = await Promise.all([
+    db()
+      .select({ userId: orders.userId, total: sql<string>`sum(${orders.total})` })
+      .from(orders)
+      .where(and(inArray(orders.userId, userIds), paidInWindow()))
+      .groupBy(orders.userId),
+    db().select({ id: users.id, tierOverride: users.tierOverride }).from(users).where(inArray(users.id, userIds)),
+  ]);
+  const spend = new Map(rows.map((r) => [r.userId, Number(r.total ?? 0)]));
+  const pinned = new Map(overrides.map((u) => [u.id, u.tierOverride]));
+  return new Map(userIds.map((id) => [id, tierForSpend(spend.get(id) ?? 0, tiers, pinned.get(id))]));
 }
 
 /** One tier as typed into the admin form. */
