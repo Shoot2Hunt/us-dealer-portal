@@ -139,7 +139,9 @@ async function adjustPayments(orderId: string, number: number, status: string, s
 
     // A check or invoice still owed: change it to what's left.
     const takenCents = mine.filter((p) => TAKEN.has(p.status)).reduce((s, p) => s + cents(p.amount), 0);
-    const rest = Math.max(0, owedCents - takenCents);
+    // An admin's balance adjustment (admin order page → Billing) still applies to the new total.
+    const adjustedCents = mine.filter((p) => p.status === "adjustment").reduce((s, p) => s + cents(p.amount), 0);
+    const rest = Math.max(0, owedCents - takenCents - adjustedCents);
     const placeholders = mine.filter((p) => PLACEHOLDER.has(p.status));
     for (const [i, p] of placeholders.entries()) {
       const amount = i === 0 ? rest : 0;

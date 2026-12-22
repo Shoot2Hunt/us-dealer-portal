@@ -56,6 +56,10 @@ export type PaymentSettings = {
   enableTerms: boolean;
   /** Days after ordering that an unpaid check order becomes past due. */
   checkDueDays: number;
+  /** Charge net-terms invoices to the dealer's saved payment method (src/lib/auto-debit.ts). */
+  autoDebitEnabled: boolean;
+  /** Days after an invoice's due date that it's auto-debited (2: Net 30 = 32 days, as the agreement says). */
+  autoDebitDaysAfterDue: number;
   checkPayableTo?: string;
   checkMailingAddress?: string;
   checkoutNote?: string;
@@ -74,6 +78,9 @@ export async function getPaymentSettings(): Promise<PaymentSettings> {
     maxSplitParts: 3,
     enableTerms: bool("enableTerms", true),
     checkDueDays: Math.min(120, Math.max(0, Math.round(Number(s.checkDueDays ?? 14)) || 0)),
+    // Off until turned on in Studio, so nobody is charged before it's been checked.
+    autoDebitEnabled: bool("autoDebitEnabled", false),
+    autoDebitDaysAfterDue: Math.min(30, Math.max(0, Math.round(Number(s.autoDebitDaysAfterDue ?? 2)) || 0)),
     checkPayableTo: str(s.checkPayableTo),
     checkMailingAddress: str(s.checkMailingAddress),
     checkoutNote: str(s.checkoutNote),

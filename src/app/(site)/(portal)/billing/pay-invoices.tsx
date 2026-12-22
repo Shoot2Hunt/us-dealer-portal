@@ -18,6 +18,8 @@ export type InvoiceRow = {
   total: number;
   paid: number;
   clearing: number;
+  /** Taken off the balance by us (negative = added). */
+  adjusted: number;
   balance: number;
   daysPastDue: number;
   daysUntilDue: number;
@@ -236,7 +238,10 @@ export function PayInvoices({
                     </td>
                     <td className="px-3 py-2 whitespace-nowrap">{i.dueLabel}</td>
                     <td className="px-3 py-2"><DueBadge i={i} /></td>
-                    <td className="px-3 py-2 text-right">{usd(i.total)}</td>
+                    <td className="px-3 py-2 text-right">
+                      {usd(i.total)}
+                      {i.adjusted !== 0 && <span className="block text-xs text-muted">{i.adjusted > 0 ? "−" : "+"}{usd(Math.abs(i.adjusted))} adjusted</span>}
+                    </td>
                     <td className="px-3 py-2 text-right text-muted">
                       {usd(i.paid)}
                       {i.clearing > 0 && <span className="block text-xs">+{usd(i.clearing)} clearing</span>}

@@ -92,7 +92,8 @@ export function OrderDetail({ detail, admin = false }: { detail: Detail; admin?:
                   </span>
                 </span>
                 <span className="text-right">
-                  {usd(Number(p.amount) + Number(p.fee))}
+                  {/* An adjustment lowers (positive) or raises (negative) what's owed. */}
+                  {p.status === "adjustment" ? `${Number(p.amount) > 0 ? "−" : "+"}${usd(Math.abs(Number(p.amount)))}` : usd(Number(p.amount) + Number(p.fee))}
                   {Number(p.fee) > 0 && <span className="block text-xs text-muted">incl. {usd(Number(p.fee))} card fee</span>}
                 </span>
               </div>

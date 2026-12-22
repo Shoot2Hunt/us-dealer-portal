@@ -29,6 +29,8 @@ import { createUser } from "@/lib/admin-data/users";
 import { claimLicenseUploadsForUser, findUnclaimedUploads } from "@/lib/license-docs";
 import { uploadTokenHash } from "@/lib/upload-session";
 import { onNetTerms, syncWooNet30Role } from "@/lib/woo/customer-role";
+import { changeInvoice, runAutoDebit } from "@/lib/auto-debit";
+import { cents, dollars } from "@/lib/invoices";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -569,6 +571,57 @@ export async function markCheckReceived(form: FormData) {
     await releaseIfPaid(p.orderId);
   }
   revalidatePath(`/admin/orders/${p?.orderId}`);
+}
+
+/** Back to the admin order page with what happened ("done"/"problem" lines at the top). */
+function backToOrder(orderId: string, done: string[], problems: string[]): never {
+  revalidatePath(`/admin/orders/${orderId}`);
+  revalidatePath("/billing");
+  revalidatePath("/orders");
+  const q = new URLSearchParams();
+  done.forEach((d) => q.append("done", d));
+  problems.forEach((p) => q.append("problem", p));
+  redirect(`/admin/orders/${orderId}${q.size ? `?${q}` : ""}`);
+}
+
+/**
+ * Admin order page → Billing: what the order still owes (per brand), when it's due, and
+ * whether it's auto-debited. Super admins (payments.record): it changes what a dealer is charged.
+ */
+export async function updateInvoice(form: FormData) {
+  const admin = await requireCapability("payments.record");
+  const orderId = String(form.get("orderId") ?? "");
+  if (!UUID.test(orderId)) return;
+  const owed: Record<string, number> = {};
+  for (const [k, v] of form.entries()) {
+    if (!k.startsWith("owed:")) continue;
+    const raw = String(v).replace(/[$,\s]/g, "");
+    if (!/^\d+(\.\d{1,2})?$/.test(raw)) backToOrder(orderId, [], [`Enter the amount owed as dollars and cents, e.g. 125.00.`]);
+    owed[k.slice(5)] = cents(raw);
+  }
+  const due = String(form.get("dueDate") ?? "").trim();
+  const dueDate = due ? formDate(due) : null;
+  if (due && !dueDate) backToOrder(orderId, [], ["Enter a valid due date."]);
+  const r = await changeInvoice(orderId, { owed, dueDate, paused: form.get("autoDebitPaused") === "on" });
+  if (!r.ok) backToOrder(orderId, [], [r.error]);
+  if (r.done.length) await audit(admin, "invoice.update", `order:${orderId}`, { done: r.done });
+  backToOrder(orderId, r.done.length ? r.done : ["Nothing changed."], []);
+}
+
+/** Charge the dealer's saved payment method for what this order owes, now. */
+export async function chargeInvoiceNow(form: FormData) {
+  const admin = await requireCapability("payments.record");
+  const orderId = String(form.get("orderId") ?? "");
+  if (!UUID.test(orderId)) return;
+  const { results } = await runAutoDebit({ orderId, by: admin.email });
+  const r = results[0];
+  await audit(admin, "invoice.charge_now", `order:${orderId}`, { charged: r?.charged, failed: r?.failed });
+  if (!r) backToOrder(orderId, [], ["Nothing to charge: this order has no unpaid balance (or a payment is still clearing)."]);
+  backToOrder(
+    orderId,
+    r.charged.map((c) => `Charged $${dollars(c.cents + c.fee)}${c.fee ? ` (incl. $${dollars(c.fee)} card fee)` : ""} to the saved payment method for ${storeName(c.store)}${c.transId ? ` (Authorize.net transaction ${c.transId})` : ""}.`),
+    r.failed,
+  );
 }
 
 /**

@@ -13,7 +13,8 @@
     "create-admin": "tsx scripts/create-admin.ts",
     "move-private-data": "tsx scripts/move-private-data.ts",
     "test:security": "node --conditions=react-server --import tsx --test \"tests/security/*.test.ts\"",
-    "test": "npm run test:security"
+    "test": "node --conditions=react-server --import tsx --test \"tests/**/*.test.ts\"",
+    "test:billing": "node --conditions=react-server --import tsx --test \"tests/billing/*.test.ts\""
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.1",

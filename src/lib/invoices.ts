@@ -1,7 +1,7 @@
 import "server-only";
 import { and, asc, eq, inArray, lt, or, sql } from "drizzle-orm";
 import { z } from "zod";
-import { db, loginThrottle, orders, payments, storeOrders, type Order, type Payment, type User } from "@/lib/db";
+import { db, loginThrottle, orders, payments, storeOrders, type Payment, type User } from "@/lib/db";
 import { chargeCard, debitBank, merchantForStore, voidTransaction, type OpaqueData, type TxResult } from "@/lib/authnet";
 import { cardFeeCents } from "@/lib/card-fee";
 import { storeName } from "@/lib/woo/stores";
@@ -22,46 +22,8 @@ import { billingAddressFor, billingRecipients, cardBillTo, shippingOnFile } from
  * when the dealer pays online instead, they're reduced to match (marked "superseded").
  */
 
-/** Rows that record money still owed, not money received. */
-export const PLACEHOLDER_STATUSES = ["awaiting_check", "invoiced"] as const;
-const PAID_STATUSES = new Set(["captured", "settled", "received"]);
-/** Taken but not final yet: counted as paid toward the balance, shown as "clearing". */
-const CLEARING_STATUSES = new Set(["authorized", "pending_settlement"]);
-
-/** Due dates and "past due" are counted in the business's own time zone. */
-export const BUSINESS_TZ = "America/Denver";
-
-export const cents = (n: number | string) => Math.round(Number(n) * 100);
-const dollars = (c: number) => (c / 100).toFixed(2);
-
-/** Today as yyyy-mm-dd in the business time zone. */
-export function todayIso(now = new Date()) {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: BUSINESS_TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
-}
-
-export function addDays(iso: string, days: number) {
-  const d = new Date(`${iso}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
-
-const daysBetween = (fromIso: string, toIso: string) => Math.round((Date.parse(`${toIso}T12:00:00Z`) - Date.parse(`${fromIso}T12:00:00Z`)) / 864e5);
-
-/** e.g. "Dec 24, 2026" */
-export const formatDue = (iso: string) =>
-  new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
-
-/** What an order has been paid, what's still clearing, and what's left to pay (all in cents). */
-export function balanceOf(order: Pick<Order, "total">, ps: Pick<Payment, "status" | "amount">[]) {
-  let paid = 0;
-  let clearing = 0;
-  for (const p of ps) {
-    if (PAID_STATUSES.has(p.status)) paid += cents(p.amount);
-    else if (CLEARING_STATUSES.has(p.status)) clearing += cents(p.amount);
-  }
-  const invoiced = ps.filter((p) => p.status === "invoiced").reduce((s, p) => s + cents(p.amount), 0);
-  return { paid, clearing, balance: Math.max(0, cents(order.total) - paid - clearing), invoiced };
-}
+import { addDays, balanceOf, cents, daysBetween, dollars, PLACEHOLDER_STATUSES, todayIso } from "@/lib/invoice-math";
+export { addDays, autoDebitDate, balanceOf, BUSINESS_TZ, cents, dollars, formatDue, PLACEHOLDER_STATUSES, todayIso } from "@/lib/invoice-math";
 
 export type Invoice = {
   orderId: string;
@@ -74,6 +36,8 @@ export type Invoice = {
   total: number;
   paid: number;
   clearing: number;
+  /** Taken off the balance by an admin (negative = added to it). */
+  adjusted: number;
   balance: number;
   /** Days past the due date; 0 when not past due. */
   daysPastDue: number;
@@ -131,6 +95,7 @@ export async function getInvoices(userId: string): Promise<InvoiceSummary> {
       total: cents(o.total) / 100,
       paid: b.paid / 100,
       clearing: b.clearing / 100,
+      adjusted: b.adjusted / 100,
       balance: b.balance / 100,
       daysPastDue: b.balance > 0 && until < 0 ? -until : 0,
       daysUntilDue: until,
@@ -249,8 +214,8 @@ export const payInvoicesSchema = z.object({
 export type PayInvoicesInput = z.infer<typeof payInvoicesSchema>;
 export type PayInvoicesResult = { ok: true; amount: number; fee: number; clearing: boolean; orders: number[] } | { ok: false; error: string };
 
-/** One payment at a time per dealer, so a double-click can't charge twice. */
-async function withPaymentLock<T>(userId: string, fn: () => Promise<T>): Promise<T | null> {
+/** One payment at a time per dealer, so a double-click (or an auto-debit at the same moment) can't charge twice. */
+export async function withPaymentLock<T>(userId: string, fn: () => Promise<T>): Promise<T | null> {
   const key = `lock:invoice-pay:${userId}`;
   const [got] = await db()
     .insert(loginThrottle)

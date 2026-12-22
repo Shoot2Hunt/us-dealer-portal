@@ -9,6 +9,7 @@ import { cancelOrder, markCheckReceived, retryStoreOrder } from "../../actions";
 import { usd } from "@/lib/money";
 import { ApprovalButtons } from "../../approvals/approval-buttons";
 import { NewDealerCheck, dealerIsPending } from "../../approvals/new-dealer";
+import { InvoicePanel } from "./invoice-panel";
 
 const LIVE = new Set(["authorized", "captured", "pending_settlement"]);
 
@@ -31,6 +32,8 @@ export default async function AdminOrderPage({ params, searchParams }: PageProps
   const pending = detail.order.status === "pending_approval";
   const canApprove = pending && can(admin, "orders.approve");
   const newDealer = pending && (await dealerIsPending(detail.order.userId));
+  // Billing (amount owed, due date, auto-debit): super admins, for approved orders that are still live.
+  const showBilling = can(admin, "payments.record") && !pending && !["cancelled", "failed"].includes(detail.order.status);
   const toCharge = detail.payments.filter((p) => p.method === "card" && p.status === "authorized").reduce((s, p) => s + Number(p.amount) + Number(p.fee), 0);
 
   const list = (v: string | string[] | undefined) => (Array.isArray(v) ? v : v ? [v] : []);
@@ -67,15 +70,8 @@ export default async function AdminOrderPage({ params, searchParams }: PageProps
           {newDealer && <div className="w-full"><NewDealerCheck userId={detail.order.userId} /></div>}
         </div>
       )}
-      {canEdit && (
-        <div className="flex justify-end">
-          <Link href={`/admin/orders/${detail.order.id}/edit`} className="btn-ghost inline-flex items-center gap-1.5">
-            <span className="icon-[lucide--pencil] h-4 w-4" aria-hidden="true" /> Edit order
-          </Link>
-        </div>
-      )}
-      {(checks.length > 0 || failed.length > 0 || canCancel) && (
-        <div className="card flex flex-wrap items-start gap-3 bg-panel">
+      {(checks.length > 0 || failed.length > 0 || canEdit || canCancel) && (
+        <div className="flex flex-wrap items-start gap-3">
           {checks.map((p) => (
             <form key={p.id} action={markCheckReceived}>
               <input type="hidden" name="paymentId" value={p.id} />
@@ -88,13 +84,19 @@ export default async function AdminOrderPage({ params, searchParams }: PageProps
               <button className="btn-accent">Retry sending to {storeName(s.store)}</button>
             </form>
           ))}
+          <div className="ml-auto flex items-start gap-2">
+          {canEdit && (
+            <Link href={`/admin/orders/${detail.order.id}/edit`} className="btn-ghost inline-flex items-center gap-1.5">
+              <span className="icon-[lucide--pencil] h-4 w-4" aria-hidden="true" /> Edit order
+            </Link>
+          )}
           {canCancel && (
-            <details className="ml-auto rounded-md border border-red-200 bg-surface text-sm">
-              <summary className="cursor-pointer list-none px-3 py-2 font-medium text-red-700 hover:bg-red-50">
+            <details className="relative text-sm">
+              <summary className="btn-ghost cursor-pointer list-none border-red-500/40 font-medium text-red-500 hover:border-red-500/70 hover:bg-red-500/10">
                 <span className="icon-[lucide--circle-x] mr-1.5 inline-block h-4 w-4 align-[-3px]" aria-hidden="true" />
                 {cancelled ? "Void remaining payments" : "Cancel order"}
               </summary>
-              <form action={cancelOrder} className="space-y-3 border-t border-red-100 p-3">
+              <form action={cancelOrder} className="absolute right-0 z-20 mt-2 w-80 space-y-3 rounded-md border border-red-500/40 bg-surface p-3 shadow-lg">
                 <input type="hidden" name="orderId" value={detail.order.id} />
                 <ul className="list-disc space-y-1 pl-5 text-muted">
                   {livePayments.length > 0 && (
@@ -119,8 +121,10 @@ export default async function AdminOrderPage({ params, searchParams }: PageProps
               </form>
             </details>
           )}
+          </div>
         </div>
       )}
+      {showBilling && <InvoicePanel detail={detail} />}
       <OrderDetail detail={detail} admin />
     </div>
   );

@@ -212,6 +212,124 @@ export function chargeCard(m: Merchant, amount: number, token: OpaqueData, ctx: 
   );
 }
 
+/** A saved card or bank account (Customer Information Manager), from savePaymentProfile. */
+export type SavedProfile = { customerProfileId: string; paymentProfileId: string };
+
+/**
+ * Charge a saved card or bank account (auto-debit). The profile holds the billing address, so
+ * no billTo is sent. Bank accounts are debited by eCheck like debitBank.
+ */
+export function chargeProfile(m: Merchant, amount: number, profile: SavedProfile, ctx: { invoiceNumber: string; description: string }, refId?: string) {
+  return createTransaction(
+    m,
+    {
+      transactionType: "authCaptureTransaction",
+      amount: money(amount),
+      profile: { customerProfileId: profile.customerProfileId, paymentProfile: { paymentProfileId: profile.paymentProfileId } },
+      order: { invoiceNumber: ctx.invoiceNumber.slice(0, 20), description: ctx.description.slice(0, 255) },
+    },
+    refId,
+  );
+}
+
+// --- Saved payment methods (Customer Information Manager, CIM) ---
+
+type ApiMessages = { resultCode: "Ok" | "Error"; message: { code: string; text: string }[] };
+
+/** Authorize.net's message for an error code, made readable for the few that need explaining. */
+function cimError(r: { messages: ApiMessages }, fallback: string): string {
+  const m = r.messages.message?.[0];
+  if (m?.code === "E00044") return "Saving payment methods (Customer Information Manager) isn't turned on for this brand's Authorize.net account.";
+  return m?.text ?? fallback;
+}
+
+export type SaveProfileInput = {
+  /** Our id for the dealer (max 20 characters), so a second save finds the same profile. */
+  merchantCustomerId: string;
+  email: string;
+  description: string;
+  token: OpaqueData;
+  /** The card's billing name and address. Bank accounts carry their own name. */
+  billTo?: TxAddress | null;
+  /** "card" runs a $0 check with the card issuer; bank accounts can't be checked that way. */
+  method: "card" | "ach";
+};
+
+/**
+ * Save a card or bank account at Authorize.net for later charges: adds it to the dealer's
+ * customer profile (creating one the first time). Returns the ids to charge it with.
+ */
+export async function savePaymentProfile(m: Merchant, input: SaveProfileInput, existingCustomerProfileId?: string | null): Promise<({ ok: true } & SavedProfile) | { ok: false; error: string }> {
+  const paymentProfile = {
+    customerType: "business",
+    ...(input.billTo ? { billTo: txAddress(input.billTo, true) } : {}),
+    payment: { opaqueData: input.token },
+  };
+  const validationMode = input.method === "card" ? "liveMode" : "none";
+  try {
+    let customerProfileId = existingCustomerProfileId ?? null;
+    if (!customerProfileId) {
+      type Resp = { customerProfileId?: string; customerPaymentProfileIdList?: string[]; messages: ApiMessages };
+      const r = await call<Resp>(m, "createCustomerProfileRequest", {
+        profile: {
+          merchantCustomerId: input.merchantCustomerId.slice(0, 20),
+          description: input.description.slice(0, 255),
+          email: input.email.slice(0, 255),
+          paymentProfiles: paymentProfile,
+        },
+        validationMode,
+      });
+      if (r.messages.resultCode === "Ok" && r.customerProfileId && r.customerPaymentProfileIdList?.[0]) {
+        return { ok: true, customerProfileId: r.customerProfileId, paymentProfileId: r.customerPaymentProfileIdList[0] };
+      }
+      // E00039: a profile for this dealer already exists (e.g. saved before, then forgotten here). Add to it.
+      const dup = r.messages.message?.[0];
+      const found = dup?.code === "E00039" ? dup.text.match(/ID (\d+)/)?.[1] : undefined;
+      if (!found) return { ok: false, error: cimError(r, "Authorize.net couldn't save this payment method.") };
+      customerProfileId = found;
+    }
+    type Resp = { customerPaymentProfileId?: string; messages: ApiMessages };
+    const r = await call<Resp>(m, "createCustomerPaymentProfileRequest", { customerProfileId, paymentProfile, validationMode });
+    // E00039 here means this exact card or account is already saved: use it.
+    if (r.customerPaymentProfileId && (r.messages.resultCode === "Ok" || r.messages.message?.[0]?.code === "E00039")) {
+      return { ok: true, customerProfileId, paymentProfileId: r.customerPaymentProfileId };
+    }
+    return { ok: false, error: cimError(r, "Authorize.net couldn't save this payment method.") };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : "Payment service unavailable" };
+  }
+}
+
+/** What a saved payment method is, masked: e.g. { kind: "card", label: "Visa ending 1111", last4: "1111" }. */
+export async function describePaymentProfile(m: Merchant, p: SavedProfile): Promise<{ label: string; last4: string | null } | null> {
+  type Resp = {
+    paymentProfile?: { payment?: { creditCard?: { cardNumber?: string; cardType?: string }; bankAccount?: { accountNumber?: string; accountType?: string } } };
+    messages: ApiMessages;
+  };
+  try {
+    const r = await call<Resp>(m, "getCustomerPaymentProfileRequest", { customerProfileId: p.customerProfileId, customerPaymentProfileId: p.paymentProfileId });
+    const pay = r.paymentProfile?.payment;
+    const card = pay?.creditCard;
+    const bank = pay?.bankAccount;
+    const last4 = (card?.cardNumber ?? bank?.accountNumber ?? "").replace(/\D/g, "").slice(-4) || null;
+    if (card) return { label: `${card.cardType ?? "Card"} ending ${last4 ?? "····"}`, last4 };
+    if (bank) return { label: `${bank.accountType === "savings" ? "Savings" : "Checking"} ending ${last4 ?? "····"}`, last4 };
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/** Forget a saved payment method at Authorize.net. A profile that's already gone counts as done. */
+export async function deletePaymentProfile(m: Merchant, p: SavedProfile): Promise<boolean> {
+  try {
+    const r = await call<{ messages: ApiMessages }>(m, "deleteCustomerPaymentProfileRequest", { customerProfileId: p.customerProfileId, customerPaymentProfileId: p.paymentProfileId });
+    return r.messages.resultCode === "Ok" || r.messages.message?.[0]?.code === "E00040";
+  } catch {
+    return false;
+  }
+}
+
 export function captureAuthorized(m: Merchant, transId: string, amount: number) {
   return createTransaction(m, { transactionType: "priorAuthCaptureTransaction", amount: money(amount), refTransId: transId });
 }

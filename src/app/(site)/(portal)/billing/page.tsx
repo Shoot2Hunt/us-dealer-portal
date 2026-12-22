@@ -6,6 +6,8 @@ import { getPaymentSettings } from "@/lib/portal-data";
 import { usd } from "@/lib/money";
 import { PayInvoices, type InvoiceRow } from "./pay-invoices";
 import { BillingDetails } from "./billing-details";
+import { SavedMethod } from "./saved-method";
+import { getSavedMethods, savedMethodLabel } from "@/lib/saved-payments";
 import { addressSchema } from "@/lib/orders";
 import type { Address } from "@/lib/db/schema";
 import { PAYMENT_METHOD_LABEL, type PaymentMethod } from "@/lib/billing";
@@ -16,7 +18,7 @@ export const metadata: Metadata = { title: "Billing" };
 /** The dealer's open invoices (net terms and unpaid check orders), with full or partial payment. */
 export default async function BillingPage({ searchParams }: PageProps<"/billing">) {
   const [user, settings, sp] = await Promise.all([requireUser(), getPaymentSettings(), searchParams]);
-  const [summary, terms] = await Promise.all([getInvoices(user.id), getTermsStatus(user, settings.enableTerms)]);
+  const [summary, terms, saved] = await Promise.all([getInvoices(user.id), getTermsStatus(user, settings.enableTerms), getSavedMethods(user.id)]);
   const online = onlineStores().length > 0;
   const methods = [...(online && settings.enableCard ? (["card"] as const) : []), ...(online && settings.enableAch ? (["ach"] as const) : [])];
   const pay = typeof sp.pay === "string" ? sp.pay : undefined;
@@ -94,6 +96,16 @@ export default async function BillingPage({ searchParams }: PageProps<"/billing"
           check={settings.enableCheck ? { payableTo: settings.checkPayableTo, address: settings.checkMailingAddress } : null}
         />
       )}
+
+      <SavedMethod
+        saved={savedMethodLabel(saved)}
+        methods={methods}
+        acceptJs={acceptJsConfig()}
+        cardFeePercent={settings.cardFeePercent}
+        shippingAddress={shipping.success ? shipping.data : null}
+        billingAddress={savedBilling.success && !sameAddress(savedBilling.data, shipping.success ? shipping.data : null) ? savedBilling.data : null}
+        autoDebit={terms.approved ? { termsDays: terms.days, daysAfterDue: settings.autoDebitDaysAfterDue, on: settings.autoDebitEnabled } : null}
+      />
 
       <BillingDetails
         billingAddress={savedBilling.success ? savedBilling.data : null}

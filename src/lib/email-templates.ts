@@ -566,17 +566,39 @@ export function orderRejected(p: { name: string; number: number; reason?: string
   });
 }
 
-/** Paying invoices on the Billing page. `lines`: one row per order and brand paid. */
-export function paymentReceipt(p: { name: string; total: string; how: string; ach: boolean; multiBrand: boolean; lines: [string, string][]; fee?: string }) {
+/** An auto-debit didn't go through (declined, no payment method on file…). */
+export function autoDebitFailed(p: { name: string; number: number; amount: string; reason: string; retries: boolean }) {
   return build({
-    subject: `Payment received: $${p.total}`,
-    preheader: `We received your payment of $${p.total}.`,
-    heading: "Payment received",
+    subject: `Action needed: we couldn't auto-debit invoice #${p.number}`,
+    preheader: `The $${p.amount} auto-debit for order #${p.number} didn't go through.`,
+    heading: "Auto-debit didn't go through",
+    blocks: [
+      { p: `Hi ${p.name},` },
+      { p: `We tried to charge $${p.amount} for order #${p.number} to your payment method on file, but it didn't go through.` },
+      { details: [["Order", `#${p.number}`], ["Amount", `$${p.amount}`], ["Reason", p.reason]] },
+      { p: p.retries ? "We'll try again tomorrow. To avoid that, pay the invoice now or update your payment method on the Billing page." : "Please pay the invoice on the Billing page, or update your payment method there." },
+      { button: { label: "Go to billing", url: appUrl("/billing") } },
+      { note: "Past-due invoices pause ordering on terms until they're paid." },
+    ],
+  });
+}
+
+/**
+ * Paying invoices on the Billing page, or an auto-debit (`auto`, src/lib/auto-debit.ts).
+ * `lines`: one row per order and brand paid.
+ */
+export function paymentReceipt(p: { name: string; total: string; how: string; ach: boolean; multiBrand: boolean; lines: [string, string][]; fee?: string; auto?: boolean }) {
+  return build({
+    subject: p.auto ? `Auto-debit: $${p.total} charged to your payment method on file` : `Payment received: $${p.total}`,
+    preheader: p.auto ? `We charged $${p.total} for your invoice, as set out in your payment terms.` : `We received your payment of $${p.total}.`,
+    heading: p.auto ? "Invoice auto-debited" : "Payment received",
     blocks: [
       { p: `Hi ${p.name},` },
       {
         p:
-          `Thanks, we received your payment of $${p.total} (${p.how}).` +
+          (p.auto
+            ? `As set out in your payment terms, we charged $${p.total} to your payment method on file (${p.how}) for the invoice below.`
+            : `Thanks, we received your payment of $${p.total} (${p.how}).`) +
           (p.ach ? " Bank payments take a few business days to clear." : "") +
           (p.multiBrand ? " It shows as a separate charge from each brand." : ""),
       },

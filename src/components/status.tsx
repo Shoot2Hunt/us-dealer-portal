@@ -19,6 +19,7 @@ const PAYMENT: Record<string, string> = {
   returned: "Returned",
   invoiced: "Invoiced, not yet paid",
   superseded: "Paid another way",
+  adjustment: "Balance adjusted",
 };
 
 /** Woo statuses meaning a brand's part won't ship (cancelled, refunded, failed, trashed). */

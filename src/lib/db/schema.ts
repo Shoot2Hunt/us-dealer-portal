@@ -43,6 +43,7 @@ export const paymentStatusEnum = pgEnum("payment_status", [
   "returned", // eCheck returned
   "invoiced", // terms: owed, not yet paid
   "superseded", // a check or invoice amount that was paid another way (Billing page)
+  "adjustment", // an admin changed what's owed: positive amounts lower the balance, negative ones raise it
 ]);
 
 export type Address = {
@@ -312,8 +313,41 @@ export const orders = pgTable("orders", {
   /** When staff approved the order (Admin → Order approvals), and who. Null until then. */
   approvedAt: timestamp("approved_at", { withTimezone: true }),
   approvedBy: text("approved_by"),
+  // --- Auto-debit of net-terms invoices (src/lib/auto-debit.ts) ---
+  /** An admin turned auto-debit off for this order (Admin → Orders → the order). */
+  autoDebitPaused: boolean("auto_debit_paused").notNull().default(false),
+  /** Failed auto-debit tries since the amount or due date last changed. Stops at AUTO_DEBIT_MAX_ATTEMPTS. */
+  autoDebitAttempts: integer("auto_debit_attempts").notNull().default(0),
+  autoDebitLastAttemptAt: timestamp("auto_debit_last_attempt_at", { withTimezone: true }),
+  /** Why the last try failed, shown to admins. Null after a success. */
+  autoDebitError: text("auto_debit_error"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * A dealer's card or bank account saved for auto-debit, one per Authorize.net account (each
+ * brand has its own). The details live at Authorize.net (Customer Information Manager); the
+ * portal keeps only the profile ids and what to show ("Visa ending 1111").
+ */
+export const savedPaymentMethods = pgTable(
+  "saved_payment_methods",
+  {
+    id: serial("id").primaryKey(),
+    userId: uuid("user_id").notNull(),
+    /** Store key of the brand's Authorize.net account (src/lib/authnet.ts). */
+    merchant: text("merchant").notNull(),
+    method: paymentMethodEnum("method").notNull(),
+    customerProfileId: text("customer_profile_id").notNull(),
+    paymentProfileId: text("payment_profile_id").notNull(),
+    /** e.g. "Visa ending 1111" or "Checking ending 6789". */
+    label: text("label").notNull(),
+    last4: text("last4"),
+    /** Card expiry as "MM/YY", typed by the dealer (Authorize.net masks it). */
+    expires: text("expires"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("saved_payment_methods_user_merchant").on(t.userId, t.merchant)],
+);
 
 export const orderLines = pgTable("order_lines", {
   id: serial("id").primaryKey(),
@@ -373,6 +407,7 @@ export type EmailLogRow = typeof emailLog.$inferSelect;
 export type LicenseDocKind =(typeof licenseDocKindEnum.enumValues)[number];
 export type Order = typeof orders.$inferSelect;
 export type Payment = typeof payments.$inferSelect;
+export type SavedPaymentMethod = typeof savedPaymentMethods.$inferSelect;
 
 /**
  * One row per page view, recorded by /api/track. No cookies: `visitor` is a salted hash of
