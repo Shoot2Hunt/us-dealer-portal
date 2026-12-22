@@ -544,6 +544,19 @@ export const promotions = pgTable("promotions", {
   ...editedTimestamps,
 });
 
+/**
+ * Dealer volume tiers (Admin → Dealer tiers, src/lib/tiers.ts). A dealer is in the highest
+ * tier whose minSpend their paid spend in the last 12 months reaches. Ordered by minSpend;
+ * the lowest starts at $0. While the table is empty, the defaults in src/lib/tiers.ts apply.
+ */
+export const dealerTiers = pgTable("dealer_tiers", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  minSpend: numeric("min_spend", { precision: 12, scale: 2, mode: "number" }).notNull(),
+  percentOff: numeric("percent_off", { precision: 5, scale: 2, mode: "number" }).notNull().default(0),
+  ...editedTimestamps,
+});
+
 /** Dealer-only settings for one WooCommerce product (dealer price, hidden, featured…). */
 export const productSettings = pgTable(
   "product_settings",

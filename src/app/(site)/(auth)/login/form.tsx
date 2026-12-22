@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useActionState } from "react";
 import { Captcha } from "@/components/captcha";
+import { REMEMBER_DAYS } from "@/lib/auth/token";
 import { login } from "../actions";
 
 export function LoginForm({ next, captchaKey }: { next: string; captchaKey: string | null }) {
@@ -22,7 +23,11 @@ export function LoginForm({ next, captchaKey }: { next: string; captchaKey: stri
         </div>
         <input className="input" id="password" name="password" type="password" autoComplete="current-password" required />
       </div>
-      {state?.error && <p className="text-sm text-red-700">{state.error}</p>}
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" name="remember" className="h-4 w-4" />
+        Remember me for {REMEMBER_DAYS} days
+      </label>
+      {state?.error &&<p className="text-sm text-red-700">{state.error}</p>}
       <button className="btn w-full" disabled={pending}>{pending ? "Signing in…" : "Sign in"}</button>
     </form>
   );

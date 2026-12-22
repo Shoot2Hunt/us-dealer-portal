@@ -60,6 +60,7 @@ export async function login(_: FormState, form: FormData): Promise<FormState> {
   const email = String(form.get("email") ?? "").trim().toLowerCase();
   const password = String(form.get("password") ?? "");
   const next = safeNext(String(form.get("next") ?? ""));
+  const remember = form.get("remember") === "on";
   if (!z.email().safeParse(email).success) return { error: "Enter a valid email address." };
   if (!password) return { error: "Enter your password." };
   let user: User | undefined;
@@ -80,9 +81,9 @@ export async function login(_: FormState, form: FormData): Promise<FormState> {
     }
     await clearLoginFailures(email);
     needsCode = twoFactorEnabled(user);
-    if (needsCode) await startTwoFactor(user, next);
+    if (needsCode) await startTwoFactor(user, next, remember);
     else {
-      await startSession(user);
+      await startSession(user, { remember });
       // 2FA still to set up (a new account, or required by Studio → Security): straight to the QR code.
       needsSetup = await twoFactorSetupRequired(user);
     }
@@ -121,7 +122,7 @@ export async function verifyLogin(_: FormState, form: FormData): Promise<FormSta
     if (!pending) return { error: "Your sign-in timed out. Go back and enter your email and password again." };
     const result = await checkSecondFactor(pending.user, code);
     if (!result.ok) return { error: result.error };
-    await startSession(pending.user);
+    await startSession(pending.user, { remember: pending.remember });
     if (result.usedRecoveryCode) {
       const { email, name } = pending.user;
       after(async () => {

@@ -94,6 +94,23 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
             </div>
           </div>
         )}
+        {terms?.approved && (
+          <div
+            role="status"
+            className={`flex items-start gap-3 rounded-lg border px-4 py-3 text-sm ${terms.available ? "border-green-300 bg-green-50 text-green-900" : "border-amber-300 bg-amber-50 text-amber-900"}`}
+          >
+            <span className="icon-[lucide--calendar-check] mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+            <div>
+              <p className="font-semibold">You&apos;re on {termsLabel(terms.days)} payment terms</p>
+              <p className="mt-0.5">
+                {terms.available
+                  ? <>Choose {termsLabel(terms.days)} at checkout. Each shipment is auto-debited {debitDaysAfterShip(terms.days)} days after its ship date.</>
+                  : <>{terms.reason} <a href="/billing" className="font-medium underline">Go to Billing</a></>}
+              </p>
+              <a href="#payment-terms" className="mt-1 inline-block font-medium underline">See your payment terms</a>
+            </div>
+          </div>
+        )}
         <section id="profile" className="scroll-mt-24 space-y-4">
           <h2 className="text-lg font-semibold">Profile</h2>
           <div className="card grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">

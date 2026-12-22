@@ -1,11 +1,12 @@
-import { TIER_WINDOW_DAYS, TIERS, type TierStatus } from "@/lib/tiers";
+import { TIER_WINDOW_DAYS, type TierStatus } from "@/lib/tiers";
 
 const usd0 = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 
 /** The dealer's volume tier, spend so far, and how far to the next tier. */
 export function TierProgress({ status }: { status: TierStatus }) {
-  const { spend, tier, next, toNext } = status;
-  const top = TIERS[TIERS.length - 1];
+  const { spend, tier, next, toNext, tiers } = status;
+  const top = tiers[tiers.length - 1];
+  if (!top) return null;
   // Progress toward the next tier, measured from the current tier's threshold.
   const from = tier?.minSpend ?? 0;
   const pct = next ? Math.min(100, Math.round(((spend - from) / (next.minSpend - from)) * 100)) : 100;
@@ -30,16 +31,16 @@ export function TierProgress({ status }: { status: TierStatus }) {
 
       <p className="text-muted">
         {next
-          ? `Spend ${usd0(toNext)} more to reach ${next.name} (${next.percentOff}% off retail).`
+          ? `Spend ${usd0(toNext)} more to reach ${next.name} (${next.percentOff ? `${next.percentOff}% off retail` : "standard pricing"}).`
           : `You're at our top tier, ${top.name}. Thank you!`}{" "}
         You always pay the lower of your tier price and the regular dealer price.
       </p>
 
-      <ol className="grid grid-cols-3 gap-2 text-center text-xs">
-        {TIERS.map((t) => {
+      <ol className="flex flex-wrap gap-2 text-center text-xs">
+        {tiers.map((t) => {
           const reached = spend >= t.minSpend;
           return (
-            <li key={t.level} className={`rounded-md border px-2 py-1.5 ${tier?.level === t.level ? "border-accent bg-accent/5" : "border-line"} ${reached ? "" : "text-muted"}`}>
+            <li key={t.id} className={`min-w-32 flex-1 rounded-md border px-2 py-1.5 ${tier?.id === t.id ? "border-accent bg-accent/5" : "border-line"} ${reached ? "" : "text-muted"}`}>
               <span className="font-semibold">{t.name}</span> · {t.percentOff ? `${t.percentOff}% off` : "Standard"}
               <br />
               {t.minSpend ? `${usd0(t.minSpend)}+` : "Starting tier"}

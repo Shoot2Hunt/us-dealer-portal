@@ -287,6 +287,43 @@ export function dealerApproved(p: { name: string; url: string }) {
   });
 }
 
+/** Sent when an admin approves a dealer's Net 30 request (Admin → Dealers). */
+export function net30Approved(p: { name: string; creditLimit: string | null; url: string }) {
+  return build({
+    subject: `Your Net ${NET30_DAYS} terms are approved`,
+    preheader: `You can now choose Net ${NET30_DAYS} at checkout.`,
+    heading: `You're on Net ${NET30_DAYS}`,
+    blocks: [
+      { p: `Hi ${p.name},` },
+      { p: `We've approved your request for Net ${NET30_DAYS} payment terms. Choose Net ${NET30_DAYS} as your payment option at checkout.` },
+      {
+        details: [
+          ["Terms", `Net ${NET30_DAYS}`],
+          ["Auto-debit", `${debitDaysAfterShip(NET30_DAYS)} days after each shipment's ship date, for that shipment's items only`],
+          ["Credit limit", p.creditLimit],
+        ],
+      },
+      { button: { label: "Go to the dealer portal", url: p.url } },
+      { note: "Keep your payment method on file current. Past-due invoices pause ordering on terms until they're paid." },
+    ],
+  });
+}
+
+/** Sent when an admin declines a dealer's Net 30 request (Admin → Dealers). */
+export function net30Declined(p: { name: string; url: string }) {
+  return build({
+    subject: `About your Net ${NET30_DAYS} request`,
+    preheader: `Your Net ${NET30_DAYS} request wasn't approved at this time.`,
+    heading: `Net ${NET30_DAYS} request`,
+    blocks: [
+      { p: `Hi ${p.name},` },
+      { p: `We weren't able to approve your request for Net ${NET30_DAYS} payment terms at this time. You can keep ordering as usual: your payment method on file is auto-debited on the ship date of each shipment.` },
+      { button: { label: "Go to the dealer portal", url: p.url } },
+      { note: "Questions, or want us to take another look later? Just reply or contact us." },
+    ],
+  });
+}
+
 /** Sent after a dealer sets their password for the first time. */
 export async function accountReady(p: { name: string }) {
   return build({

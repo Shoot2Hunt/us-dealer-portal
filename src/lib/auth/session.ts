@@ -13,6 +13,7 @@ import { sendEmailCode } from "./email-code";
 import {
   readSession,
   readTwoFactorTicket,
+  REMEMBER_DAYS,
   SESSION_COOKIE,
   SESSION_COOKIE_OPTIONS,
   signSession,
@@ -23,13 +24,19 @@ import {
 
 const cookieBase = SESSION_COOKIE_OPTIONS;
 
-export async function startSession(user: User) {
-  // Length comes from Studio → Security (clamped to 1–30 days).
-  const { sessionDays } = await getSecuritySettings();
-  const token = await signSession({ sub: user.id, role: user.role, v: user.sessionVersion }, sessionDays);
+export async function startSession(user: User, { remember = false }: { remember?: boolean } = {}) {
+  // Length comes from Studio → Security (clamped to 1–30 days), or REMEMBER_DAYS with "Remember me".
+  const days = remember ? REMEMBER_DAYS : (await getSecuritySettings()).sessionDays;
+  const token = await signSession({ sub: user.id, role: user.role, v: user.sessionVersion, rm: remember }, days);
   const jar = await cookies();
-  jar.set(SESSION_COOKIE, token, { ...cookieBase, maxAge: sessionDays * 24 * 60 * 60 });
+  jar.set(SESSION_COOKIE, token, { ...cookieBase, maxAge: days * 24 * 60 * 60 });
   jar.delete(TWO_FACTOR_COOKIE);
+}
+
+/** Signed in with "Remember me" (no inactivity timeout, so no idle warning either). */
+export async function isRememberedSession(): Promise<boolean> {
+  const session = await readSession((await cookies()).get(SESSION_COOKIE)?.value);
+  return !!session?.rm;
 }
 
 export async function endSession() {
@@ -61,8 +68,8 @@ export const twoFactorEnabled = (user: User) =>
  * Password was right; remember that for a few minutes while we ask for the code. Accounts that
  * get codes by email are sent one now (the verify page can send another).
  */
-export async function startTwoFactor(user: User, next: string) {
-  const token = await signTwoFactorTicket({ sub: user.id, v: user.sessionVersion, next });
+export async function startTwoFactor(user: User, next: string, remember = false) {
+  const token = await signTwoFactorTicket({ sub: user.id, v: user.sessionVersion, next, rm: remember });
   const jar = await cookies();
   jar.delete(SESSION_COOKIE);
   jar.set(TWO_FACTOR_COOKIE, token, { ...cookieBase, maxAge: TWO_FACTOR_MINUTES * 60 });
@@ -74,12 +81,12 @@ export async function startTwoFactor(user: User, next: string) {
 }
 
 /** The user waiting to enter their code, or null if there's no valid ticket. */
-export async function getTwoFactorUser(): Promise<{ user: User; next: string } | null> {
+export async function getTwoFactorUser(): Promise<{ user: User; next: string; remember: boolean } | null> {
   const ticket = await readTwoFactorTicket((await cookies()).get(TWO_FACTOR_COOKIE)?.value);
   if (!ticket) return null;
   const [user] = await db().select().from(users).where(eq(users.id, ticket.sub));
   if (!user || user.status !== "active" || user.sessionVersion !== ticket.v || !twoFactorEnabled(user)) return null;
-  return { user, next: ticket.next };
+  return { user, next: ticket.next, remember: !!ticket.rm };
 }
 
 /** The signed-in, active user, or null. Cached per request. */

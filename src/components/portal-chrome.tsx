@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { isAdmin, twoFactorEnabled } from "@/lib/auth/session";
+import { isAdmin, isRememberedSession, twoFactorEnabled } from "@/lib/auth/session";
 import type { User } from "@/lib/db";
 import { getHeaderSettings, getNavPages, getSiteSettings, type NavLink as NavItem } from "@/sanity/content";
 import { getPluginSettings } from "@/lib/portal-data";
@@ -129,9 +129,9 @@ function HeaderDropdown({ link }: { link: NavItem }) {
  * dealers (the contact form should still work then).
  */
 export async function PortalChrome({ user, children, keepContentInMaintenance = false }: { user: User; children: React.ReactNode; keepContentInMaintenance?: boolean }) {
-  const [s, pages, header, plugins, billing, announcements] = await Promise.all([
+  const [s, pages, header, plugins, billing, announcements, remembered] = await Promise.all([
     getSiteSettings(), getNavPages(), getHeaderSettings(), getPluginSettings(),
-    getInvoices(user.id).catch(() => null), getAnnouncements(),
+    getInvoices(user.id).catch(() => null), getAnnouncements(), isRememberedSession(),
   ]);
   const admin = isAdmin(user);
   const maintenance = plugins.maintenance;
@@ -162,6 +162,7 @@ export async function PortalChrome({ user, children, keepContentInMaintenance = 
         {/* Wider than the page content. Wide screens: name + menu left, brand logos centered, cart + account right. */}
         <div className="mx-auto flex max-w-screen-2xl justify-between flex-wrap items-center gap-x-8 gap-y-2 px-4 py-3 lg:grid lg:grid-cols-[1fr_auto_1fr] lg:px-6">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-8 gap-y-2">
+            <div className="flex flex-col gap-2 text-center">
             <Link href="/" className="group flex items-center gap-2.5 font-display text-lg font-bold tracking-tight">
               {header.showLogo && !s.logoUrl ? (
                 // The brand's wordmark (src/lib/branding.ts) stands in for the name, unless Studio has a logo uploaded.
@@ -186,6 +187,7 @@ export async function PortalChrome({ user, children, keepContentInMaintenance = 
               )}
             </Link>
             <p>Dealer Portal</p>
+            </div>
             <nav className="flex flex-wrap items-center gap-5 text-sm">
               {!blocked &&
                 links.map((l) =>
@@ -221,7 +223,7 @@ export async function PortalChrome({ user, children, keepContentInMaintenance = 
       </main>
       <SiteFooter />
       {!blocked && <CartDrawer />}
-      <IdleTimer idleMinutes={IDLE_MINUTES} />
+      {!remembered && <IdleTimer idleMinutes={IDLE_MINUTES} />}
     </CartProvider>
   );
 }

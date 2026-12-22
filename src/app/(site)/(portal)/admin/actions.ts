@@ -8,7 +8,9 @@ import { can, canManageBrand, isAdminRole, roleLabel, type AdminRole } from "@/l
 import { inviteStudioMember, removeStudioMember } from "@/sanity/members";
 import { CLEARED_TWO_FACTOR } from "@/lib/auth/two-factor";
 import { appUrl, resendLoggedEmail, sendEmail, type EmailMessage } from "@/lib/email";
-import { accessDenied, adminInvite, emailChanged, setupLinkResent, twoFactorDisabled, welcomeApproved } from "@/lib/email-templates";
+import { accessDenied, adminInvite, emailChanged, net30Approved, net30Declined, setupLinkResent, twoFactorDisabled, welcomeApproved } from "@/lib/email-templates";
+import { NET30_DAYS } from "@/lib/payment-terms";
+import { getPaymentSettings } from "@/lib/portal-data";
 import { errorMessage } from "@/lib/errors";
 import { releaseIfPaid } from "@/lib/orders";
 import { cancelPortalOrder } from "@/lib/cancel-order";
@@ -162,6 +164,50 @@ export async function updateDealer(form: FormData) {
   const [updated] = await db().update(users).set(changes).where(and(eq(users.id, id), eq(users.role, "dealer"))).returning({ id: users.id });
   if (updated) await audit(admin, "dealer.update", `user:${id}`, changes);
   revalidatePath("/admin/dealers");
+}
+
+/**
+ * Approve a dealer's Net 30 request: puts them on Net 30 (with the credit limit typed in the
+ * dealer's form, if any) and emails them. Sent from the "Net 30 requested" notice.
+ */
+export async function approveNet30(form: FormData) {
+  const admin = await requireCapability("dealers.edit");
+  const id = String(form.get("id"));
+  if (!UUID.test(id)) dealersNotice("That link is broken. Reload the page and try again.", false);
+  const [dealer] = await db().select().from(users).where(and(eq(users.id, id), eq(users.role, "dealer")));
+  if (!dealer) dealersNotice("That dealer no longer exists. Reload the page.", false);
+  const label = dealer.company ?? dealer.name;
+  if (dealer.paymentTermsDays !== null) dealersNotice(`${label} is already on Net ${dealer.paymentTermsDays}.`, true, id);
+
+  const limitRaw = String(form.get("creditLimit") ?? "").replace(/[$,\s]/g, "");
+  const creditLimit = /^\d{1,9}(\.\d{1,2})?$/.test(limitRaw) ? Number(limitRaw).toFixed(2) : null;
+  await db().update(users).set({ paymentTermsDays: NET30_DAYS, creditLimit }).where(eq(users.id, id));
+  await audit(admin, "dealer.net30.approve", `user:${id}`, { paymentTermsDays: NET30_DAYS, creditLimit });
+
+  const limitText = creditLimit ? `$${Number(creditLimit).toLocaleString("en-US", { minimumFractionDigits: 2 })}` : null;
+  const sent = await sendEmail({ to: dealer.email, kind: "net30.approved", ...(await net30Approved({ name: dealer.name, creditLimit: limitText, url: appUrl("/account#payment-terms") })) });
+  const { enableTerms } = await getPaymentSettings();
+  dealersNotice(
+    `${label} is approved for Net ${NET30_DAYS}${limitText ? ` with a ${limitText} credit limit` : ""}.${sent.ok ? " We emailed them." : " The email to them failed: see the Email log."}${enableTerms ? "" : " Note: ordering on terms is turned off in payment settings, so they won't see it at checkout until it's on."}`,
+    true,
+    id,
+  );
+}
+
+/** Decline a dealer's Net 30 request: clears the request (they stay on ship-date auto-debit) and emails them. */
+export async function declineNet30(form: FormData) {
+  const admin = await requireCapability("dealers.edit");
+  const id = String(form.get("id"));
+  if (!UUID.test(id)) dealersNotice("That link is broken. Reload the page and try again.", false);
+  const [dealer] = await db().select().from(users).where(and(eq(users.id, id), eq(users.role, "dealer")));
+  if (!dealer) dealersNotice("That dealer no longer exists. Reload the page.", false);
+  const label = dealer.company ?? dealer.name;
+  if (!dealer.net30RequestedAt || dealer.paymentTermsDays !== null) dealersNotice(`${label} has no Net ${NET30_DAYS} request waiting.`, false, id);
+
+  await db().update(users).set({ net30RequestedAt: null }).where(eq(users.id, id));
+  await audit(admin, "dealer.net30.decline", `user:${id}`, { requestedAt: dealer.net30RequestedAt });
+  const sent = await sendEmail({ to: dealer.email, kind: "net30.declined", ...(await net30Declined({ name: dealer.name, url: appUrl("/inventory") })) });
+  dealersNotice(`Declined ${label}'s Net ${NET30_DAYS} request.${sent.ok ? " We emailed them." : " The email to them failed: see the Email log."}`, true, id);
 }
 
 /** The dealer quick action: suspend (signs them out at once) or reactivate. */

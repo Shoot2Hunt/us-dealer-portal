@@ -5,12 +5,12 @@ import { requireCapability } from "@/lib/auth/session";
 import { ADMIN_ROLES, CAPABILITIES, can, isPendingDealer, ROLE_INFO, roleLabel, type Capability } from "@/lib/auth/roles";
 import { STORES, storeName } from "@/lib/woo/stores";
 import { docsForUsers } from "@/lib/license-docs";
-import { getTierStatuses, TIERS, type TierStatus } from "@/lib/tiers";
+import { getTiers, getTierStatuses, type TierStatus } from "@/lib/tiers";
 import { MANAGE_URL } from "@/sanity/members";
 import { LicenseDocPreview } from "@/components/license-doc-preview";
 import { ConfirmButton } from "@/components/confirm-button";
 import { DealerList, type DealerFlag, type DealerItem } from "./dealer-list";
-import { changeUserEmail, createAdmin, deleteDealer, resendSetupLink, resetTwoFactor, setDealerStatus, updateAdmin, updateDealer } from "../actions";
+import { approveNet30, changeUserEmail, createAdmin, declineNet30, deleteDealer, resendSetupLink, resetTwoFactor, setDealerStatus, updateAdmin, updateDealer } from "../actions";
 import { AUTO_DEBIT_METHODS, debitDaysAfterShip, hasSignedNet30, isAutoDebitMethod, NET30_DAYS } from "@/lib/payment-terms";
 
 export default async function DealersPage({ searchParams }: PageProps<"/admin/dealers">) {
@@ -32,7 +32,7 @@ export default async function DealersPage({ searchParams }: PageProps<"/admin/de
   const dealers = all.filter((u) => u.role === "dealer");
   const admins = all.filter((u) => u.role !== "dealer");
   const dealerIds = dealers.map((d) => d.id);
-  const [docs, tiers, deleteBlockers] = await Promise.all([docsForUsers(dealerIds), getTierStatuses(dealerIds), dealerDeleteBlockers(dealerIds)]);
+  const [docs, tiers, deleteBlockers, tierList] = await Promise.all([docsForUsers(dealerIds), getTierStatuses(dealerIds), dealerDeleteBlockers(dealerIds), getTiers()]);
   // The editing form inside a dealer card (company and contact are in the card header).
   const dealerForm = (d: User) => (
     <form action={updateDealer} className="grid gap-3 text-sm md:grid-cols-[1.4fr_1fr_1fr_auto]">
@@ -49,10 +49,46 @@ export default async function DealersPage({ searchParams }: PageProps<"/admin/de
           {d.paymentTermsDays !== null && ` · Net ${d.paymentTermsDays} (auto-debit ${debitDaysAfterShip(d.paymentTermsDays)} days after each ship date)`}
         </p>
         {d.net30RequestedAt && d.paymentTermsDays === null && (
-          <p className="mt-1 rounded-md bg-sky-50 px-2 py-1 text-sky-900">
-            <span className="badge mr-1.5 bg-sky-100 text-sky-800">Net {NET30_DAYS} requested</span>
-            Signed by {d.net30SignedName}{d.net30SignerTitle ? `, ${d.net30SignerTitle},` : ""} on {d.net30RequestedAt.toLocaleDateString()}. Set Net terms to {NET30_DAYS} to approve.
-          </p>
+          <div className="mt-1 space-y-2 rounded-md bg-sky-50 px-2 py-1.5 text-sky-900">
+            <p>
+              <span className="badge mr-1.5 bg-sky-100 text-sky-800">Net {NET30_DAYS} requested</span>
+              Signed by {d.net30SignedName}{d.net30SignerTitle ? `, ${d.net30SignerTitle},` : ""} on {d.net30RequestedAt.toLocaleDateString()}.
+            </p>
+            {canEdit ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <ConfirmButton
+                  formAction={approveNet30}
+                  formNoValidate
+                  className="btn-accent inline-flex items-center gap-1 text-sm"
+                  confirm={{
+                    title: `Approve Net ${NET30_DAYS} for ${d.company ?? d.name}?`,
+                    body: `They can choose Net ${NET30_DAYS} at checkout, auto-debited ${debitDaysAfterShip(NET30_DAYS)} days after each ship date. Any credit limit typed in this dealer's form is applied too. We'll email them.`,
+                    confirmLabel: "Approve",
+                    icon: "icon-[lucide--circle-check]",
+                  }}
+                >
+                  <span className="icon-[lucide--circle-check] h-4 w-4" aria-hidden="true" /> Approve Net {NET30_DAYS}
+                </ConfirmButton>
+                <ConfirmButton
+                  formAction={declineNet30}
+                  formNoValidate
+                  className="btn-ghost inline-flex items-center gap-1 text-sm text-red-700"
+                  confirm={{
+                    title: `Decline ${d.company ?? d.name}'s Net ${NET30_DAYS} request?`,
+                    body: "They stay on auto-debit on each ship date. We'll email them that it wasn't approved.",
+                    confirmLabel: "Decline",
+                    tone: "danger",
+                    icon: "icon-[lucide--circle-x]",
+                  }}
+                >
+                  <span className="icon-[lucide--circle-x] h-4 w-4" aria-hidden="true" /> Decline
+                </ConfirmButton>
+                <span className="text-xs">Set a credit limit in the form first if you want one.</span>
+              </div>
+            ) : (
+              <p className="text-xs">A super admin can approve or decline it.</p>
+            )}
+          </div>
         )}
         {d.paymentTermsDays !== null && (
           <p className="text-muted">
@@ -72,7 +108,7 @@ export default async function DealersPage({ searchParams }: PageProps<"/admin/de
         <label className="flex items-center gap-2"><input type="checkbox" name="sotVerified" defaultChecked={d.sotVerified} /> SOT verified</label>
         <label className="block">SOT expires <input type="date" name="sotExpires" defaultValue={d.sotExpires ?? ""} className="input mt-1" /></label>
         <div className="grid grid-cols-2 gap-2 border-t border-line pt-2">
-          <label className="block" title="Lets the dealer choose Net terms at checkout (set 30 to approve a Net 30 request). Blank = no terms.">
+          <label className="block" title="Lets the dealer choose Net terms at checkout. Blank = no terms.">
             Net terms (days)
             <input type="number" name="paymentTermsDays" min={1} max={180} step={1} placeholder="None" defaultValue={d.paymentTermsDays ?? ""} className="input mt-1" />
           </label>
@@ -117,7 +153,7 @@ export default async function DealersPage({ searchParams }: PageProps<"/admin/de
         {!dealers.length && <p className="text-muted">No dealers yet.</p>}
         {dealers.length > 0 && (
           <DealerList
-            tiers={TIERS.map((t) => t.name)}
+            tiers={tierList.map((t) => t.name)}
             items={dealers.map((d): DealerItem => {
               const flags = dealerFlags(d, soon);
               const tier = tiers.get(d.id)!;
