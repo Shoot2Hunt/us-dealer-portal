@@ -11,7 +11,9 @@
     "db:push": "drizzle-kit push",
     "db:generate": "drizzle-kit generate",
     "create-admin": "tsx scripts/create-admin.ts",
-    "move-private-data": "tsx scripts/move-private-data.ts"
+    "move-private-data": "tsx scripts/move-private-data.ts",
+    "test:security": "node --conditions=react-server --import tsx --test \"tests/security/*.test.ts\"",
+    "test": "npm run test:security"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.1",

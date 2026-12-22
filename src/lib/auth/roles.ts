@@ -74,7 +74,8 @@ const ROLE_CAPS: Record<Role, ReadonlySet<Capability>> = {
 type HasRole = { role: Role | string };
 
 export function can(user: HasRole | null | undefined, cap: Capability): boolean {
-  return !!user && (ROLE_CAPS[user.role as Role]?.has(cap) ?? false);
+  // Own keys only: a role like "constructor" must not reach Object.prototype.
+  return !!user && Object.hasOwn(ROLE_CAPS, user.role) && ROLE_CAPS[user.role as Role].has(cap);
 }
 
 export function isAdminRole(role: string | null | undefined): role is AdminRole {

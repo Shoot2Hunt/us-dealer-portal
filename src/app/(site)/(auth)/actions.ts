@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { phoneField } from "@/lib/phone";
+import { safeNext } from "@/lib/auth/safe-next";
 import { expiryProblem, type LicenseKind } from "@/lib/license-dates";
 import { accessRequests, db, users, type User } from "@/lib/db";
 import {
@@ -94,21 +95,6 @@ export async function login(_: FormState, form: FormData): Promise<FormState> {
   redirect(needsCode ? "/login/verify" : needsSetup ? TWO_FACTOR_SETUP_PATH : next || homeFor(user));
 }
 
-/**
- * Only same-site paths, so a crafted ?next= can't send people to another site. Rejects
- * backslashes and control characters too: browsers drop tabs/newlines, so "/\t/evil.com"
- * would otherwise turn into "//evil.com".
- */
-function safeNext(next: string): string {
-  const unsafeChar = [...next].some((c) => c === "\\" || c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127);
-  if (!next.startsWith("/") || next.startsWith("//") || unsafeChar || next.length > 500) return "";
-  try {
-    const u = new URL(next, "https://portal.invalid");
-    return u.origin === "https://portal.invalid" ? u.pathname + u.search + u.hash : "";
-  } catch {
-    return "";
-  }
-}
 const homeFor = (user: User) => (user.role === "dealer" ? "/inventory" : "/admin");
 
 /** Second step of sign-in: the authenticator code (or a recovery code). */
