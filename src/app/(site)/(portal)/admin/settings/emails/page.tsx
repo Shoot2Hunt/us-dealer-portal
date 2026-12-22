@@ -2,7 +2,7 @@ import Link from "next/link";
 import { desc, eq, sql } from "drizzle-orm";
 import { db, emailLog } from "@/lib/db";
 import { requireCapability } from "@/lib/auth/session";
-import { retryEmail } from "../actions";
+import { retryEmail } from "../../actions";
 
 const STATUS_STYLE = {
   sent: "bg-green-100 text-green-800",
@@ -10,7 +10,7 @@ const STATUS_STYLE = {
   logged: "bg-panel text-muted",
 } as const;
 
-export default async function EmailLogPage({ searchParams }: PageProps<"/admin/emails">) {
+export default async function EmailLogPage({ searchParams }: PageProps<"/admin/settings/emails">) {
   await requireCapability("emails.view");
   const { status } = await searchParams;
   const onlyFailed = status === "failed";
@@ -31,15 +31,15 @@ export default async function EmailLogPage({ searchParams }: PageProps<"/admin/e
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Email log</h1>
+          <h2 className="text-xl font-semibold tracking-tight">Email log</h2>
           <p className="text-sm text-muted">
             The last 200 emails the portal sent. Failed sends were retried 3 times automatically. Password-link emails can&apos;t be
             re-sent as-is; use &quot;Send password link&quot; on the Dealers page instead.
           </p>
         </div>
         <div className="flex gap-2 text-sm">
-          <Link href="/admin/emails" className={onlyFailed ? "btn-ghost" : "btn"}>All</Link>
-          <Link href="/admin/emails?status=failed" className={onlyFailed ? "btn" : "btn-ghost"}>Failed only</Link>
+          <Link href="/admin/settings/emails" className={onlyFailed ? "btn-ghost" : "btn"}>All</Link>
+          <Link href="/admin/settings/emails?status=failed" className={onlyFailed ? "btn" : "btn-ghost"}>Failed only</Link>
         </div>
       </div>
 

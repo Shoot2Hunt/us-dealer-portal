@@ -23,7 +23,8 @@ function finish(orderId: string, from: FormDataEntryValue | null, r: { done: str
   const q = new URLSearchParams();
   r.done.forEach((d) => q.append("done", d));
   r.problems.forEach((p) => q.append("problem", p));
-  redirect(`${from === "list" ? "/admin/approvals" : `/admin/orders/${orderId}`}?${q}`);
+  if (from === "list") q.set("tab", "approvals");
+  redirect(`${from === "list" ? "/admin/orders" : `/admin/orders/${orderId}`}?${q}`);
 }
 
 /** Approve a pending order: captures its card authorizations and releases it to the brands. */

@@ -53,7 +53,7 @@ export async function bulkSetStatus(ids: string[], status: OrderStatusValue, opt
     if (order.status === status) continue;
     // Approval captures the cards (src/lib/approve-order.ts), so it can't be skipped or redone by a status change.
     if (order.status === "pending_approval") {
-      problems.push(`#${order.number} is waiting for approval. Approve or reject it on the Order approvals page.`);
+      problems.push(`#${order.number} is waiting for approval. Approve or reject it in Orders → Approvals.`);
       continue;
     }
     if (status === "pending_approval") {

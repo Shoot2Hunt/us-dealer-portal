@@ -8,6 +8,7 @@ import { orderStatusLabel } from "@/components/status";
 import { isStoreKey, storeName, STORES } from "@/lib/woo/stores";
 import { ORDER_STATUSES } from "@/lib/admin-orders";
 import { OrdersTable, type AdminOrderRow } from "./orders-table";
+import { ApprovalsList } from "../approvals/approvals-list";
 
 const PAGE_SIZE = 50;
 
@@ -15,6 +16,26 @@ const PAGE_SIZE = 50;
 export default async function AdminOrdersPage({ searchParams }: PageProps<"/admin/orders">) {
   const [admin, sp] = await Promise.all([requireAdmin(), searchParams]);
   const one = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string).trim() : "");
+  // Tabs: All orders, and Approvals (new orders waiting to be approved) for those who approve them.
+  const canApprove = can(admin, "orders.approve");
+  const tab = canApprove && one("tab") === "approvals" ? "approvals" : "all";
+  const [waiting] = canApprove ? await db().select({ n: count() }).from(orders).where(eq(orders.status, "pending_approval")) : [];
+  const tabs = canApprove && (
+    <nav className="flex gap-1 border-b border-line" aria-label="Orders">
+      <OrdersTab href="/admin/orders" active={tab === "all"} label="All orders" />
+      <OrdersTab href="/admin/orders?tab=approvals" active={tab === "approvals"} label="Approvals" count={waiting?.n ?? 0} />
+    </nav>
+  );
+  if (tab === "approvals") {
+    const list = (v: string | string[] | undefined) => (Array.isArray(v) ? v : v ? [v] : []);
+    return (
+      <div className="space-y-4">
+        <h1 className="text-2xl font-semibold tracking-tight">Orders</h1>
+        {tabs}
+        <ApprovalsList done={list(sp.done)} problems={list(sp.problem)} />
+      </div>
+    );
+  }
   const q = one("q").slice(0, 100);
   const status = (ORDER_STATUSES as readonly string[]).includes(one("status")) ? one("status") : "";
   const everyBrand = allBrands(admin);
@@ -98,7 +119,8 @@ export default async function AdminOrdersPage({ searchParams }: PageProps<"/admi
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Orders</h1>
-          <p className="text-sm text-muted">
+          {tabs && <div className="mt-3">{tabs}</div>}
+          <p className="mt-3 text-sm text-muted">
             {total.toLocaleString()} order{total === 1 ? "" : "s"}
             {filtered ? " match" : ""}
             {canManage ? ". Tick orders to change their status or delete them." : "."}
@@ -160,5 +182,18 @@ export default async function AdminOrdersPage({ searchParams }: PageProps<"/admi
         </div>
       )}
     </div>
+  );
+}
+
+function OrdersTab({ href, active, label, count }: { href: string; active: boolean; label: string; count?: number }) {
+  return (
+    <Link
+      href={href}
+      aria-current={active ? "page" : undefined}
+      className={`-mb-px inline-flex items-center gap-1.5 border-b-2 px-4 py-2 text-sm font-medium ${active ? "border-accent text-accent" : "border-transparent text-muted hover:text-current"}`}
+    >
+      {label}
+      {count !== undefined && count > 0 && <span className="rounded-full bg-accent px-1.5 text-xs font-semibold text-white">{count}</span>}
+    </Link>
   );
 }

@@ -4,4 +4,4 @@
  * fixed widths: an "auto" column would be sized separately in the header and in each row.
  * Written out in full so Tailwind finds the class.
  */
-export const ADMIN_COLUMNS = "md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1.2fr)_8.5rem_19.5rem]";
+export const ADMIN_COLUMNS = "md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1.2fr)_8.5rem_9rem]";

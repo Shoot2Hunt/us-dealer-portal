@@ -325,7 +325,7 @@ async function notifyOrderPlaced(user: User, orderId: string, number: number, to
     kind: "order.needs_approval",
     to: await adminNotifyEmails(),
     subject: `Approve order #${number} from ${who} ($${total})`,
-    text: `A new dealer order is waiting for approval. Cards are authorized, not charged, until it's approved.\n\n${appUrl("/admin/approvals")}`,
+    text: `A new dealer order is waiting for approval. Cards are authorized, not charged, until it's approved.\n\n${appUrl("/admin/orders?tab=approvals")}`,
   });
 }
 

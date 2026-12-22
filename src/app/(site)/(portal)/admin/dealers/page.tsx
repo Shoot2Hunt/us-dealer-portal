@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { asc } from "drizzle-orm";
-import { db, users, type User } from "@/lib/db";
+import { and, asc, count, eq } from "drizzle-orm";
+import { accessRequests, db, users, type User } from "@/lib/db";
 import { dealerDeleteBlockers } from "@/lib/dealer-delete";
 import { requireCapability } from "@/lib/auth/session";
 import { ADMIN_ROLES, CAPABILITIES, can, isPendingDealer, ROLE_INFO, roleLabel, type AdminRole, type Capability } from "@/lib/auth/roles";
@@ -14,6 +14,8 @@ import { Toast } from "@/components/toast";
 import { DealerList, type DealerFlag, type DealerItem } from "./dealer-list";
 import { AddDealerForm } from "./add-dealer-form";
 import { AdminList } from "./admin-list";
+import { RequestsList } from "../requests/requests-list";
+import { TiersPanel } from "../tiers/tiers-panel";
 import { ADMIN_COLUMNS } from "./admin-columns";
 import { approveNet30, changeUserEmail, createAdmin, declineNet30, deleteDealer, resendSetupLink, resetTwoFactor, setDealerStatus, updateAdmin, updateDealer } from "../actions";
 import { AUTO_DEBIT_METHODS, debitDaysAfterShip, hasSignedNet30, isAutoDebitMethod, NET30_DAYS } from "@/lib/payment-terms";
@@ -27,7 +29,9 @@ export default async function DealersPage({ searchParams }: PageProps<"/admin/de
   const error = typeof sp.error === "string" ? sp.error : null;
   // Dealer actions pop up a message; admin actions show theirs at the top of the Admins tab.
   const atDealers = sp.at === "dealers";
-  const tab = sp.tab === "admins" ? "admins" : "dealers";
+  const canRequests = can(admin, "requests.manage");
+  const canTiers = can(admin, "tiers.manage");
+  const tab = sp.tab === "admins" ? "admins" : sp.tab === "requests" && canRequests ? "requests" : sp.tab === "tiers" && canTiers ? "tiers" : "dealers";
   const messages = (
     <>
       {notice && <p role="status" className="rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-800">{notice}</p>}
@@ -37,6 +41,41 @@ export default async function DealersPage({ searchParams }: PageProps<"/admin/de
   const all = await db().select().from(users).orderBy(asc(users.company), asc(users.name));
   const dealers = all.filter((u) => u.role === "dealer");
   const admins = all.filter((u) => u.role !== "dealer");
+  // Pending access requests (brand admins: their brand's only), for the tab's badge.
+  const [waiting] = canRequests
+    ? await db()
+        .select({ n: count() })
+        .from(accessRequests)
+        .where(and(eq(accessRequests.status, "pending"), admin.role === "brand_admin" ? eq(accessRequests.brandSlug, admin.brandSlug ?? "__none__") : undefined))
+    : [];
+  const tabs = (
+    <>
+      <h1 className="text-2xl font-semibold tracking-tight">Dealers &amp; admins</h1>
+      <nav className="flex gap-1 border-b border-line" aria-label="Dealers and admins">
+        <TabLink href="/admin/dealers?tab=admins" active={tab === "admins"} label="Admins" count={admins.length} />
+        <TabLink href="/admin/dealers?tab=dealers" active={tab === "dealers"} label="Dealers" count={dealers.length} />
+        {canRequests && <TabLink href="/admin/dealers?tab=requests" active={tab === "requests"} label="Access requests" count={waiting?.n ?? 0} alert />}
+        {canTiers && <TabLink href="/admin/dealers?tab=tiers" active={tab === "tiers"} label="Dealer tiers" />}
+      </nav>
+    </>
+  );
+  if (tab === "tiers") {
+    return (
+      <div className="space-y-6">
+        {tabs}
+        <TiersPanel />
+      </div>
+    );
+  }
+  if (tab === "requests") {
+    const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+    return (
+      <div className="space-y-6">
+        {tabs}
+        <RequestsList admin={admin} done={first(sp.done)} problem={first(sp.problem)} />
+      </div>
+    );
+  }
   const dealerIds = dealers.map((d) => d.id);
   const [docs, tiers, deleteBlockers, tierList] = await Promise.all([docsForUsers(dealerIds), getTierStatuses(dealerIds), dealerDeleteBlockers(dealerIds), getTiers()]);
   // The editing form inside a dealer card (company and contact are in the card header).
@@ -162,11 +201,7 @@ export default async function DealersPage({ searchParams }: PageProps<"/admin/de
   const soon = licenceWarnDate();
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-semibold tracking-tight">Dealers &amp; admins</h1>
-      <nav className="flex gap-1 border-b border-line" aria-label="Dealers and admins">
-        <TabLink href="/admin/dealers?tab=admins" active={tab === "admins"} label="Admins" count={admins.length} />
-        <TabLink href="/admin/dealers?tab=dealers" active={tab === "dealers"} label="Dealers" count={dealers.length} />
-      </nav>
+      {tabs}
       {atDealers && (notice || error) && <Toast key={crypto.randomUUID()} message={(notice ?? error)!} ok={Boolean(notice)} />}
 
       {tab === "dealers" && (
@@ -237,14 +272,20 @@ export default async function DealersPage({ searchParams }: PageProps<"/admin/de
   );
 }
 
-function TabLink({ href, active, label, count }: { href: string; active: boolean; label: string; count: number }) {
+/** `alert`: the count is things waiting (pending requests), shown as a badge when there are any. */
+function TabLink({ href, active, label, count, alert = false }: { href: string; active: boolean; label: string; count?: number; alert?: boolean }) {
   return (
     <Link
       href={href}
       aria-current={active ? "page" : undefined}
       className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium ${active ? "border-accent text-accent" : "border-transparent text-muted hover:text-current"}`}
     >
-      {label} <span className="text-xs font-normal text-muted">({count})</span>
+      {label}{" "}
+      {count === undefined ? null : alert ? (
+        count > 0 && <span className="rounded-full bg-accent px-1.5 text-xs font-semibold text-white">{count}</span>
+      ) : (
+        <span className="text-xs font-normal text-muted">({count})</span>
+      )}
     </Link>
   );
 }
@@ -412,8 +453,8 @@ function StatusPill({ status }: { status: string }) {
 
 /**
  * One admin as a table row (AdminList). Those who manage admins get the form: role and brand,
- * Save / Send password link beside them, and a ⋯ menu with Send password link,
- * Suspend or Reactivate, Reset 2FA and Remove. Everyone else sees it read-only.
+ * status, then Save and a ⋯ menu with Send password link, Reset 2FA and Remove admin.
+ * Everyone else sees it read-only.
  */
 function AdminRow({ user: a, self, canManage, canReset2fa }: { user: User; self: boolean; canManage: boolean; canReset2fa: boolean }) {
   const who = (
@@ -435,7 +476,7 @@ function AdminRow({ user: a, self, canManage, canReset2fa }: { user: User; self:
                 <span className="icon-[lucide--shield-check] h-3.5 w-3.5" aria-hidden="true" /> 2FA on
               </span>
             )}
-            {!a.passwordHash && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800">Invite sent · no password yet</span>}
+            {!a.passwordHash && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800 whitespace-nowrap">Invite sent · no password yet</span>}
           </p>
         )}
       </div>
@@ -470,9 +511,6 @@ function AdminRow({ user: a, self, canManage, canReset2fa }: { user: User; self:
         <button className="btn-accent" disabled={self} title={self ? "Ask another super admin to change your own role" : undefined}>
           <span className="icon-[lucide--check] h-4 w-4" aria-hidden="true" /> Save
         </button>
-        <button formAction={resendSetupLink} formNoValidate className="btn-ghost h-10 whitespace-nowrap">
-          <span className="icon-[lucide--mail] h-4 w-4" aria-hidden="true" /> Send password link
-        </button>
         <details className="relative">
           <summary className="btn-ghost h-10 w-10 cursor-pointer list-none p-0 [&::-webkit-details-marker]:hidden" title="More actions">
             <span className="icon-[lucide--ellipsis] h-5 w-5" aria-hidden="true" />
@@ -482,14 +520,8 @@ function AdminRow({ user: a, self, canManage, canReset2fa }: { user: User; self:
             <button formAction={resendSetupLink} formNoValidate className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left hover:bg-panel">
               <span className="icon-[lucide--mail] h-4 w-4" aria-hidden="true" /> Send password link
             </button>
-            {!self && (
-              <button name="intent" value={a.status === "suspended" ? "activate" : "suspend"} formNoValidate className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left hover:bg-panel">
-                <span className={`${a.status === "suspended" ? "icon-[lucide--user-check]" : "icon-[lucide--user-x]"} h-4 w-4`} aria-hidden="true" />
-                {a.status === "suspended" ? "Reactivate" : "Suspend (signs them out)"}
-              </button>
-            )}
             {!self && canReset2fa && a.totpEnabledAt && (
-              <button formAction={resetTwoFactor} formNoValidate className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left hover:bg-panel" title="Turns off two-step verification and signs them out">
+              <button formAction={resetTwoFactor} formNoValidate className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left hover:bg-panel" title="Turns off two-step verification and signs them out. Use when they have lost their phone and recovery codes.">
                 <span className="icon-[lucide--refresh-cw] h-4 w-4" aria-hidden="true" /> Reset 2FA
               </button>
             )}

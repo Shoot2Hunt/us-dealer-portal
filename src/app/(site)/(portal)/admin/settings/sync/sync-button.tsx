@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
-import { runSync } from "../actions";
+import { runSync } from "../../actions";
 
 /** "Run full sync now" with a live indicator while the sync runs and a result line afterwards. */
 export function SyncButton({ store, storeName }: { store: string; storeName: string }) {

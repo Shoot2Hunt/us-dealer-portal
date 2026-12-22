@@ -51,15 +51,14 @@ async function counts(user: User) {
 export async function AdminBar({ user, maintenance, portalName }: { user: User; maintenance: boolean; portalName: string }) {
   const { requests, emails, approvals } = await counts(user);
   const links: { href: string; label: string; icon: string; cap: Capability; badge?: number; tone?: string }[] = [
-    { href: "/admin/approvals", label: "Approvals", icon: "icon-[lucide--clipboard-check]", cap: "orders.approve", badge: approvals, tone: "bg-accent" },
-    { href: "/admin/requests", label: "Access requests", icon: "icon-[lucide--user-plus]", cap: "requests.manage", badge: requests, tone: "bg-accent" },
-    { href: "/admin/dealers", label: "Dealers", icon: "icon-[lucide--users]", cap: "dealers.view" },
-    { href: "/admin/orders", label: "Orders", icon: "icon-[lucide--receipt-text]", cap: "orders.view" },
+    // Pending access requests show as a badge here and open Dealers & admins → Access requests.
+    { href: requests ? "/admin/dealers?tab=requests" : "/admin/dealers", label: "Dealers", icon: "icon-[lucide--users]", cap: "dealers.view", badge: requests, tone: "bg-accent" },
+    // Orders waiting for approval show as a badge here and open Orders → Approvals.
+    { href: approvals ? "/admin/orders?tab=approvals" : "/admin/orders", label: "Orders", icon: "icon-[lucide--receipt-text]", cap: "orders.view", badge: approvals, tone: "bg-accent" },
     { href: "/admin/products", label: "Products", icon: "icon-[lucide--package-check]", cap: "catalog.manage" },
-    { href: "/admin/tiers", label: "Dealer tiers", icon: "icon-[lucide--award]", cap: "tiers.manage" },
-    { href: "/admin/payments", label: "Payments", icon: "icon-[lucide--credit-card]", cap: "payments.view" },
-    { href: "/admin/sync", label: "Store sync", icon: "icon-[lucide--refresh-cw]", cap: "stores.sync" },
-    { href: "/admin/emails", label: "Emails", icon: "icon-[lucide--mail]", cap: "emails.view", badge: emails, tone: "bg-red-600" },
+    { href: "/admin/settings/payments", label: "Payments", icon: "icon-[lucide--credit-card]", cap: "payments.view" },
+    { href: "/admin/settings/sync", label: "Store sync", icon: "icon-[lucide--refresh-cw]", cap: "stores.sync" },
+    { href: "/admin/settings/emails", label: "Emails", icon: "icon-[lucide--mail]", cap: "emails.view", badge: emails, tone: "bg-red-600" },
   ];
   const item = "flex h-full items-center gap-1.5 px-2.5 text-white/80 transition-colors hover:bg-white/10 hover:text-white focus-visible:bg-white/10 focus-visible:outline-none";
   const icon = "h-3.5 w-3.5 shrink-0";

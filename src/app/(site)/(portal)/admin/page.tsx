@@ -23,12 +23,12 @@ export default async function AdminHomePage() {
             <p className="text-sm text-muted">Welcome back, {admin.name.split(/\s+/)[0]}. {everyBrand ? "Across all brands." : `For ${storeName(brand)}.`}</p>
           </div>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {can(admin, "orders.approve") && <Stat href="/admin/approvals" label="Orders to approve" value={toApprove} alert={toApprove > 0} icon="icon-[lucide--clipboard-check]" />}
-            {can(admin, "requests.manage") && <Stat href="/admin/requests" label="Pending requests" value={pending} alert={pending > 0} icon="icon-[lucide--user-plus]" />}
+            {can(admin, "orders.approve") && <Stat href="/admin/orders?tab=approvals" label="Orders to approve" value={toApprove} alert={toApprove > 0} icon="icon-[lucide--clipboard-check]" />}
+            {can(admin, "requests.manage") && <Stat href="/admin/dealers?tab=requests" label="Pending requests" value={pending} alert={pending > 0} icon="icon-[lucide--user-plus]" />}
             <Stat href="/admin/orders" label="Orders this week" value={ordersWeek} icon="icon-[lucide--shopping-bag]" />
             <Stat href="/admin/orders?status=failed" label="Orders needing attention" value={needAttention} alert={needAttention > 0} icon="icon-[lucide--triangle-alert]" />
             {can(admin, "emails.view") ? (
-              <Stat href="/admin/emails?status=failed" label="Failed emails (7 days)" value={failedEmails} alert={failedEmails > 0} icon="icon-[lucide--mail-x]" />
+              <Stat href="/admin/settings/emails?status=failed" label="Failed emails (7 days)" value={failedEmails} alert={failedEmails > 0} icon="icon-[lucide--mail-x]" />
             ) : (
               <Stat href="/admin/dealers" label="Active dealers" value={dealers} icon="icon-[lucide--users]" />
             )}
@@ -38,7 +38,7 @@ export default async function AdminHomePage() {
               <span className="icon-[lucide--refresh-cw] mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <span>
                 Stock sync needs a look for {storesNeedingLook.map((s) => s.name).join(", ")}.{" "}
-                <Link href="/admin/sync" className="font-medium underline">Open Store sync</Link>
+                <Link href="/admin/settings/sync" className="font-medium underline">Open Store sync</Link>
               </span>
             </p>
           )}

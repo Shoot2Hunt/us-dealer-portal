@@ -56,7 +56,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         {failedEmails > 0 && (
           <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
             {failedEmails} email{failedEmails === 1 ? "" : "s"} failed to send in the last 7 days.{" "}
-            <Link href="/admin/emails?status=failed" className="font-medium underline">Review and retry</Link>
+            <Link href="/admin/settings/emails?status=failed" className="font-medium underline">Review and retry</Link>
           </p>
         )}
         {children}

@@ -13,7 +13,7 @@ export default async function SyncPage() {
   const counts = await db().select({ store: inventory.store, n: count() }).from(inventory).groupBy(inventory.store);
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-semibold tracking-tight">Store sync</h1>
+      <h2 className="text-xl font-semibold tracking-tight">Store sync</h2>
       <p className="text-sm text-muted">Webhooks update stock within seconds. A scheduled sync catches anything missed.</p>
       <div className="grid gap-4 md:grid-cols-2">
         {STORES.map((s) => {

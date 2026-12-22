@@ -37,6 +37,7 @@ export async function saveTiersAction(_prev: TiersState, form: FormData): Promis
   revalidateTag(TIERS_TAG, { expire: 0 });
   // Tiers show on these pages and price everything dealers see.
   revalidatePath("/admin", "layout");
+  revalidatePath("/admin/dealers");
   revalidatePath("/inventory", "layout");
   revalidatePath("/account");
   return { at: Date.now(), message: "Tiers saved. Dealers see the new tiers and prices on their next page load." };

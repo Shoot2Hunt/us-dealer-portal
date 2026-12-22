@@ -153,8 +153,8 @@ export function accessRequestToAdmins(r: RequestSummary) {
     blocks: [
       { p: `${r.name} from ${r.company} asked for dealer portal access through ${r.brandName}.` },
       requestDetails(r),
-      { button: { label: "Review the request", url: appUrl("/admin/requests") } },
-      { p: "They've been sent a link to set their password and can order right away. Their orders wait in Order approvals; approving their first order (or this request) approves their account, so verify the FFL and SOT first." },
+      { button: { label: "Review the request", url: appUrl("/admin/dealers?tab=requests") } },
+      { p: "They've been sent a link to set their password and can order right away. Their orders wait in Orders → Approvals; approving their first order (or this request) approves their account, so verify the FFL and SOT first." },
       { note: "Uploaded files can be previewed on the review page and on their held orders." },
     ],
   });

@@ -43,8 +43,8 @@ export function AdminList({ items, brands, addForm }: { items: AdminItem[]; bran
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="mr-auto flex items-center gap-3">
+      <div className="space-y-3">
+        <div className="flex items-center gap-3">
           <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-accent/10 text-accent" aria-hidden="true">
             <span className="icon-[lucide--users-round] h-6 w-6" />
           </span>
@@ -53,7 +53,9 @@ export function AdminList({ items, brands, addForm }: { items: AdminItem[]; bran
             <p className="text-sm text-muted">Manage administrator accounts, roles and brand access.</p>
           </div>
         </div>
-        <label className="relative min-w-56 flex-1 sm:max-w-xs">
+        {/* Search, filters and Add admin on one line (they wrap only on narrow screens). */}
+        <div className="flex flex-wrap items-center gap-2 md:flex-nowrap">
+        <label className="relative min-w-48 flex-1">
           <span className="sr-only">Search admins</span>
           <span className="icon-[lucide--search] pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden="true" />
           <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search admins…" className="input pl-9" />
@@ -68,11 +70,12 @@ export function AdminList({ items, brands, addForm }: { items: AdminItem[]; bran
           <option value="suspended">Suspended</option>
         </IconSelect>
         {addForm && (
-          <button type="button" className="btn-accent" aria-expanded={adding} onClick={() => setAdding((v) => !v)}>
+          <button type="button" className="btn-accent shrink-0 whitespace-nowrap" aria-expanded={adding} onClick={() => setAdding((v) => !v)}>
             <span className={`${adding ? "icon-[lucide--x]" : "icon-[lucide--plus]"} h-4 w-4`} aria-hidden="true" />
             {adding ? "Close" : "Add admin"}
           </button>
         )}
+        </div>
       </div>
 
       {adding && addForm}
@@ -108,10 +111,10 @@ export function AdminList({ items, brands, addForm }: { items: AdminItem[]; bran
 
 function IconSelect({ icon, label, value, onChange, children }: { icon: string; label: string; value: string; onChange: (v: string) => void; children: React.ReactNode }) {
   return (
-    <label className="relative">
+    <label className="relative shrink-0">
       <span className="sr-only">{label}</span>
       <span className={`${icon} pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted`} aria-hidden="true" />
-      <select value={value} onChange={(e) => onChange(e.target.value)} className="input w-auto pl-9">
+      <select value={value} onChange={(e) => onChange(e.target.value)} className="input w-auto shrink-0 pl-9">
         {children}
       </select>
     </label>

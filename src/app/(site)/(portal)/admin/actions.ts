@@ -49,9 +49,9 @@ async function sendSetupLink(user: User, kind: string, template: (setPasswordUrl
 
 /** Back to the requests list with a message, like the order approvals screen. */
 function backToRequests(kind: "done" | "problem", message: string): never {
-  revalidatePath("/admin/requests");
+  revalidatePath("/admin/dealers");
   revalidatePath("/admin");
-  redirect(`/admin/requests?${new URLSearchParams({ [kind]: message })}`);
+  redirect(`/admin/dealers?${new URLSearchParams({ tab: "requests", [kind]: message })}`);
 }
 
 export async function approveRequest(form: FormData) {
@@ -81,7 +81,7 @@ export async function approveRequest(form: FormData) {
     await db().update(licenseDocuments).set({ userId: existing.id }).where(eq(licenseDocuments.accessRequestId, id));
     if (!existing.passwordHash) await sendSetupLink(existing, "onboarding.welcome", (setPasswordUrl) => welcomeApproved({ name: existing.name, brandName: storeName(req.brandSlug), setPasswordUrl }));
     await audit(admin, "access_request.approve", `user:${existing.id}`, { requestId: id, brand: req.brandSlug, email: req.email, sotVerified, pendingAccount: true });
-    backToRequests("done", `${req.company} approved. Their held orders are still in Order approvals.`);
+    backToRequests("done", `${req.company} approved. Their held orders are still in Orders → Approvals.`);
   }
   const [user] = existing
     ? await db().update(users).set({ status: "active", fflNumber: req.fflNumber, fflExpires: req.fflExpires, sotVerified, sotExpires }).where(eq(users.id, existing.id)).returning()
@@ -628,11 +628,11 @@ export async function runSync(_: SyncResult, form: FormData): Promise<SyncResult
   await audit(admin, "store.full_sync", `store:${store}`);
   try {
     const { products, rows } = await syncStore(store, { full: true });
-    revalidatePath("/admin/sync");
+    revalidatePath("/admin/settings/sync");
     return { ok: true, message: `Synced ${products} products (${rows} items incl. variations).`, seconds: seconds() };
   } catch (err) {
     // The error is also recorded in sync_state and shown on the card.
-    revalidatePath("/admin/sync");
+    revalidatePath("/admin/settings/sync");
     return { ok: false, message: `Sync failed: ${errorMessage(err)}`, seconds: seconds() };
   }
 }
@@ -645,5 +645,5 @@ export async function retryEmail(form: FormData) {
     await resendLoggedEmail(id);
     await audit(admin, "email.retry", `email:${id}`);
   }
-  revalidatePath("/admin/emails");
+  revalidatePath("/admin/settings/emails");
 }

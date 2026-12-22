@@ -101,7 +101,7 @@ export default async function PaymentsSetupPage() {
   return (
     <div className="max-w-4xl space-y-6">
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">Payments setup</h1>
+        <h2 className="text-xl font-semibold tracking-tight">Payments setup</h2>
         <span className={`badge ${live ? "bg-green-100 text-green-800" : "bg-amber-100 text-amber-900"}`}>{live ? "LIVE: real charges" : "SANDBOX: test mode"}</span>
         <span className={`badge ${ready.length ? "bg-green-100 text-green-800" : "bg-red-100 text-red-800"}`}>
           {ready.length ? `${ready.length} of ${accounts.length} brands take card${settings.enableAch ? " & ACH" : ""}` : "No brand takes card payments yet"}
