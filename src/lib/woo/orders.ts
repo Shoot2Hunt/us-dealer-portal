@@ -50,7 +50,7 @@ export async function ensureWooCustomer(storeKey: StoreKey, user: User, address:
         password: randomBytes(24).toString("base64url"),
         billing: wooAddress(billingAddressFor(user) ?? address, user.billingEmail ?? user.email),
         shipping: wooAddress(address),
-        // wooNet30Meta: the store's mu-plugin gives dealers on Net terms the Net 30 Dealer role.
+        // wooNet30Meta: the store's snippet gives dealers on Net terms the Net 30 Dealer role.
         meta_data: [{ key: "_dealer_portal_user_id", value: user.id }, wooNet30Meta(user)],
       },
     });

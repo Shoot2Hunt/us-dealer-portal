@@ -528,7 +528,9 @@ export async function updateAdmin(form: FormData) {
 
   const picked = roleFromForm(form);
   if (typeof picked === "string") adminsNotice(picked, false);
-  const status = form.get("status") === "suspended" ? ("suspended" as const) : ("active" as const);
+  // The ⋯ menu's Suspend / Reactivate; otherwise the row's Status dropdown (saved with Save).
+  const intent = form.get("intent");
+  const status = intent === "suspend" ? ("suspended" as const) : intent === "activate" ? ("active" as const) : form.get("status") === "suspended" ? ("suspended" as const) : ("active" as const);
   const demoting = user.role === "super_admin" && (picked.role !== "super_admin" || status !== "active");
   if (demoting && user.id === admin.id) adminsNotice("You can't lower or suspend your own super admin account. Ask another super admin.", false);
   if (demoting && (await lastSuperAdmin(user.id))) adminsNotice("That's the only super admin. Make someone else a super admin first.", false);

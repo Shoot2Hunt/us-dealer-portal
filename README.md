@@ -79,7 +79,7 @@ npm run create-admin -- you@example.com "Your Name"   # prints a set-password li
 1. **WooCommerce → Settings → Advanced → REST API:** create a **Read/Write** key for a dedicated user (for example `portal-bot`, Shop Manager role). Put it in `WOO_<STORE>_KEY` / `_SECRET` along with the store's `_URL`.
 2. **WooCommerce → Settings → Advanced → Webhooks:** add webhooks for `Product created`, `Product updated`, `Product deleted`, `Order created` and `Order updated`. Point each at `https://<your-domain>/api/webhooks/woo/<store-key>` and use the same secret for all of them; put that secret in `WOO_<STORE>_WEBHOOK_SECRET`.
    Store key: `unknown-suppressors`.
-3. Copy `wordpress/dealer-portal-stock-ping.php` into `wp-content/mu-plugins/` and add `DEALER_PORTAL_URL` and `DEALER_PORTAL_SECRET` to `wp-config.php` (see the top of the file). Also copy `wordpress/dealer-portal-customer-role.php` there: it gives dealers on Net terms the store's **Net 30 Dealer** role (the portal sets a customer meta flag; WooCommerce's REST API can't set roles itself).
+3. Copy `wordpress/dealer-portal-stock-ping.php` into `wp-content/mu-plugins/` and add `DEALER_PORTAL_URL` and `DEALER_PORTAL_SECRET` to `wp-config.php` (see the top of the file). Also add `wordpress/dealer-portal-customer-role.php` as a PHP snippet in the Code Snippets plugin (Snippets → Add New, run everywhere, activate): it gives dealers on Net terms the store's **Net 30 Dealer** role (the portal sets a customer meta flag; WooCommerce's REST API can't set roles itself).
 4. Run the first full import from **/admin → Store sync → Run full sync now**.
 
 ### 5. Authorize.net

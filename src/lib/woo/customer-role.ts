@@ -7,8 +7,8 @@ import { configuredStores, type StoreConfig } from "./stores";
 
 /**
  * A dealer on Net terms gets the "Net 30 Dealer" role in each WooCommerce store. Woo's REST API
- * can't set roles, so the customer meta below is set instead and the store's mu-plugin
- * (wordpress/dealer-portal-customer-role.php) turns it into the role.
+ * can't set roles, so the customer meta below is set instead and the store's Code Snippets
+ * snippet (wordpress/dealer-portal-customer-role.php) turns it into the role.
  *
  * A dealer with no customer account in a store yet gets the meta when ensureWooCustomer creates
  * one at their first order (see wooNet30Meta).

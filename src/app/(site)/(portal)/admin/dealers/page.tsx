@@ -3,7 +3,7 @@ import { asc } from "drizzle-orm";
 import { db, users, type User } from "@/lib/db";
 import { dealerDeleteBlockers } from "@/lib/dealer-delete";
 import { requireCapability } from "@/lib/auth/session";
-import { ADMIN_ROLES, CAPABILITIES, can, isPendingDealer, ROLE_INFO, roleLabel, type Capability } from "@/lib/auth/roles";
+import { ADMIN_ROLES, CAPABILITIES, can, isPendingDealer, ROLE_INFO, roleLabel, type AdminRole, type Capability } from "@/lib/auth/roles";
 import { STORES, storeName } from "@/lib/woo/stores";
 import { docsForUsers } from "@/lib/license-docs";
 import { getTiers, getTierStatuses, tierForSpend, type TierStatus } from "@/lib/tiers";
@@ -13,6 +13,8 @@ import { ConfirmButton } from "@/components/confirm-button";
 import { Toast } from "@/components/toast";
 import { DealerList, type DealerFlag, type DealerItem } from "./dealer-list";
 import { AddDealerForm } from "./add-dealer-form";
+import { AdminList } from "./admin-list";
+import { ADMIN_COLUMNS } from "./admin-columns";
 import { approveNet30, changeUserEmail, createAdmin, declineNet30, deleteDealer, resendSetupLink, resetTwoFactor, setDealerStatus, updateAdmin, updateDealer } from "../actions";
 import { AUTO_DEBIT_METHODS, debitDaysAfterShip, hasSignedNet30, isAutoDebitMethod, NET30_DAYS } from "@/lib/payment-terms";
 
@@ -148,7 +150,7 @@ export default async function DealersPage({ searchParams }: PageProps<"/admin/de
           <option value="suspended">Suspended</option>
         </select>
         {canEdit ? <button className="btn">Save</button> : <p className="text-xs text-muted">Only super admins can change licences, brands or status.</p>}
-        <button formAction={resendSetupLink} formNoValidate className="btn-ghost">Send password link</button>
+        <button formAction={resendSetupLink} formNoValidate className="btn-ghost whitespace-nowrap">Send password link</button>
         {canReset2fa && d.totpEnabledAt && (
           <button formAction={resetTwoFactor} formNoValidate className="btn-ghost text-red-700" title="Turns off two-step verification and signs them out. Use when they've lost their phone and recovery codes.">
             Reset 2FA
@@ -197,55 +199,36 @@ export default async function DealersPage({ searchParams }: PageProps<"/admin/de
       <section id="admins" className="scroll-mt-24 space-y-5">
         {!atDealers && messages}
 
-        {manageAdmins && (
-          <form action={createAdmin} className="card grid gap-3 text-sm md:grid-cols-[1fr_1.2fr_1fr_1fr_auto] md:items-end">
-            <p className="font-medium md:col-span-5">Add an admin</p>
-            <label className="block">Name<span className="text-red-600" aria-hidden="true"> *</span> <input name="name" className="input mt-1" required minLength={2} /></label>
-            <label className="block">Email<span className="text-red-600" aria-hidden="true"> *</span> <input name="email" type="email" className="input mt-1" required /></label>
-            <RoleSelect />
-            <BrandSelect />
-            <button className="btn">Add admin</button>
-            <p className="text-xs text-muted md:col-span-5">
-              They get an email to set their password. Roles that can edit content are also invited to Sanity Studio, which has its own
-              sign-in ({" "}<a href={MANAGE_URL} target="_blank" rel="noreferrer" className="underline">Studio members</a>).
-            </p>
-          </form>
-        )}
-
-        {/* One section per role, most powerful first. */}
-        {ADMIN_ROLES.map((role) => {
-          const people = admins.filter((a) => a.role === role);
-          return (
-            <section key={role} aria-labelledby={`role-${role}`} className={`space-y-3 rounded-xl border p-4 md:p-5 ${ROLE_SECTION_STYLE[role]}`}>
-              <div>
-                <h3 id={`role-${role}`} className="text-lg font-semibold">
-                  {ROLE_INFO[role].label}s <span className="text-sm font-normal text-muted">({people.length})</span>
-                </h3>
-                <p className="text-sm text-muted">{ROLE_INFO[role].description}</p>
-              </div>
-              {people.length ? (
-                <ul className="card divide-y divide-line text-sm">
-                  {people.map((a) =>
-                    manageAdmins ? (
-                      <AdminRow key={a.id} user={a} self={a.id === admin.id} canReset2fa={canReset2fa} />
-                    ) : (
-                      <li key={a.id} className="flex justify-between py-2">
-                        <span>{a.name} · {a.email}</span>
-                        <span className="flex items-center gap-2 text-muted">
-                          {a.totpEnabledAt && <span className="badge bg-green-100 text-green-800">2FA on</span>}
-                          {roleLabel(a.role)}{a.role === "brand_admin" && ` · ${storeName(a.brandSlug ?? "")}`}
-                          {a.status === "suspended" && <span className="badge bg-panel text-muted">Suspended</span>}
-                        </span>
-                      </li>
-                    ),
-                  )}
-                </ul>
-              ) : (
-                <p className="card text-sm text-muted">No {ROLE_INFO[role].label.toLowerCase()}s yet.</p>
-              )}
-            </section>
-          );
-        })}
+        <AdminList
+          brands={STORES.map((s) => ({ key: s.key, name: s.name }))}
+          addForm={
+            manageAdmins ? (
+              <form action={createAdmin} className="card grid gap-3 text-sm md:grid-cols-[1fr_1.2fr_1fr_1fr_auto] md:items-end">
+                <p className="font-medium md:col-span-5">Add an admin</p>
+                <label className="block">Name<span className="text-red-600" aria-hidden="true"> *</span> <input name="name" className="input mt-1" required minLength={2} /></label>
+                <label className="block">Email<span className="text-red-600" aria-hidden="true"> *</span> <input name="email" type="email" className="input mt-1" required /></label>
+                <RoleSelect />
+                <BrandSelect />
+                <button className="btn-accent">Add admin</button>
+                <p className="text-xs text-muted md:col-span-5">
+                  They get an email to set their password. Roles that can edit content are also invited to Sanity Studio, which has its own
+                  sign-in ({" "}<a href={MANAGE_URL} target="_blank" rel="noreferrer" className="underline">Studio members</a>).
+                </p>
+              </form>
+            ) : undefined
+          }
+          items={[...admins]
+            // Most powerful first, then by name.
+            .sort((x, y) => ADMIN_ROLES.indexOf(x.role as AdminRole) - ADMIN_ROLES.indexOf(y.role as AdminRole) || x.name.localeCompare(y.name))
+            .map((a) => ({
+              id: a.id,
+              search: [a.name, a.email, roleLabel(a.role)].join(" ").toLowerCase(),
+              role: a.role,
+              brandSlug: a.brandSlug,
+              status: a.status,
+              row: <AdminRow user={a} self={a.id === admin.id} canManage={manageAdmins} canReset2fa={canReset2fa} />,
+            }))}
+        />
 
         {admin.role === "super_admin" && <RolesTable />}
       </section>
@@ -372,94 +355,175 @@ function DealerSummary({ dealer: d, flags, tier }: { dealer: User; flags: Dealer
   );
 }
 
-/** A tinted panel per role so the three sections read as separate groups. */
-const ROLE_SECTION_STYLE: Record<(typeof ADMIN_ROLES)[number], string> = {
-  super_admin: "border-accent/25 bg-accent-soft",
-  admin: "border-sky-200 bg-sky-50",
-  brand_admin: "border-line bg-panel",
-};
-
-function RoleSelect({ value = "admin" }: { value?: string }) {
+function RoleSelect({ value = "admin", compact = false }: { value?: string; compact?: boolean }) {
   return (
     <label className="block">
-      Role
-      <select name="role" className="input mt-1" defaultValue={value}>
-        {ADMIN_ROLES.map((r) => <option key={r} value={r} title={ROLE_INFO[r].description}>{ROLE_INFO[r].label}</option>)}
-      </select>
+      <span className={compact ? "md:sr-only" : undefined}>Role</span>
+      <span className="relative mt-1 block">
+        <span className="icon-[lucide--shield] pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden="true" />
+        <select name="role" className="input pl-9" defaultValue={value}>
+          {ADMIN_ROLES.map((r) => <option key={r} value={r} title={ROLE_INFO[r].description}>{ROLE_INFO[r].label}</option>)}
+        </select>
+      </span>
     </label>
   );
 }
 
-function BrandSelect({ value }: { value?: string | null }) {
+function BrandSelect({ value, compact = false }: { value?: string | null; compact?: boolean }) {
   return (
     <label className="block" title="Only used for brand admins">
-      Brand <span className="text-xs text-muted">(brand admins)</span>
-      <select name="brandSlug" className="input mt-1" defaultValue={value ?? STORES[0]?.key}>
-        {STORES.map((s) => <option key={s.key} value={s.key}>{s.name}</option>)}
-      </select>
+      <span className={compact ? "md:sr-only" : undefined}>Brand {!compact && <span className="text-xs text-muted">(brand admins)</span>}</span>
+      <span className="relative mt-1 block">
+        <span className="icon-[lucide--tag] pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden="true" />
+        <select name="brandSlug" className="input pl-9" defaultValue={value ?? STORES[0]?.key}>
+          {STORES.map((s) => <option key={s.key} value={s.key}>{s.name}</option>)}
+        </select>
+      </span>
     </label>
   );
 }
 
-/** One admin, editable by those who manage admins: role, brand, active/suspended, remove. */
-function AdminRow({ user: a, self, canReset2fa }: { user: User; self: boolean; canReset2fa: boolean }) {
+/** Active / Suspended for an admin row, saved with Save. Suspending signs them out at once. */
+function StatusSelect({ value }: { value: string }) {
+  const active = value === "active";
   return (
-    <li className="py-3">
-      <form action={updateAdmin} className="grid gap-3 md:grid-cols-[1.4fr_1fr_1fr_0.8fr_auto] md:items-end">
-        <input type="hidden" name="id" value={a.id} />
-        <div>
-          <p className="font-semibold">{a.name}{self && <span className="ml-1.5 text-xs font-normal text-muted">(you)</span>}</p>
-          <p className="text-muted">{a.email}</p>
-          {!self && <EmailChange name={a.name} studio />}
-          <p className="mt-1 flex flex-wrap gap-1.5">
-            {!a.passwordHash && <span className="badge bg-amber-50 text-amber-800">Invite sent · no password yet</span>}
-            {a.totpEnabledAt && <span className="badge bg-green-100 text-green-800">2FA on</span>}
-            {a.status === "suspended" && <span className="badge bg-panel text-muted">Suspended</span>}
+    <label className="block" title="Suspended admins can't sign in. Saving a suspension signs them out straight away.">
+      <span className="md:sr-only">Status</span>
+      <span className="relative mt-1 block">
+        <span className={`pointer-events-none absolute top-1/2 left-3 h-2 w-2 -translate-y-1/2 rounded-full ${active ? "bg-green-600" : "bg-muted"}`} aria-hidden="true" />
+        <select name="status" defaultValue={value} className={`input pl-7 ${active ? "text-green-800" : "text-muted"}`}>
+          <option value="active">Active</option>
+          <option value="suspended">Suspended</option>
+        </select>
+      </span>
+    </label>
+  );
+}
+
+function StatusPill({ status }: { status: string }) {
+  const active = status === "active";
+  return (
+    <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${active ? "bg-green-100 text-green-800" : "bg-panel text-muted"}`}>
+      <span className={`h-2 w-2 rounded-full ${active ? "bg-green-600" : "bg-current"}`} aria-hidden="true" />
+      {active ? "Active" : "Suspended"}
+    </span>
+  );
+}
+
+/**
+ * One admin as a table row (AdminList). Those who manage admins get the form: role and brand,
+ * Save / Send password link beside them, and a ⋯ menu with Send password link,
+ * Suspend or Reactivate, Reset 2FA and Remove. Everyone else sees it read-only.
+ */
+function AdminRow({ user: a, self, canManage, canReset2fa }: { user: User; self: boolean; canManage: boolean; canReset2fa: boolean }) {
+  const who = (
+    <div className="flex min-w-0 items-start gap-3">
+      <div className="min-w-0">
+        <p className="flex flex-wrap items-center gap-2 font-semibold">
+          {a.name}
+          {self && <span className="rounded-full bg-accent/10 px-2 py-0.5 text-xs font-medium text-accent">You</span>}
+        </p>
+        <p className="flex items-center gap-1.5 truncate text-muted">
+          <span className="icon-[lucide--mail] h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span className="truncate">{a.email}</span>
+        </p>
+        {canManage && !self && <EmailChange name={a.name} studio />}
+        {(a.totpEnabledAt || !a.passwordHash) && (
+          <p className="mt-1.5 flex flex-wrap gap-1.5">
+            {a.totpEnabledAt && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800">
+                <span className="icon-[lucide--shield-check] h-3.5 w-3.5" aria-hidden="true" /> 2FA on
+              </span>
+            )}
+            {!a.passwordHash && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800">Invite sent · no password yet</span>}
           </p>
-        </div>
+        )}
+      </div>
+    </div>
+  );
+  const cols = `grid gap-4 md:items-start ${ADMIN_COLUMNS}`;
+
+  if (!canManage) {
+    return (
+      <div className={cols}>
+        {who}
+        <p className="md:pt-2.5">{roleLabel(a.role)}</p>
+        <p className="md:pt-2.5">{a.role === "brand_admin" ? storeName(a.brandSlug ?? "") : "All brands"}</p>
+        <div className="md:pt-2"><StatusPill status={a.status} /></div>
+        <span className="hidden w-10 md:block" />
+      </div>
+    );
+  }
+
+  return (
+    <form action={updateAdmin}>
+      <input type="hidden" name="id" value={a.id} />
+      <div className={cols}>
+        {who}
         <fieldset disabled={self} className="contents" title={self ? "Ask another super admin to change your own role" : undefined}>
-          <RoleSelect value={a.role} />
-          <BrandSelect value={a.brandSlug} />
-          <label className="block">
-            Status
-            <select name="status" defaultValue={a.status} className="input mt-1">
-              <option value="active">Active</option>
-              <option value="suspended">Suspended</option>
-            </select>
-          </label>
+          <RoleSelect value={a.role} compact />
+          <BrandSelect value={a.brandSlug} compact />
+          <StatusSelect value={a.status} />
         </fieldset>
-        <div className="flex flex-wrap gap-2">
-          {!self && <button className="btn">Save</button>}
-          <button formAction={resendSetupLink} formNoValidate className="btn-ghost">Send password link</button>
-          {canReset2fa && a.totpEnabledAt && !self && (
-            <button formAction={resetTwoFactor} formNoValidate className="btn-ghost text-red-700">Reset 2FA</button>
-          )}
-          {!self && (
-            <ConfirmButton
-              name="intent"
-              value="remove"
-              formNoValidate
-              className="btn-ghost text-red-700"
-              title="Deletes their account, signs them out everywhere and removes their Sanity Studio access"
-              confirm={{
-                title: `Remove ${a.name}?`,
-                body: (
-                  <>
-                    <p>{a.email}</p>
-                    <p>Their account is deleted and they lose portal and Sanity Studio access straight away.</p>
-                  </>
-                ),
-                confirmLabel: "Remove admin",
-                tone: "danger",
-                icon: "icon-[lucide--user-x]",
-              }}
-            >
-              Remove admin
-            </ConfirmButton>
-          )}
+        <div className="flex flex-wrap items-center gap-2 md:flex-nowrap md:pt-1">
+        {/* Your own row: Save stays greyed out (your role is changed by another super admin). */}
+        <button className="btn-accent" disabled={self} title={self ? "Ask another super admin to change your own role" : undefined}>
+          <span className="icon-[lucide--check] h-4 w-4" aria-hidden="true" /> Save
+        </button>
+        <button formAction={resendSetupLink} formNoValidate className="btn-ghost h-10 whitespace-nowrap">
+          <span className="icon-[lucide--mail] h-4 w-4" aria-hidden="true" /> Send password link
+        </button>
+        <details className="relative">
+          <summary className="btn-ghost h-10 w-10 cursor-pointer list-none p-0 [&::-webkit-details-marker]:hidden" title="More actions">
+            <span className="icon-[lucide--ellipsis] h-5 w-5" aria-hidden="true" />
+            <span className="sr-only">More actions for {a.name}</span>
+          </summary>
+          <div className="absolute right-0 z-20 mt-1 w-52 rounded-lg border border-line bg-surface p-1 shadow-lg">
+            <button formAction={resendSetupLink} formNoValidate className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left hover:bg-panel">
+              <span className="icon-[lucide--mail] h-4 w-4" aria-hidden="true" /> Send password link
+            </button>
+            {!self && (
+              <button name="intent" value={a.status === "suspended" ? "activate" : "suspend"} formNoValidate className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left hover:bg-panel">
+                <span className={`${a.status === "suspended" ? "icon-[lucide--user-check]" : "icon-[lucide--user-x]"} h-4 w-4`} aria-hidden="true" />
+                {a.status === "suspended" ? "Reactivate" : "Suspend (signs them out)"}
+              </button>
+            )}
+            {!self && canReset2fa && a.totpEnabledAt && (
+              <button formAction={resetTwoFactor} formNoValidate className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left hover:bg-panel" title="Turns off two-step verification and signs them out">
+                <span className="icon-[lucide--refresh-cw] h-4 w-4" aria-hidden="true" /> Reset 2FA
+              </button>
+            )}
+            {!self && (
+              <>
+                <div className="my-1 border-t border-line" />
+                <ConfirmButton
+                  name="intent"
+                  value="remove"
+                  formNoValidate
+                  className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left hover:bg-panel text-red-700 hover:bg-red-50"
+                  title="Deletes their account, signs them out everywhere and removes their Sanity Studio access"
+                  confirm={{
+                    title: `Remove ${a.name}?`,
+                    body: (
+                      <>
+                        <p>{a.email}</p>
+                        <p>Their account is deleted and they lose portal and Sanity Studio access straight away.</p>
+                      </>
+                    ),
+                    confirmLabel: "Remove admin",
+                    tone: "danger",
+                    icon: "icon-[lucide--user-x]",
+                  }}
+                >
+                  <span className="icon-[lucide--trash-2] h-4 w-4" aria-hidden="true" /> Remove admin
+                </ConfirmButton>
+              </>
+            )}
+          </div>
+        </details>
         </div>
-      </form>
-    </li>
+      </div>
+    </form>
   );
 }
 
