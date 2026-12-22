@@ -188,7 +188,7 @@ export async function updateDealer(form: FormData) {
 
 /**
  * The optional shipping address from "Add a dealer": all blank = none; otherwise street, city,
- * a 2-letter state and a ZIP are needed (as on the Account page). The name, company and phone
+ * a 2-letter state and a ZIP are needed (as on the Account page). The first and last name, company and phone
  * come from the dealer's own fields. Returns the address, null, or an error message.
  */
 function dealerAddressFromForm(form: FormData): Address | null | string {
@@ -199,10 +199,9 @@ function dealerAddressFromForm(form: FormData): Address | null | string {
   if (city.length < 2) return "Shipping address: enter a city.";
   if (!/^[A-Za-z]{2}$/.test(state)) return "Shipping address: enter the state as 2 letters, e.g. TX.";
   if (!/^\d{5}(-\d{4})?$/.test(postcode)) return "Shipping address: enter a 5-digit ZIP code.";
-  const [firstName = "", ...rest] = get("name").split(" ");
   return {
-    firstName,
-    lastName: rest.join(" "),
+    firstName: get("firstName"),
+    lastName: get("lastName"),
     company: get("company") || undefined,
     address1: address1.slice(0, 200),
     address2: address2.slice(0, 200) || undefined,
@@ -219,7 +218,10 @@ function dealerAddressFromForm(form: FormData): Address | null | string {
  */
 export async function createDealer(form: FormData) {
   const admin = await requireCapability("dealers.edit");
-  const text = (name: string) => String(form.get(name) ?? "").trim();
+  const text = (name: string) => String(form.get(name) ?? "").trim().replace(/\s+/g, " ");
+  const firstName = text("firstName");
+  const lastName = text("lastName");
+  if (!firstName || !lastName) dealersNotice("Enter their first and last name.", false);
   // FFL/SOT copies were uploaded from this browser as they were picked; check them before
   // creating the account, so a bad upload doesn't leave a dealer half added.
   const uploadIds = Object.fromEntries((["ffl", "sot"] as const).map((k) => [k, text(`${k}UploadId`)]).filter(([, id]) => id)) as Partial<Record<"ffl" | "sot", string>>;
@@ -228,7 +230,7 @@ export async function createDealer(form: FormData) {
   const address = dealerAddressFromForm(form);
   if (typeof address === "string") dealersNotice(address, false);
   const r = await createUser(admin, dealersDef, {
-    name: text("name"),
+    name: `${firstName} ${lastName}`,
     email: text("email"),
     company: text("company"),
     phone: text("phone"),

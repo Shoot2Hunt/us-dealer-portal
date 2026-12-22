@@ -31,7 +31,8 @@ export function AddDealerForm({ tiers }: { tiers: TierOption[] }) {
         <span className="icon-[lucide--chevron-down] ml-auto h-4 w-4 transition-transform group-open:rotate-180" aria-hidden="true" />
       </summary>
       <form action={createDealer} className="mt-4 grid gap-3 md:grid-cols-3 md:items-start">
-        <label className="block">Name<span className="text-red-600" aria-hidden="true"> *</span> <input name="name" className="input mt-1" required minLength={2} maxLength={100} /></label>
+        <label className="block">First name<span className="text-red-600" aria-hidden="true"> *</span> <input name="firstName" className="input mt-1" required maxLength={50} autoComplete="off" /></label>
+        <label className="block">Last name<span className="text-red-600" aria-hidden="true"> *</span> <input name="lastName" className="input mt-1" required maxLength={50} autoComplete="off" /></label>
         <label className="block">Email<span className="text-red-600" aria-hidden="true"> *</span> <input name="email" type="email" className="input mt-1" required maxLength={200} /></label>
         <label className="block">Company <input name="company" className="input mt-1" maxLength={200} /></label>
         <label className="block">Phone <input name="phone" type="tel" className="input mt-1" maxLength={40} /></label>
