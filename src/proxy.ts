@@ -3,7 +3,7 @@ import { isIdle, readSession, SESSION_COOKIE, SESSION_COOKIE_OPTIONS, signSessio
 
 /** Everything is behind sign-in except these. */
 const PUBLIC = [
-  "/login", "/request-access", "/forgot-password", "/set-password", "/legal", "/contact", "/studio",
+  "/login", "/request-access", "/forgot-password", "/set-password", "/confirm-email", "/legal", "/contact", "/studio",
   // The Net 30 agreement PDF (public/agreements), shown on the signed-out request-access form.
   "/agreements",
   "/api/webhooks", "/api/cron", "/api/revalidate", "/api/track",

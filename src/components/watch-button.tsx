@@ -33,7 +33,7 @@ export function WatchButton({ item: whole, className = "" }: { item: WatchKey; c
   // Only the ids go to the server, not the whole product the caller passed.
   const item: WatchKey = { store: whole.store, productId: whole.productId, variationId: whole.variationId };
   const on = ctx.watched.has(keyOf(item));
-  const label = on ? "Watching: we'll email you when it's back in stock. Click to stop." : "Watch: email me when it's back in stock";
+  const label = on ? "We'll notify you when it's back in stock. Click to cancel." : "Notify me when it's back in stock";
 
   const toggle = () =>
     startTransition(async () => {
@@ -57,7 +57,7 @@ export function WatchButton({ item: whole, className = "" }: { item: WatchKey; c
       } ${className || "h-9 w-9"}`}
     >
       <span key={String(on)} className={`flex items-center justify-center ${on ? "animate-pop-in" : ""}`}>
-        <span className={`${on ? "icon-[lucide--bell-ring]" : "icon-[lucide--eye]"} h-[18px] w-[18px]`} aria-hidden="true" />
+        <span className={`${on ? "icon-[lucide--bell-ring]" : "icon-[lucide--bell]"} h-[18px] w-[18px]`} aria-hidden="true" />
       </span>
       <span className="sr-only">{label}</span>
     </button>

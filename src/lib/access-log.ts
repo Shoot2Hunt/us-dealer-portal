@@ -7,7 +7,7 @@ import { reportError } from "@/lib/errors";
 import { sendEmail } from "@/lib/email";
 import { accountLocked, newSignIn } from "@/lib/email-templates";
 
-export type AccessEvent = "sign_in" | "sign_in_failed" | "locked_out" | "two_factor_failed" | "sign_out";
+export type AccessEvent = "sign_in" | "sign_in_failed" | "locked_out" | "two_factor_failed" | "sign_out" | "email_change_requested" | "email_changed";
 
 /** A device is "known" if it signed in to this account within this many days. */
 const KNOWN_DAYS = 90;

@@ -11,11 +11,13 @@ import { PasswordStrength, PasswordsMatch, type PasswordPolicy } from "@/compone
 import {
   beginEmailTwoFactor,
   beginTwoFactorSetup,
+  cancelPendingEmail,
   cancelTwoFactorSetup,
   changePassword,
   confirmEmailTwoFactor,
   confirmTwoFactorSetup,
   regenerateRecoveryCodes,
+  requestEmailChange,
   signOutEverywhere,
   updateNotifications,
   updateLoginAlerts,
@@ -32,6 +34,95 @@ function Result({ state }: { state: AccountState }) {
 function Submit({ children, pendingText, className = "btn" }: { children: React.ReactNode; pendingText: string; className?: string }) {
   const { pending } = useFormStatus();
   return <button className={className} disabled={pending}>{pending ? pendingText : children}</button>;
+}
+
+// --- Sign-in email ---
+
+/**
+ * Profile → Change email: new address and current password; we email a link to the new address
+ * and nothing changes until it's clicked. While one is waiting, shows it with Resend and Cancel.
+ */
+export function EmailChangeForm({ email, pending }: { email: string; pending: { email: string; expires: string } | null }) {
+  const [state, action] = useActionState(requestEmailChange, undefined);
+  const [cancelState, cancel] = useActionState(cancelPendingEmail, undefined);
+  const [open, setOpen] = useState(false);
+  // A link was sent: close the form (adjusting state during render, as React recommends over an effect).
+  const [seen, setSeen] = useState(state);
+  if (state !== seen) {
+    setSeen(state);
+    if (state?.ok) setOpen(false);
+  }
+
+  // The Email line itself, with Change beside it (same look as the profile's other facts).
+  const line = (
+    <p className="flex flex-wrap items-baseline gap-x-2">
+      <span>
+        <span className="text-muted">Email: </span>
+        <span className="font-medium break-all">{email}</span>
+      </span>
+      {!open && (
+        <button type="button" className="text-sm font-medium text-accent hover:underline" onClick={() => setOpen(true)}>
+          {pending ? "Change again" : "Change"}
+        </button>
+      )}
+    </p>
+  );
+
+  // Below the facts' first row: full width, so the form and notices have room.
+  let panel: React.ReactNode = null;
+  if (open) {
+    panel = (
+      <form action={action} className="grid gap-3 rounded-md border border-line p-3 sm:col-span-2 sm:grid-cols-2">
+        <div className="grid gap-1">
+          <label className="label" htmlFor="new-email">New email</label>
+          <input id="new-email" name="email" type="email" required maxLength={200} autoComplete="email" defaultValue={pending?.email ?? ""} className="input" />
+        </div>
+        <div className="grid gap-1">
+          <label className="label" htmlFor="email-password">Current password</label>
+          <PasswordInput id="email-password" name="password" required autoComplete="current-password" />
+        </div>
+        <p className="text-xs text-muted sm:col-span-2">
+          We&apos;ll email a confirmation link to the new address and let {email} know. You keep signing in with {email} until the link is clicked.
+        </p>
+        <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
+          <Submit pendingText="Sending…">Send confirmation link</Submit>
+          <button type="button" className="btn-ghost" onClick={() => setOpen(false)}>Cancel</button>
+        </div>
+        <div className="sm:col-span-2">
+          <Result state={state} />
+        </div>
+      </form>
+    );
+  } else if (pending) {
+    panel = (
+      <div className="space-y-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-amber-900 sm:col-span-2 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">
+        <p className="flex items-start gap-2">
+          <span className="icon-[lucide--mail-check] mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>
+            Waiting for you to confirm <strong className="break-all">{pending.email}</strong>. Click the link we sent there (it works until {pending.expires}).
+            Until then, keep signing in with {email}.
+          </span>
+        </p>
+        <form action={cancel}>
+          <Submit pendingText="Cancelling…" className="btn-ghost">Cancel change</Submit>
+        </form>
+        <Result state={state} />
+      </div>
+    );
+  } else if (cancelState) {
+    panel = (
+      <div className="sm:col-span-2">
+        <Result state={cancelState} />
+      </div>
+    );
+  }
+
+  return (
+    <>
+      {line}
+      {panel}
+    </>
+  );
 }
 
 // --- License renewal ---
@@ -482,20 +573,15 @@ export function LoginAlertsForm({ prefs }: { prefs: LoginAlertPrefs }) {
 
 export type NotificationPrefs = Record<"alertNewSignIn" | "alertLockout" | "notifyOrders" | "notifyShipping" | "notifyProducts" | "notifyAnnouncements" | "notifyPromotions", boolean>;
 
-/** One email in a category: a switch (`pref`), or always sent (no `pref`). */
-type NotificationItem = { title: string; description: string; pref?: keyof NotificationPrefs };
+/** One optional email in a category, with its switch. Required emails (security, billing, policy) aren't listed. */
+type NotificationItem = { title: string; description: string; pref: keyof NotificationPrefs };
 
 const NOTIFICATION_GROUPS: { title: string; icon: string; description: string; badge?: string; items: NotificationItem[] }[] = [
   {
     title: "Account & security",
     icon: "icon-[lucide--shield-check]",
-    description: "Keeps your account safe. Most of these can't be turned off.",
-    badge: "Mostly required",
+    description: "Alerts that help keep your account safe.",
     items: [
-      { title: "Password changes and resets", description: "Reset links, and a heads-up whenever your password changes." },
-      { title: "Two-step verification", description: "Sign-in codes, and when 2FA is turned on or off or a recovery code is used." },
-      { title: "Email address changes", description: "Sent to both your old and new address." },
-      { title: "Privacy policy and terms updates", description: "When our privacy policy or dealer terms change." },
       { title: "New sign-in alerts", description: "A device or network we haven't seen in 90 days signs in to your account.", pref: "alertNewSignIn" },
       { title: "Account locked", description: "Too many wrong passwords locked your account for a while.", pref: "alertLockout" },
     ],
@@ -503,11 +589,8 @@ const NOTIFICATION_GROUPS: { title: string; icon: string; description: string; b
   {
     title: "Orders & billing",
     icon: "icon-[lucide--receipt-text]",
-    description: "Receipts, invoices and where your orders are.",
+    description: "Where your orders are.",
     items: [
-      { title: "Receipts, invoices and payment problems", description: "Payment receipts, invoices due, auto-debits and declined payments." },
-      { title: "Order approvals", description: "When an order is approved or not approved." },
-      { title: "Account and terms", description: "Net 30 decisions and license renewals." },
       { title: "Order confirmations", description: "When you place an order, with its total and any invoice due date.", pref: "notifyOrders" },
       { title: "Shipping updates", description: "When each brand ships its part of your order, with tracking.", pref: "notifyShipping" },
     ],
@@ -548,32 +631,20 @@ export function NotificationsForm({ prefs }: { prefs: NotificationPrefs }) {
           <ul className="divide-y divide-line">
             {g.items.map((o) => (
               <li key={o.title}>
-                {o.pref ? (
-                  <label className="flex cursor-pointer items-start gap-3 py-3">
-                    <span className="min-w-0 flex-1">
-                      <span className="block font-medium">{o.title}</span>
-                      <span className="block text-xs text-muted">{o.description}</span>
-                    </span>
-                    {/* A switch: a styled checkbox, so it works with the form and keyboard as-is. */}
-                    <input
-                      type="checkbox"
-                      name={o.pref}
-                      defaultChecked={prefs[o.pref]}
-                      onChange={(e) => e.currentTarget.form?.requestSubmit()}
-                      className="relative mt-0.5 h-6 w-11 shrink-0 cursor-pointer appearance-none rounded-full bg-line transition-colors before:absolute before:left-0.5 before:top-0.5 before:h-5 before:w-5 before:rounded-full before:bg-white before:shadow before:transition-transform checked:bg-accent checked:before:translate-x-5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                    />
-                  </label>
-                ) : (
-                  <div className="flex items-start gap-3 py-3">
-                    <span className="min-w-0 flex-1">
-                      <span className="block font-medium">{o.title}</span>
-                      <span className="block text-xs text-muted">{o.description}</span>
-                    </span>
-                    <span className="inline-flex shrink-0 items-center gap-1 text-xs text-muted">
-                      <span className="icon-[lucide--lock] h-3.5 w-3.5" aria-hidden="true" /> Always on
-                    </span>
-                  </div>
-                )}
+                <label className="flex cursor-pointer items-start gap-3 py-3">
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-medium">{o.title}</span>
+                    <span className="block text-xs text-muted">{o.description}</span>
+                  </span>
+                  {/* A switch: a styled checkbox, so it works with the form and keyboard as-is. */}
+                  <input
+                    type="checkbox"
+                    name={o.pref}
+                    defaultChecked={prefs[o.pref]}
+                    onChange={(e) => e.currentTarget.form?.requestSubmit()}
+                    className="relative mt-0.5 h-6 w-11 shrink-0 cursor-pointer appearance-none rounded-full bg-line transition-colors before:absolute before:left-0.5 before:top-0.5 before:h-5 before:w-5 before:rounded-full before:bg-white before:shadow before:transition-transform checked:bg-accent checked:before:translate-x-5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                  />
+                </label>
               </li>
             ))}
           </ul>

@@ -401,15 +401,19 @@ export function passwordChanged(p: { name: string }) {
 
 // --- Account email ---
 
-/** Sent to both the old and the new address when an admin changes someone's sign-in email. */
-export function emailChanged(p: { name: string; from: string; to: string; toOldAddress: boolean }) {
+/** Sent to both the old and the new address when a sign-in email changes (by an admin, or confirmed by the dealer). */
+export function emailChanged(p: { name: string; from: string; to: string; toOldAddress: boolean; bySelf?: boolean }) {
   return build({
     subject: "Your dealer portal email was changed",
     preheader: `You now sign in with ${p.to}.`,
     heading: "Your sign-in email was changed",
     blocks: [
       { p: `Hi ${p.name},` },
-      { p: `Our team changed the email on your dealer portal account (${new Date().toUTCString()}).` },
+      {
+        p: p.bySelf
+          ? `The email on your dealer portal account was changed from your Account page and confirmed from the new address (${new Date().toUTCString()}).`
+          : `Our team changed the email on your dealer portal account (${new Date().toUTCString()}).`,
+      },
       { details: [["Old email", p.from], ["New email", p.to]] },
       {
         p: p.toOldAddress
@@ -417,6 +421,36 @@ export function emailChanged(p: { name: string; from: string; to: string; toOldA
           : "From now on, sign in with this address. Your password and two-step verification haven't changed.",
       },
       { p: "Didn't ask for this? Reply to this email straight away so we can secure your account." },
+    ],
+  });
+}
+
+/** To the new address: click to finish changing the sign-in email (Account → Profile). */
+export function confirmEmailChange(p: { name: string; from: string; to: string; url: string; hours: number }) {
+  return build({
+    subject: "Confirm your new dealer portal email",
+    preheader: `Click to start signing in with ${p.to}.`,
+    heading: "Confirm your new email",
+    blocks: [
+      { p: `Hi ${p.name},` },
+      { p: `You asked to change the email on your dealer portal account to this address. Click below to confirm. Until you do, keep signing in with ${p.from}.` },
+      { button: { label: "Confirm new email", url: p.url } },
+      { note: `This link works for ${p.hours} hours. Didn't ask for this? Ignore this email and nothing changes.` },
+    ],
+  });
+}
+
+/** To the current address, as soon as a change is asked for, so a stolen session can't move the account quietly. */
+export function emailChangeRequested(p: { name: string; to: string; hours: number }) {
+  return build({
+    subject: "Someone asked to change your dealer portal email",
+    preheader: `A change to ${p.to} is waiting for confirmation.`,
+    heading: "Email change requested",
+    blocks: [
+      { p: `Hi ${p.name},` },
+      { p: `Someone signed in to your dealer portal account asked to move it to a new email. It only changes if the new address confirms within ${p.hours} hours.` },
+      { details: [["New email", p.to], ["Requested", new Date().toUTCString()]] },
+      { p: `Was this you? You don't need to do anything. If not, sign in, cancel it under Your account → Profile, and change your password: ${appUrl("/account?tab=security")}` },
     ],
   });
 }

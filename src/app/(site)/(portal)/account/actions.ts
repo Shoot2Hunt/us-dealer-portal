@@ -23,6 +23,8 @@ import { decryptSecret, encryptSecret, newRecoveryCodes, newTotpSecret, verifyTo
 import { sendEmail } from "@/lib/email";
 import { passwordChanged, twoFactorEnabled as twoFactorEnabledEmail } from "@/lib/email-templates";
 import { reportError } from "@/lib/errors";
+import { cancelEmailChange, emailTaken, EMAIL_CHANGE_HOURS, startEmailChange } from "@/lib/email-change";
+import { logAccess } from "@/lib/access-log";
 
 export type AccountState = { error?: string; ok?: boolean; message?: string; codes?: string[] } | undefined;
 
@@ -300,6 +302,46 @@ export async function regenerateRecoveryCodes(_: AccountState, form: FormData): 
   }
   refresh();
   return { ok: true, codes, message: "New recovery codes created. Your old codes no longer work." };
+}
+
+// --- Sign-in email ---
+
+/**
+ * Profile → Change email: takes the current password, then emails a confirmation link to the new
+ * address (src/lib/email-change.ts). Nothing changes until that link is clicked.
+ */
+export async function requestEmailChange(_: AccountState, form: FormData): Promise<AccountState> {
+  const user = await requireSignedIn();
+  const email = String(form.get("email") ?? "").trim().toLowerCase();
+  const password = String(form.get("password") ?? "");
+  if (email.length > 200 || !z.email().safeParse(email).success) return { error: "Enter a valid email address." };
+  if (email === user.email.toLowerCase()) return { error: "That's already your email." };
+  try {
+    // Guessing the password from a signed-in browser: a handful of tries, then wait.
+    const limit = await rateLimit(`email-change:${user.id}`, 5, 60);
+    if (!limit.ok) return { error: tooManyMessage(limit.retryMinutes) };
+    if (!user.passwordHash || !(await checkPassword(password, user.passwordHash))) return { error: "Your password isn't right." };
+    if (await emailTaken(email, user.id)) return { error: "That email is already used by another account. Each account needs its own email." };
+    const sent = await startEmailChange(user, email);
+    await logAccess("email_change_requested", user);
+    refresh();
+    if (!sent.ok) return { error: `We couldn't send the confirmation email to ${email}. Check the address and try again.` };
+    return { ok: true, message: `Check ${email} for a link to confirm the change. It works for ${EMAIL_CHANGE_HOURS} hours. Until then, keep signing in with ${user.email}.` };
+  } catch (err) {
+    return failure("email change", err);
+  }
+}
+
+/** Drop a change that's waiting for confirmation (the link stops working). */
+export async function cancelPendingEmail(): Promise<AccountState> {
+  const user = await requireSignedIn();
+  try {
+    await cancelEmailChange(user.id);
+    refresh();
+    return { ok: true, message: "Email change cancelled." };
+  } catch (err) {
+    return failure("cancel email change", err);
+  }
 }
 
 // --- Email notifications ---

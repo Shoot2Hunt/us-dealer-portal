@@ -13,6 +13,8 @@ const EVENT: Record<string, [string, string]> = {
   sign_in_failed: ["Wrong password", "bg-amber-50 text-amber-900 dark:bg-amber-950 dark:text-amber-300"],
   two_factor_failed: ["Wrong 2FA code", "bg-amber-50 text-amber-900 dark:bg-amber-950 dark:text-amber-300"],
   locked_out: ["Locked out", "bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300"],
+  email_change_requested: ["Email change asked", "bg-blue-50 text-blue-800 dark:bg-blue-950 dark:text-blue-300"],
+  email_changed: ["Email changed", "bg-blue-50 text-blue-800 dark:bg-blue-950 dark:text-blue-300"],
 };
 
 /** The rounded icon square at the top of each card. */
@@ -69,7 +71,7 @@ export function SecuritySection({
   const lastSignIn = activity.find((a) => a.event === "sign_in");
   // "This device": the newest sign-in from this browser and network.
   const thisDevice = current && activity.find((a) => a.event === "sign_in" && a.userAgent === current.userAgent && a.ip === current.ip);
-  const failures = activity.filter((a) => a.event !== "sign_in" && a.event !== "sign_out").length;
+  const failures = activity.filter((a) => ["sign_in_failed", "two_factor_failed", "locked_out"].includes(a.event)).length;
 
   const row = "flex flex-wrap items-center justify-between gap-3 px-5 py-4";
   const badge = (ok: boolean, yes: string, no: string) => (

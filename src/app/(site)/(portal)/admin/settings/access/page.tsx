@@ -9,6 +9,8 @@ const EVENTS = {
   sign_in_failed: { label: "Failed sign-in", style: "bg-amber-100 text-amber-900" },
   two_factor_failed: { label: "Wrong 2FA code", style: "bg-amber-100 text-amber-900" },
   locked_out: { label: "Locked out", style: "bg-red-100 text-red-800" },
+  email_change_requested: { label: "Email change asked", style: "bg-blue-100 text-blue-800" },
+  email_changed: { label: "Email changed", style: "bg-blue-100 text-blue-800" },
 } as const;
 const PROBLEMS = ["sign_in_failed", "two_factor_failed", "locked_out"];
 

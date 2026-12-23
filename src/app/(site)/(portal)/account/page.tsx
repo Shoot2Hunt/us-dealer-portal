@@ -15,7 +15,7 @@ import {
 } from "@/lib/payment-terms";
 import { SavedMethodPanel } from "@/components/saved-method-panel";
 import { logout } from "@/app/(site)/(auth)/actions";
-import { LicenseRenewalForm, NotificationsForm, ProfileForm, TwoFactorPanel } from "./forms";
+import { EmailChangeForm, LicenseRenewalForm, NotificationsForm, ProfileForm, TwoFactorPanel } from "./forms";
 import { AccountOrders, type OrdersView } from "./account-orders";
 import { OldAnchorRedirect } from "./old-anchor-redirect";
 import { SavedItems } from "./saved-items";
@@ -200,7 +200,14 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
               <div className="card grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
                 {/* First and last name, as saved by the form below. */}
                 <Fact label="Name" value={user.name} />
-                <Fact label="Email" value={user.email} />
+                <EmailChangeForm
+                  email={user.email}
+                  pending={
+                    user.pendingEmail && user.pendingEmailExpires && user.pendingEmailExpires > new Date()
+                      ? { email: user.pendingEmail, expires: user.pendingEmailExpires.toLocaleString("en-US", { timeZone: BUSINESS_TZ, dateStyle: "medium", timeStyle: "short" }) }
+                      : null
+                  }
+                />
                 <Fact label="Account" value={roleLabel(user.role)} />
                 {isDealer && (
                   <>
@@ -212,9 +219,11 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
                     <LicenseRenewalForm hasSot={Boolean(user.sotExpires || user.sotVerified)} />
                   </>
                 )}
-                <p className="text-xs text-muted sm:col-span-2">
-                  To change your email{isDealer && " or license number"}, contact us{s.supportEmail && ` at ${s.supportEmail}`}.
-                </p>
+                {isDealer && (
+                  <p className="text-xs text-muted sm:col-span-2">
+                    To change your license number, contact us{s.supportEmail && ` at ${s.supportEmail}`}.
+                  </p>
+                )}
               </div>
               {tier && <TierProgress status={tier} />}
               <ProfileForm name={user.name} phone={user.phone ?? ""} address={user.shippingAddress ?? null} />

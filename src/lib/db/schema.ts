@@ -83,6 +83,10 @@ export const users = pgTable("users", {
   shippingAddress: jsonb("shipping_address").$type<Address>(),
   setupTokenHash: text("setup_token_hash"),
   setupTokenExpires: timestamp("setup_token_expires", { withTimezone: true }),
+  /** Account → Profile → Change email: the new address, waiting for its owner to click the link we sent it. */
+  pendingEmail: text("pending_email"),
+  pendingEmailTokenHash: text("pending_email_token_hash"),
+  pendingEmailExpires: timestamp("pending_email_expires", { withTimezone: true }),
   /** Last "forgot password" email, to stop repeated requests from flooding the inbox. */
   passwordResetRequestedAt: timestamp("password_reset_requested_at", { withTimezone: true }),
   /** Bumped to sign the user out everywhere (password change, "sign out other devices"). */

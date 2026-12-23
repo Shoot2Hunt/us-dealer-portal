@@ -28,6 +28,10 @@ const PUBLIC: Record<string, { names: string[]; why: string }> = {
     names: ["login", "logout", "requestAccess", "requestPasswordReset", "setPassword", "verifyLogin", "resendLoginCode"],
     why: "Signed-out pages (sign in, request access, password reset). Rate limits, captcha and tokens protect them.",
   },
+  "(site)/(auth)/confirm-email/actions.ts": {
+    names: ["confirmEmail"],
+    why: "The link in the confirm-new-email message may be opened signed out: the emailed token (hashed, 24-hour) is the proof. Rate-limited.",
+  },
   "(site)/contact/actions.ts": { names: ["*"], why: "Public contact form (rate-limited, captcha)." },
   "api/license-upload/route.ts": { names: ["POST"], why: "FFL/SOT copies from the signed-out request-access form (rate-limited)." },
   "api/track/route.ts": { names: ["POST"], why: "Page-view analytics; reads the session only to tag the view." },

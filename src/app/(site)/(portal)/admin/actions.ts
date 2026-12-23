@@ -8,7 +8,7 @@ import { can, canManageBrand, isAdminRole, roleLabel, type AdminRole } from "@/l
 import { inviteStudioMember, removeStudioMember } from "@/sanity/members";
 import { CLEARED_TWO_FACTOR } from "@/lib/auth/two-factor";
 import { appUrl, resendLoggedEmail, sendEmail, type EmailMessage } from "@/lib/email";
-import { accessDenied, adminInvite, emailChanged, net30Approved, net30Declined, setupLinkResent, twoFactorDisabled, welcomeApproved } from "@/lib/email-templates";
+import { accessDenied, adminInvite, net30Approved, net30Declined, setupLinkResent, twoFactorDisabled, welcomeApproved } from "@/lib/email-templates";
 import { NET30_DAYS } from "@/lib/payment-terms";
 import { getPaymentSettings } from "@/lib/portal-data";
 import { errorMessage } from "@/lib/errors";
@@ -22,6 +22,7 @@ import { z } from "zod";
 import { audit } from "@/lib/audit";
 import { approvePendingDealer, closePendingDealer } from "@/lib/dealer-accounts";
 import { dealerDeleteBlockers, deleteDealerAccount } from "@/lib/dealer-delete";
+import { applyEmailChange } from "@/lib/email-change";
 import { isPendingDealer } from "@/lib/auth/roles";
 import { getTiers } from "@/lib/tiers";
 import { dealers as dealersDef, valueFields } from "@/lib/admin-data/defs";
@@ -368,7 +369,7 @@ export async function changeUserEmail(form: FormData) {
   const back: (message: string, ok: boolean) => never = (message, ok) => (isDealer ? dealersNotice(message, ok, user.id) : adminsNotice(message, ok));
 
   if (!can(admin, isDealer ? "dealers.edit" : "admins.manage")) back(`Only super admins can change ${isDealer ? "a dealer's" : "an admin's"} email.`, false);
-  if (user.id === admin.id) back("You can't change your own sign-in email. Ask another super admin.", false);
+  if (user.id === admin.id) back("Change your own sign-in email from Your account → Profile.", false);
   const email = formEmail(form.get("email"));
   if (!email) back("Enter a valid email address.", false);
   const from = user.email;
@@ -376,29 +377,13 @@ export async function changeUserEmail(form: FormData) {
   const [taken] = await db().select({ role: users.role }).from(users).where(eq(users.email, email));
   if (taken) back(`${email} already belongs to another ${roleLabel(taken.role)} account. Each account needs its own email.`, false);
 
-  // A password link sent to the old address must not keep working.
-  const [updated] = await db()
-    .update(users)
-    .set({ email, setupTokenHash: null, setupTokenExpires: null })
-    .where(eq(users.id, user.id))
-    .returning()
-    .catch(() => [] as User[]); // unique clash with an account made a moment ago
-  if (!updated) back(`${email} already belongs to another account.`, false);
-
-  await Promise.all([
-    sendEmail({ to: from, kind: "account.email_changed", ...(await emailChanged({ name: user.name, from, to: email, toOldAddress: true })) }),
-    sendEmail({ to: email, kind: "account.email_changed", ...(await emailChanged({ name: user.name, from, to: email, toOldAddress: false })) }),
-  ]);
+  const changed = await applyEmailChange(user, email, { bySelf: false });
+  if (!changed) back(`${email} already belongs to another account.`, false);
+  const { updated, studio } = changed;
   // Never set a password? Their invite went to the old address, so send a fresh one to the new.
   const link = updated.passwordHash
     ? null
     : await sendSetupLink(updated, "onboarding.setup_link", (setPasswordUrl) => setupLinkResent({ name: updated.name, setPasswordUrl }));
-  // Studio membership is by email: move it, so the old address loses access.
-  let studio: { ok: boolean; message: string } | null = null;
-  if (!isDealer && can(user, "content.edit")) {
-    const [removed, invited] = await Promise.all([removeStudioMember(from), inviteStudioMember(email)]);
-    studio = { ok: removed.ok && invited.ok, message: `Sanity Studio: ${invited.message} ${removed.ok ? "The old address lost Studio access." : removed.message}` };
-  }
   await audit(admin, "user.change_email", `user:${user.id}`, { from, to: email, role: user.role });
 
   const parts = [
