@@ -367,8 +367,7 @@ export function CheckoutForm({
                   {groups.length > 1 && using("saved").length < groups.length ? `${names(using("saved"))}: ` : ""}
                   {savedKind === "ach"
                     ? <>Your saved bank account ({savedLabel}) is debited now and the payment voided if the order isn&apos;t approved.</>
-                    : <>Your saved card ({savedLabel}) is authorized now and charged once the order is approved.</>}
-                  {savedKind === "card" && settings.cardFeePercent > 0 && <> A {feeLabel(settings.cardFeePercent)} card processing fee is added.</>}
+                    : <>Your saved card ({savedLabel}) is authorized now and charged once the order is approved.</>}                  
                 </p>
                 <Link href="/account#payment-method" className="text-xs text-muted underline hover:text-fg">Change your saved card</Link>
               </div>
