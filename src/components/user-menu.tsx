@@ -5,23 +5,17 @@ import { can, isAdminRole } from "@/lib/auth/roles";
 import { ThemeToggle } from "@/components/theme";
 
 /**
- * The signed-in user's name in the header. Hover (or tap/Tab to focus) opens a menu
+ * The account icon in the header. Hover (or tap/Tab to focus) opens a menu
  * with account, security and sign-out. Pure CSS, so it works before JS loads.
  */
 export function UserMenu({ user, twoFactorOn }: { user: User; twoFactorOn: boolean }) {
-  const initials = user.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
   const item = "flex items-center gap-2.5 px-4 py-2 transition-colors hover:bg-accent-soft hover:text-accent-dark focus:bg-accent-soft focus:outline-none";
   const icon = "h-4 w-4 shrink-0 opacity-70";
   return (
     <div className="group relative">
-      <button
-        type="button"
-        className="flex items-center gap-2 rounded-full py-1 pl-1 pr-2.5 text-white transition hover:bg-white/10 focus:bg-white/10 focus:outline-none"
-        aria-haspopup="menu"
-      >
-        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-linear-to-br from-accent-light to-accent-dark font-display text-xs font-bold text-white ring-2 ring-white/20">{initials || "?"}</span>
-        <span className="hidden max-w-48 truncate sm:inline">{user.company ?? user.name}</span>
-        <span className="icon-[lucide--chevron-down] h-4 w-4 text-white/60 transition-transform duration-200 group-focus-within:rotate-180 group-hover:rotate-180" aria-hidden="true" />
+      <button type="button" className="header-icon group-focus-within:bg-white/10" aria-haspopup="menu" title={user.company ?? user.name}>
+        <span className="icon-[lucide--user] h-5 w-5" aria-hidden="true" />
+        <span className="sr-only">Account: {user.company ?? user.name}</span>
       </button>
       {/* pt-2 bridges the gap so the menu doesn't close as the pointer moves onto it */}
       <div className="invisible absolute right-0 top-full z-50 w-64 origin-top-right translate-y-1 scale-95 pt-2 text-fg opacity-0 transition duration-150 ease-out group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:scale-100 group-focus-within:opacity-100 group-hover:visible group-hover:translate-y-0 group-hover:scale-100 group-hover:opacity-100">

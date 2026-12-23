@@ -6,7 +6,7 @@ const ALL = Object.keys(CAPABILITIES) as Capability[];
 const as = (role: string) => ({ role });
 
 /** Only super admins may do these. If one moves to another role, that should be a deliberate change here too. */
-const SUPER_ONLY: Capability[] = ["dealers.edit", "admins.manage", "users.reset_2fa", "orders.edit", "payments.record", "emails.view"];
+const SUPER_ONLY: Capability[] = ["dealers.edit", "admins.manage", "users.reset_2fa", "orders.edit", "payments.record", "emails.view", "logs.view"];
 
 describe("roles and capabilities", () => {
   it("dealers can only edit their own profile", () => {

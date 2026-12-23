@@ -13,6 +13,7 @@ import {
   checkPassword,
   endSession,
   findUserBySetupToken,
+  getCurrentUser,
   getTwoFactorUser,
   hashPassword,
   issueSetupToken,
@@ -41,6 +42,7 @@ import {
   type RequestSummary,
 } from "@/lib/email-templates";
 import { reportError } from "@/lib/errors";
+import { logAccess } from "@/lib/access-log";
 import { getBrands } from "@/sanity/content";
 import { isStoreKey, storeName } from "@/lib/woo/stores";
 import { claimLicenseUploads, findUnclaimedUploads } from "@/lib/license-docs";
@@ -72,11 +74,15 @@ export async function login(_: FormState, form: FormData): Promise<FormState> {
     const limit = await rateLimit(`login:${await clientKey()}`, 30, 15);
     if (!limit.ok) return { error: tooManyMessage(limit.retryMinutes) };
     const locked = await lockedMinutes(email);
-    if (locked) return { error: lockoutMessage(locked) };
+    if (locked) {
+      await logAccess("locked_out", { email });
+      return { error: lockoutMessage(locked) };
+    }
     [user] = await db().select().from(users).where(eq(users.email, email));
     // Same message for every failure so emails can't be probed.
     if (!user || user.status !== "active" || !user.passwordHash || !(await checkPassword(password, user.passwordHash))) {
       const nowLocked = await recordLoginFailure(email);
+      await logAccess(nowLocked ? "locked_out" : "sign_in_failed", { userId: user?.id, email });
       if (nowLocked) return { error: lockoutMessage(nowLocked) };
       return { error: "That email and password don't match an active dealer account." };
     }
@@ -85,6 +91,7 @@ export async function login(_: FormState, form: FormData): Promise<FormState> {
     if (needsCode) await startTwoFactor(user, next, remember);
     else {
       await startSession(user, { remember });
+      await logAccess("sign_in", { userId: user.id, email });
       // 2FA still to set up (a new account, or required by Studio → Security): straight to the QR code.
       needsSetup = await twoFactorSetupRequired(user);
     }
@@ -107,8 +114,12 @@ export async function verifyLogin(_: FormState, form: FormData): Promise<FormSta
     pending = await getTwoFactorUser();
     if (!pending) return { error: "Your sign-in timed out. Go back and enter your email and password again." };
     const result = await checkSecondFactor(pending.user, code);
-    if (!result.ok) return { error: result.error };
+    if (!result.ok) {
+      await logAccess("two_factor_failed", { userId: pending.user.id, email: pending.user.email });
+      return { error: result.error };
+    }
     await startSession(pending.user, { remember: pending.remember });
+    await logAccess("sign_in", { userId: pending.user.id, email: pending.user.email });
     if (result.usedRecoveryCode) {
       const { email, name } = pending.user;
       after(async () => {
@@ -140,6 +151,8 @@ export async function resendLoginCode(): Promise<FormState> {
 }
 
 export async function logout() {
+  const user = await getCurrentUser().catch(() => null);
+  if (user) await logAccess("sign_out", { userId: user.id, email: user.email });
   await endSession();
   redirect("/login?signedOut=1");
 }
@@ -334,6 +347,7 @@ export async function setPassword(_: FormState, form: FormData): Promise<FormSta
     if (needsCode) await startTwoFactor(updated, "");
     else {
       await startSession(updated);
+      await logAccess("sign_in", { userId: updated.id, email: updated.email });
       needsSetup = await twoFactorSetupRequired(updated);
     }
   } catch (err) {

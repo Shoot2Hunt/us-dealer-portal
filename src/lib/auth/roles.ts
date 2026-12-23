@@ -47,6 +47,7 @@ export const CAPABILITIES = {
   "catalog.manage": "Choose which products dealers see",
   "tiers.manage": "Edit dealer volume tiers (spend levels and % off)",
   "emails.view": "See and retry the email log",
+  "logs.view": "See the error log and access log (sign-ins, with IP addresses)",
   "content.edit": "Edit content in Sanity Studio",
   "settings.manage": "Edit payment, security and site settings (analytics, cookie banner, maintenance mode) in Studio",
   "cache.purge": "Purge the site cache",

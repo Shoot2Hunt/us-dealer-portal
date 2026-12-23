@@ -462,6 +462,47 @@ export const auditLog = pgTable(
 );
 
 /**
+ * Unexpected server errors, for Admin → Settings → Error log. Written by reportError
+ * (src/lib/errors.ts) and by onRequestError (src/instrumentation.ts) for uncaught ones.
+ * Pruned after 90 days by /api/cron/logs.
+ */
+export const errorLog = pgTable(
+  "error_log",
+  {
+    id: serial("id").primaryKey(),
+    /** The reference code shown to the user ("7KQ2-M9XD"), or Next's digest for uncaught errors. */
+    ref: text("ref"),
+    /** Where it happened, e.g. "checkout" or "render /inventory". */
+    scope: text("scope").notNull(),
+    message: text("message").notNull(),
+    stack: text("stack"),
+    details: jsonb("details").$type<Record<string, unknown>>(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("error_log_created_at").on(t.createdAt)],
+);
+
+/**
+ * Sign-in activity, for Admin → Settings → Access log: successful and failed sign-ins,
+ * lockouts and sign-outs. Pruned after 180 days by /api/cron/logs.
+ */
+export const accessLog = pgTable(
+  "access_log",
+  {
+    id: serial("id").primaryKey(),
+    /** "sign_in", "sign_in_failed", "locked_out", "two_factor_failed" or "sign_out". */
+    event: text("event").notNull(),
+    userId: uuid("user_id"),
+    /** As typed, lower-cased. Kept for failures where no account matched. */
+    email: text("email"),
+    ip: text("ip"),
+    userAgent: text("user_agent"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("access_log_created_at").on(t.createdAt)],
+);
+
+/**
  * "Notify me" on an out-of-stock item. Keyed by store/product/variation (not the inventory
  * row id) so it survives the item being removed and re-added by a sync. `notifiedAt` is set
  * when the back-in-stock email goes out; the alert is then done.

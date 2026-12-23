@@ -61,6 +61,8 @@
 @theme {
   --font-sans: var(--font-roboto), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
   --font-display: var(--font-montserrat), var(--font-roboto), ui-sans-serif, system-ui, sans-serif;
+  /* Header menu: uppercase, wide-tracked mono. */
+  --font-nav: var(--font-spaceMono), ui-monospace, "Cascadia Mono", Consolas, monospace;
 }
 
 /* Indeterminate progress bar (Store sync). */
@@ -200,7 +202,7 @@ html.dark {
   }
   /* Header nav link with an accent underline that grows in on hover / when active. */
   .nav-link {
-    @apply relative inline-flex items-center gap-1.5 py-1 text-white/75 transition-colors duration-150 hover:text-white;
+    @apply relative inline-flex items-center gap-1.5 py-1 font-nav text-[15px] uppercase tracking-[0.12em] text-white/75 transition-colors duration-150 hover:text-white;
   }
   .nav-link::after {
     content: "";
@@ -211,7 +213,11 @@ html.dark {
     @apply scale-x-100;
   }
   .nav-link[aria-current="page"] {
-    @apply text-white;
+    @apply font-bold text-white;
+  }
+  /* Header icon buttons (search, account, cart). */
+  .header-icon {
+    @apply relative inline-flex h-9 w-9 items-center justify-center rounded-md text-white/80 transition duration-150 hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40 active:scale-95;
   }
   /* Rendered HTML from WooCommerce product descriptions. */
   .prose-content {

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Barlow_Condensed, Inter, Montserrat, Open_Sans, Oswald, Roboto, Roboto_Slab } from "next/font/google";
+import { Barlow_Condensed, Inter, Montserrat, Open_Sans, Oswald, Roboto, Roboto_Slab, Space_Mono } from "next/font/google";
 import "./globals.css";
 import { getSiteSettings, getThemeSettings } from "@/sanity/content";
 import { getPluginSettings } from "@/lib/portal-data";
@@ -17,7 +17,9 @@ const barlowCondensed = Barlow_Condensed({ subsets: ["latin"], weight: ["500", "
 const robotoSlab = Roboto_Slab({ subsets: ["latin"], variable: "--font-robotoSlab", display: "swap" });
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
 const openSans = Open_Sans({ subsets: ["latin"], variable: "--font-openSans", display: "swap" });
-const fontVars = [roboto, montserrat, oswald, barlowCondensed, robotoSlab, inter, openSans].map((f) => f.variable).join(" ");
+// The header menu's font (--font-nav in globals.css).
+const spaceMono = Space_Mono({ subsets: ["latin"], weight: ["400", "700"], variable: "--font-spaceMono", display: "swap" });
+const fontVars = [roboto, montserrat, oswald, barlowCondensed, robotoSlab, inter, openSans, spaceMono].map((f) => f.variable).join(" ");
 
 export async function generateMetadata(): Promise<Metadata> {
   const s = await getSiteSettings();

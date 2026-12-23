@@ -6,6 +6,7 @@ import { getPluginSettings } from "@/lib/portal-data";
 import { CartProvider } from "@/components/cart";
 import { CartDrawer } from "@/components/cart-drawer";
 import { CartLink } from "@/components/cart-link";
+import { HeaderSearch } from "@/components/header-search";
 import { NavLink } from "@/components/nav-link";
 import { PageTransition } from "@/components/page-transition";
 import { IdleTimer } from "@/components/idle-timer";
@@ -19,22 +20,6 @@ import { AnnouncementBars, HeaderSections } from "@/components/header-sections";
 import { getAnnouncements } from "@/sanity/content";
 import { getInvoices } from "@/lib/invoices";
 
-/** Header link icons chosen in Sanity → Appearance → Header. Literal classes so Tailwind keeps them. */
-const NAV_ICON_CLASS: Record<string, string> = {
-  boxes: "icon-[lucide--boxes]",
-  receipt: "icon-[lucide--receipt-text]",
-  file: "icon-[lucide--file-text]",
-  help: "icon-[lucide--circle-help]",
-  phone: "icon-[lucide--phone]",
-  truck: "icon-[lucide--truck]",
-  tag: "icon-[lucide--tag]",
-  star: "icon-[lucide--star]",
-  info: "icon-[lucide--info]",
-  mail: "icon-[lucide--mail]",
-  percent: "icon-[lucide--badge-percent]",
-  wallet: "icon-[lucide--wallet]",
-};
-
 const DEFAULT_LINKS: NavItem[] = [
   { label: "Inventory", href: "/inventory", icon: "boxes" },
   { label: "Orders", href: "/orders", icon: "receipt" },
@@ -44,19 +29,14 @@ const BILLING_LINK: NavItem = { label: "Billing", href: "/billing", icon: "walle
 
 const HEADER_STYLE = {
   gradient: "border-accent bg-linear-to-r from-ink via-ink-soft to-header-end",
-  solid: "border-accent bg-ink",
+  solid: "border-accent bg-[color-mix(in_oklab,var(--color-ink)_60%,black)]",
   accent: "border-accent-dark bg-accent",
 } as const;
 const isExternal = (href: string) => /^https?:\/\//.test(href);
 
 function HeaderLink({ link }: { link: NavItem }) {
   if (link.children?.length) return <HeaderDropdown link={link} />;
-  const icon = link.icon && NAV_ICON_CLASS[link.icon];
-  const content = (
-    <>
-      {icon && <span className={`${icon} h-4 w-4`} aria-hidden="true" />} {link.label}
-    </>
-  );
+  const content = <>{link.label}</>;
   if (isExternal(link.href)) {
     return (
       <a href={link.href} target="_blank" rel="noopener noreferrer" className="nav-link">
@@ -74,10 +54,9 @@ function HeaderLink({ link }: { link: NavItem }) {
  * Pure CSS like the user menu, so it works before JS loads.
  */
 function HeaderDropdown({ link }: { link: NavItem }) {
-  const icon = link.icon && NAV_ICON_CLASS[link.icon];
   const trigger = (
     <>
-      {icon && <span className={`${icon} h-4 w-4`} aria-hidden="true" />} {link.label}
+      {link.label}
       <span className="icon-[lucide--chevron-down] h-3.5 w-3.5 opacity-60 transition-transform duration-200 group-focus-within:rotate-180 group-hover:rotate-180" aria-hidden="true" />
     </>
   );
@@ -159,11 +138,9 @@ export async function PortalChrome({ user, children, keepContentInMaintenance = 
         style={{ viewTransitionName: "site-header" }}
         className={`${header.sticky ? "sticky top-0" : "relative"} z-40 border-b-2 ${HEADER_STYLE[header.style]} text-white shadow-md shadow-ink/10`}
       >
-        {/* Wider than the page content. Wide screens: name + menu left, brand logos centered, cart + account right. */}
-        <div className="mx-auto flex max-w-screen-2xl justify-between flex-wrap items-center gap-x-8 gap-y-2 px-4 py-3 lg:grid lg:grid-cols-[1fr_auto_1fr] lg:px-6">
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-8 gap-y-2">
-            <div className="flex flex-col gap-2 text-center">
-            <Link href="/" className="group flex items-center gap-2.5 font-display text-lg font-bold tracking-tight">
+        {/* Wider than the page content. Wide screens: logo left, menu centered, brand logos + icons right. */}
+        <div className="mx-auto flex max-w-screen-2xl flex-wrap items-center justify-between gap-x-8 gap-y-3 px-4 py-4 lg:grid lg:grid-cols-[1fr_auto_1fr] lg:px-6">
+            <Link href="/" className="group flex items-center gap-2.5 justify-self-start font-display text-lg font-bold tracking-tight">
               {header.showLogo && !s.logoUrl ? (
                 // The brand's wordmark (src/lib/branding.ts) stands in for the name, unless Studio has a logo uploaded.
                 // eslint-disable-next-line @next/next/no-img-element
@@ -186,9 +163,9 @@ export async function PortalChrome({ user, children, keepContentInMaintenance = 
                 </>
               )}
             </Link>
-            <p>Dealer Portal</p>
-            </div>
-            <nav className="flex flex-wrap items-center gap-5 text-sm">
+            {/* Own row below the logo + icons on small screens. */}
+            <nav aria-label="Main" className="order-last flex w-full flex-wrap items-center justify-center gap-x-10 gap-y-2 lg:order-none lg:w-auto">
+
               {!blocked &&
                 links.map((l) =>
                   l.href === BILLING_LINK.href && billing && billing.pastDue > 0 ? (
@@ -206,13 +183,12 @@ export async function PortalChrome({ user, children, keepContentInMaintenance = 
                   ),
                 )}
             </nav>
-          </div>
-          {/* The brands' logos, linking to their sites. */}
-          <BrandLogos />
-          {/* Always the right-hand column on wide screens, even when there are no brand logos in the middle. */}
-          <div className="ml-auto flex items-center justify-end gap-3 text-sm w-full lg:col-start-3">
-            {!blocked && <CartLink />}
+          <div className="flex items-center justify-end gap-2 text-sm lg:col-start-3">
+            {/* The brands' logos, linking to their sites (multi-brand portals only). */}
+            <BrandLogos className="mr-4" />
+            {!blocked && <HeaderSearch />}
             <UserMenu user={user} twoFactorOn={twoFactorEnabled(user)} />
+            {!blocked && <CartLink />}
           </div>
         </div>
       </header>
