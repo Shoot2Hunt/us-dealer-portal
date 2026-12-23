@@ -1,5 +1,6 @@
 "use client";
 
+import { SaveButton } from "@/components/saved-lists";
 import { useDeferredValue, useEffect, useMemo, useRef, useState, ViewTransition } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -407,6 +408,7 @@ function Row({ item }: { item: CatalogItem }) {
       </td>
       <td className="px-3 py-2">
         <div className="flex items-center justify-end gap-2">
+          <SaveButton item={item} />
           <ViewDetails href={href} compact />
           {orderable && <AddToCart item={item} />}
         </div>
@@ -469,7 +471,11 @@ function Card({ item }: { item: CatalogItem }) {
       : `Sale −${Math.round((1 - item.dealerPrice! / item.compareAtPrice!) * 100)}%`;
 
   return (
-    <article className="group flex animate-fade-up flex-col">
+    <article className="group relative flex animate-fade-up flex-col">
+      {/* Outside the image link, so it saves instead of opening the product. */}
+      <span className="absolute right-3 top-3 z-10">
+        <SaveButton item={item} className="h-9 w-9 shadow-sm" />
+      </span>
       <Link href={href} transitionTypes={["nav-forward"]} className="group/img relative block aspect-square overflow-hidden rounded-lg bg-panel ring-1 ring-line">
         {item.imageUrl ? (
           // Same name as the product page's main photo, so it morphs between the two.

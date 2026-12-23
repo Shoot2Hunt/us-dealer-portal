@@ -369,7 +369,7 @@ export function CheckoutForm({
                     ? <>Your saved bank account ({savedLabel}) is debited now and the payment voided if the order isn&apos;t approved.</>
                     : <>Your saved card ({savedLabel}) is authorized now and charged once the order is approved.</>}                  
                 </p>
-                <Link href="/account#payment-method" className="text-xs text-muted underline hover:text-fg">Change your saved card</Link>
+                <Link href="/account?tab=payments#payment-method" className="text-xs text-muted underline hover:text-fg">Change your saved card</Link>
               </div>
             </div>
           )}

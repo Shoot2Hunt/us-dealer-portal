@@ -7,6 +7,7 @@ import { useFormStatus } from "react-dom";
 import type { Address } from "@/lib/db/schema";
 import { PhoneInput } from "@/components/phone-input";
 import { PasswordInput } from "@/components/password-input";
+import { PasswordStrength, PasswordsMatch, type PasswordPolicy } from "@/components/password-strength";
 import {
   beginEmailTwoFactor,
   beginTwoFactorSetup,
@@ -17,6 +18,7 @@ import {
   regenerateRecoveryCodes,
   signOutEverywhere,
   updateNotifications,
+  updateLoginAlerts,
   updateProfile,
   type AccountState,
 } from "./actions";
@@ -153,24 +155,51 @@ export function ProfileForm({ name, phone, address }: { name: string; phone: str
 
 // --- Password ---
 
-export function PasswordForm() {
+/**
+ * `bare`: without its own card and stacked in one column, for use inside a narrower card.
+ * `policy`: the password rules, for the strength meter under the new password.
+ */
+export function PasswordForm({ bare = false, policy }: { bare?: boolean; policy: PasswordPolicy }) {
   const [state, action] = useActionState(changePassword, undefined);
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  // A successful change clears the form (key below), so the meter starts over too.
+  const [prevOk, setPrevOk] = useState(state?.ok);
+  if (state?.ok !== prevOk) {
+    setPrevOk(state?.ok);
+    if (state?.ok) {
+      setPassword("");
+      setConfirm("");
+    }
+  }
   return (
     // key resets the inputs after a successful change
-    <form key={state?.ok ? "done" : "form"} action={action} className="card grid gap-3 text-sm sm:grid-cols-3">
+    <form key={state?.ok ? "done" : "form"} action={action} className={`grid gap-3 text-sm ${bare ? "grid-cols-1" : "card sm:grid-cols-3"}`}>
       <div>
         <label className="label" htmlFor="current">Current password</label>
         <input className="input" id="current" name="current" type="password" autoComplete="current-password" required />
       </div>
       <div>
         <label className="label" htmlFor="password">New password</label>
-        <PasswordInput id="password" name="password" autoComplete="new-password" minLength={10} required />
+        <PasswordInput
+          id="password"
+          name="password"
+          autoComplete="new-password"
+          minLength={policy.min}
+          required
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          aria-describedby="password-strength"
+        />
+        <PasswordStrength id="password-strength" password={password} policy={policy} />
       </div>
       <div>
         <label className="label" htmlFor="confirm">Confirm new password</label>
-        <PasswordInput id="confirm" name="confirm" autoComplete="new-password" required />
+        <PasswordInput id="confirm" name="confirm" autoComplete="new-password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+        <PasswordsMatch password={password} confirm={confirm} />
       </div>
-      <div className="space-y-3 sm:col-span-3">
+      {/* Spanning 3 columns only in the 3-column layout: in the stacked one it would add columns. */}
+      <div className={`space-y-3 ${bare ? "" : "sm:col-span-3"}`}>
         <Result state={state} />
         <Submit pendingText="Changing…">Change password</Submit>
       </div>
@@ -408,6 +437,43 @@ export function SignOutEverywhereButton() {
     >
       <Submit className="btn-ghost" pendingText="Signing out…">Sign out of all other devices</Submit>
       {done && <span className="text-green-700" role="status">Done. Every other device has been signed out.</span>}
+    </form>
+  );
+}
+
+// --- Login alerts ---
+
+const ALERT_OPTIONS = [
+  { name: "alertNewSignIn", title: "Email on new sign-in", description: "When your account is signed in to from a device or network we haven't seen in 90 days." },
+  { name: "alertLockout", title: "Failed sign-in attempts", description: "When too many wrong passwords lock your account for a while." },
+] as const;
+export type LoginAlertPrefs = Record<(typeof ALERT_OPTIONS)[number]["name"], boolean>;
+
+/** Login & security → Login alerts: on/off switches, saved when flipped. */
+export function LoginAlertsForm({ prefs }: { prefs: LoginAlertPrefs }) {
+  const [state, action] = useActionState(updateLoginAlerts, undefined);
+  return (
+    <form action={action} className="space-y-1 text-sm">
+      <ul className="divide-y divide-line">
+        {ALERT_OPTIONS.map((o) => (
+          <li key={o.name}>
+            <label className="flex cursor-pointer items-start gap-3 py-3">
+              <span className="min-w-0 flex-1">
+                <span className="block font-medium">{o.title}</span>
+                <span className="block text-xs text-muted">{o.description}</span>
+              </span>
+              <input
+                type="checkbox"
+                name={o.name}
+                defaultChecked={prefs[o.name]}
+                onChange={(e) => e.currentTarget.form?.requestSubmit()}
+                className="relative mt-0.5 h-6 w-11 shrink-0 cursor-pointer appearance-none rounded-full bg-line transition-colors before:absolute before:left-0.5 before:top-0.5 before:h-5 before:w-5 before:rounded-full before:bg-white before:shadow before:transition-transform checked:bg-accent checked:before:translate-x-5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              />
+            </label>
+          </li>
+        ))}
+      </ul>
+      <Result state={state} />
     </form>
   );
 }

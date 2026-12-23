@@ -8,14 +8,18 @@ import { getTierStatus } from "@/lib/tiers";
 import { TierProgress } from "@/components/tier-progress";
 import { InventoryTable } from "./inventory-table";
 import { cookies } from "next/headers";
+import { DEFAULT_LIST, getSavedState } from "@/lib/saved-items";
+import { SavedListsProvider } from "@/components/saved-lists";
 
 export default async function InventoryPage() {
   const user = await requireUser();
-  const [items, s, tier, promos] = await Promise.all([
+  const [items, s, tier, promos, saved] = await Promise.all([
     getCatalog(user),
     getSiteSettings(),
     user.role === "dealer" ? getTierStatus(user.id) : null,
     getPromotions(),
+    // The hearts: the dealer's lists and what's in them. Never fatal to the page.
+    getSavedState(user.id).catch(() => ({ lists: [DEFAULT_LIST], saved: {} })),
   ]);
   // Grid or list, remembered from the dealer's last choice (set by the toggle).
   const savedView = (await cookies()).get("inventory_view")?.value === "grid" ? "grid" : "list";
@@ -44,7 +48,9 @@ export default async function InventoryPage() {
         {s.welcomeMessage && <p className="mt-1 text-sm text-muted">{s.welcomeMessage}</p>}
       </div>
       {tier && <TierProgress status={tier} />}
-      <InventoryTable initial={{ items, at: new Date().toISOString() }} savedView={savedView} />
+      <SavedListsProvider initial={saved}>
+        <InventoryTable initial={{ items, at: new Date().toISOString() }} savedView={savedView} />
+      </SavedListsProvider>
     </div>
   );
 }

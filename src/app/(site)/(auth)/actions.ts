@@ -42,7 +42,7 @@ import {
   type RequestSummary,
 } from "@/lib/email-templates";
 import { reportError } from "@/lib/errors";
-import { logAccess } from "@/lib/access-log";
+import { logAccess, logLockout, logSignIn } from "@/lib/access-log";
 import { getBrands } from "@/sanity/content";
 import { isStoreKey, storeName } from "@/lib/woo/stores";
 import { claimLicenseUploads, findUnclaimedUploads } from "@/lib/license-docs";
@@ -82,7 +82,9 @@ export async function login(_: FormState, form: FormData): Promise<FormState> {
     // Same message for every failure so emails can't be probed.
     if (!user || user.status !== "active" || !user.passwordHash || !(await checkPassword(password, user.passwordHash))) {
       const nowLocked = await recordLoginFailure(email);
-      await logAccess(nowLocked ? "locked_out" : "sign_in_failed", { userId: user?.id, email });
+      // Locked by this attempt: logged, and the account's owner told (Login alerts).
+      if (nowLocked) await logLockout(user?.status === "active" ? user : undefined, email, nowLocked);
+      else await logAccess("sign_in_failed", { userId: user?.id, email });
       if (nowLocked) return { error: lockoutMessage(nowLocked) };
       return { error: "That email and password don't match an active dealer account." };
     }
@@ -91,7 +93,7 @@ export async function login(_: FormState, form: FormData): Promise<FormState> {
     if (needsCode) await startTwoFactor(user, next, remember);
     else {
       await startSession(user, { remember });
-      await logAccess("sign_in", { userId: user.id, email });
+      await logSignIn(user);
       // 2FA still to set up (a new account, or required by Studio → Security): straight to the QR code.
       needsSetup = await twoFactorSetupRequired(user);
     }
@@ -119,7 +121,7 @@ export async function verifyLogin(_: FormState, form: FormData): Promise<FormSta
       return { error: result.error };
     }
     await startSession(pending.user, { remember: pending.remember });
-    await logAccess("sign_in", { userId: pending.user.id, email: pending.user.email });
+    await logSignIn(pending.user);
     if (result.usedRecoveryCode) {
       const { email, name } = pending.user;
       after(async () => {
@@ -347,7 +349,7 @@ export async function setPassword(_: FormState, form: FormData): Promise<FormSta
     if (needsCode) await startTwoFactor(updated, "");
     else {
       await startSession(updated);
-      await logAccess("sign_in", { userId: updated.id, email: updated.email });
+      await logSignIn(updated);
       needsSetup = await twoFactorSetupRequired(updated);
     }
   } catch (err) {

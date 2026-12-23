@@ -20,7 +20,7 @@ export default async function AdminHomePage() {
         <section id="overview" className="scroll-mt-24 space-y-4">
           <div>
             <h1 className="text-2xl font-semibold tracking-tight">Overview</h1>
-            <p className="text-sm text-muted">Welcome back, {admin.name.split(/\s+/)[0]}. {everyBrand ? "Across all brands." : `For ${storeName(brand)}.`}</p>
+            <p className="text-sm text-muted">Welcome back, {admin.name.split(/\s+/)[0]}.</p>
           </div>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {can(admin, "orders.approve") && <Stat href="/admin/orders?tab=approvals" label="Orders to approve" value={toApprove} alert={toApprove > 0} icon="icon-[lucide--clipboard-check]" />}

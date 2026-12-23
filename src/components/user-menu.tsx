@@ -37,7 +37,7 @@ export function UserMenu({ user, twoFactorOn }: { user: User; twoFactorOn: boole
               )}
             </div>
           )}
-          <Link href="/account#profile" role="menuitem" className={item}><span className={`icon-[lucide--user-round] ${icon}`} aria-hidden="true" />Profile</Link>
+          <Link href="/account" role="menuitem" className={item}><span className={`icon-[lucide--user-round] ${icon}`} aria-hidden="true" />Your account</Link>
           {user.role === "dealer" && <Link href="/orders" role="menuitem" className={item}><span className={`icon-[lucide--receipt-text] ${icon}`} aria-hidden="true" />Your orders</Link>}
           <div className="border-t border-line">
             <ThemeToggle />

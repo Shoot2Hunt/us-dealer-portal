@@ -4,6 +4,7 @@ import { useMemo, useState, useTransition, ViewTransition } from "react";
 import type { ProductDetail, ProductVariant } from "@/lib/catalog";
 import { flyToCart, useCart } from "@/components/cart";
 import { usd } from "@/lib/money";
+import { SaveButton } from "@/components/saved-lists";
 import { toggleStockAlert } from "./actions";
 
 type Props = {
@@ -55,7 +56,11 @@ export function ProductView({ product, initialVariantId, alertVariationIds }: Pr
           >
             <span className="icon-[lucide--tag] h-3.5 w-3.5" aria-hidden="true" /> {product.brandName}
           </p>
-          <h1 className="text-3xl font-bold leading-tight">{product.name}</h1>
+          <div className="flex items-start justify-between gap-3">
+            <h1 className="text-3xl font-bold leading-tight">{product.name}</h1>
+            {/* Saves the option that's picked. */}
+            <SaveButton item={variant} className="h-10 w-10" />
+          </div>
           <p className="text-sm text-muted">
             SKU <span className="font-mono text-fg">{variant.sku ?? "—"}</span>
             {variants.length > 1 && <> · {variant.label}</>}

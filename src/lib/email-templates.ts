@@ -452,7 +452,7 @@ export function twoFactorDisabled(p: { name: string; byAdmin: boolean }) {
           ? "At your request, our team turned off two-step verification on your dealer portal account. You'll sign in with just your password until you turn it back on."
           : `Two-step verification was turned off for your dealer portal account (${new Date().toUTCString()}).`,
       },
-      { button: { label: "Turn it back on", url: appUrl("/account#two-factor") } },
+      { button: { label: "Turn it back on", url: appUrl("/account?tab=security#two-factor") } },
       { p: "Didn't expect this? Reset your password right away and reply to this email." },
     ],
   });
@@ -481,6 +481,39 @@ export function signInCode(p: { name: string; code: string; minutes: number; set
   });
 }
 
+export function newSignIn(p: { name: string; device: string; where: string; when: string }) {
+  return build({
+    subject: "New sign-in to your dealer portal account",
+    preheader: `${p.device}, ${p.where}`,
+    heading: "New sign-in",
+    blocks: [
+      { p: `Hi ${p.name},` },
+      { p: "Your dealer portal account was just signed in to from a device or network we haven't seen in the last 90 days:" },
+      { details: [["Device", p.device], ["Location", p.where], ["When", p.when]] },
+      { p: "If this was you, there's nothing to do." },
+      { button: { label: "Review sign-in activity", url: appUrl("/account?tab=security#activity") } },
+      { p: "Wasn't you? Change your password right away, sign out all other devices from the same page, and reply to this email." },
+      { note: "You can turn these emails off under Your account → Login & security → Login alerts." },
+    ],
+  });
+}
+
+export function accountLocked(p: { name: string; minutes: number; where: string }) {
+  return build({
+    subject: "Your dealer portal account was locked after failed sign-ins",
+    preheader: `Too many wrong passwords. It unlocks in ${p.minutes} minutes.`,
+    heading: "Account temporarily locked",
+    blocks: [
+      { p: `Hi ${p.name},` },
+      { p: `Someone entered the wrong password for your account too many times (last attempt from ${p.where}), so we've locked sign-ins for ${p.minutes} minutes.` },
+      { p: "If it was you, wait and try again, or use \"Forgot password\" on the sign-in page." },
+      { p: "If it wasn't, someone may be guessing your password. Once you're back in, change it and turn on two-step verification if it isn't on." },
+      { button: { label: "Review sign-in activity", url: appUrl("/account?tab=security#activity") } },
+      { note: "You can turn these emails off under Your account → Login & security → Login alerts." },
+    ],
+  });
+}
+
 export function recoveryCodeUsed(p: { name: string; left: number }) {
   return build({
     subject: "A recovery code was used to sign in",
@@ -490,7 +523,7 @@ export function recoveryCodeUsed(p: { name: string; left: number }) {
       { p: `Hi ${p.name},` },
       { p: `Someone signed in to your dealer portal account with one of your recovery codes (${new Date().toUTCString()}). You have ${p.left} left.` },
       ...(p.left <= 3 ? [{ p: "You're running low. Create a new set on your account page." } as Block] : []),
-      { button: { label: "Manage two-step verification", url: appUrl("/account#two-factor") } },
+      { button: { label: "Manage two-step verification", url: appUrl("/account?tab=security#two-factor") } },
       { p: "Wasn't you? Reset your password right away and reply to this email." },
     ],
   });

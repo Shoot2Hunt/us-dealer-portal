@@ -2,10 +2,10 @@
 
 import { after } from "next/server";
 import { refresh } from "next/cache";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { phoneField } from "@/lib/phone";
-import { db, users, type Address } from "@/lib/db";
+import { db, orders, users, type Address } from "@/lib/db";
 import {
   checkPassword,
   hashPassword,
@@ -321,4 +321,30 @@ export async function updateNotifications(_: AccountState, form: FormData): Prom
   } catch (err) {
     return failure("notification settings", err);
   }
+}
+
+/** Login & security → Login alerts: which security emails to get. */
+export async function updateLoginAlerts(_: AccountState, form: FormData): Promise<AccountState> {
+  const user = await requireSignedIn();
+  try {
+    await db()
+      .update(users)
+      .set({ alertNewSignIn: form.get("alertNewSignIn") === "on", alertLockout: form.get("alertLockout") === "on" })
+      .where(eq(users.id, user.id));
+    refresh();
+    return { ok: true, message: "Login alerts saved." };
+  } catch (err) {
+    return failure("login alerts", err);
+  }
+}
+
+/** Archive one of the dealer's own orders (out of My orders, kept under Archived orders), or restore it. */
+export async function setOrderArchived(form: FormData) {
+  const user = await requireSignedIn();
+  const orderId = String(form.get("orderId") ?? "");
+  if (!z.uuid().safeParse(orderId).success) return;
+  const archive = form.get("archive") === "1";
+  // Own orders only: the user id is part of the match.
+  await db().update(orders).set({ archivedAt: archive ? new Date() : null }).where(and(eq(orders.id, orderId), eq(orders.userId, user.id)));
+  refresh();
 }

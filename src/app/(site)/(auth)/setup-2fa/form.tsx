@@ -24,7 +24,7 @@ export function SetupForm({ method }: { method: "app" | "email" }) {
   const done = !!state?.ok;
 
   useEffect(() => {
-    if (done) router.replace("/account?2fa=enabled#two-factor");
+    if (done) router.replace("/account?tab=security&2fa=enabled#two-factor");
   }, [done, router]);
 
   return (

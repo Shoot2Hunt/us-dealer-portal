@@ -17,7 +17,7 @@ export const metadata = { title: "Set up two-step verification" };
  */
 export default async function SetupTwoFactorPage() {
   const user = await requireSignedIn();
-  if (twoFactorEnabled(user)) redirect("/account#two-factor");
+  if (twoFactorEnabled(user)) redirect("/account?tab=security#two-factor");
 
   const firstName = user.name?.trim().split(/\s+/)[0];
   const appPending = user.totpPendingSecret;

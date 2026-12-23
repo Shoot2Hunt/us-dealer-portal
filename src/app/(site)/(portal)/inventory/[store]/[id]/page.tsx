@@ -10,6 +10,8 @@ import { descriptionExcerpt, sanitizeProductHtml } from "@/lib/sanitize";
 import { categoryLabel } from "../../filters";
 import { ProductView } from "./product-view";
 import { pendingAlerts } from "@/lib/stock-alerts";
+import { DEFAULT_LIST, getSavedState } from "@/lib/saved-items";
+import { SavedListsProvider } from "@/components/saved-lists";
 
 /** One lookup per request, shared by the metadata and the page. */
 /** Don't re-fetch the same product from its store more often than this. */
@@ -49,7 +51,11 @@ export default async function ProductPage({ params, searchParams }: PageProps<"/
   const product = await load(store, id);
   if (!product) notFound();
   // Variations this dealer asked to hear about when they're back in stock.
-  const alerts = await pendingAlerts((await requireUser()).id, product.store, product.productId).catch(() => []);
+  const userId = (await requireUser()).id;
+  const [alerts, saved] = await Promise.all([
+    pendingAlerts(userId, product.store, product.productId).catch(() => []),
+    getSavedState(userId).catch(() => ({ lists: [DEFAULT_LIST], saved: {} })),
+  ]);
 
   const v = Number(Array.isArray(sp.v) ? sp.v[0] : sp.v);
   const initial = product.variants.find((x) => x.variationId === v) ?? product.variants.find((x) => x.inStock) ?? product.variants[0]!;
@@ -71,11 +77,13 @@ export default async function ProductPage({ params, searchParams }: PageProps<"/
         <span className="truncate text-fg" aria-current="page">{product.name}</span>
       </nav>
 
+      <SavedListsProvider initial={saved}>
       <ProductView
         product={{ ...rest, shortDescriptionHtml: sanitizeProductHtml(shortDescription), hasDescription: Boolean(description), descriptionExcerpt: descriptionExcerpt(description) }}
         initialVariantId={initial.id}
         alertVariationIds={alerts}
       />
+      </SavedListsProvider>
 
       <div className={`grid gap-8 ${product.specs.length > 0 ? "lg:grid-cols-[1fr_22rem]" : ""}`}>
           {/* Prominent on purpose: dealers were scrolling past a plain card. */}

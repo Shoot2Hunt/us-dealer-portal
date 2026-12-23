@@ -91,6 +91,10 @@ export const users = pgTable("users", {
   notifyOrders: boolean("notify_orders").notNull().default(true),
   notifyProducts: boolean("notify_products").notNull().default(true),
   notifyPromotions: boolean("notify_promotions").notNull().default(true),
+  /** Account → Login & security → Login alerts: email on a sign-in from a new device or network. */
+  alertNewSignIn: boolean("alert_new_sign_in").notNull().default(true),
+  /** Login alerts: email when the account is locked after too many failed sign-ins. */
+  alertLockout: boolean("alert_lockout").notNull().default(true),
   passwordChangedAt: timestamp("password_changed_at", { withTimezone: true }),
   // --- Two-step verification (authenticator app, TOTP). Secrets are encrypted (src/lib/auth/totp.ts). ---
   /** Set on accounts created since 2FA onboarding: they must set up 2FA (at /setup-2fa) before using the portal. */
@@ -321,6 +325,11 @@ export const orders = pgTable("orders", {
   autoDebitLastAttemptAt: timestamp("auto_debit_last_attempt_at", { withTimezone: true }),
   /** Why the last try failed, shown to admins. Null after a success. */
   autoDebitError: text("auto_debit_error"),
+  /**
+   * The dealer archived it (Account → My orders): out of their Current and All lists, kept under
+   * Archived orders. Only tidies the dealer's view; staff and Billing see it as usual.
+   */
+  archivedAt: timestamp("archived_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -497,9 +506,11 @@ export const accessLog = pgTable(
     email: text("email"),
     ip: text("ip"),
     userAgent: text("user_agent"),
+    /** Two-letter country code from the hosting provider, when available. */
+    country: text("country"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("access_log_created_at").on(t.createdAt)],
+  (t) => [index("access_log_created_at").on(t.createdAt), index("access_log_user").on(t.userId, t.createdAt)],
 );
 
 /**
@@ -523,6 +534,43 @@ export const stockAlerts = pgTable(
     uniqueIndex("stock_alerts_user_item").on(t.userId, t.store, t.productId, t.variationId),
     index("stock_alerts_item").on(t.store, t.productId),
   ],
+);
+
+/** Lists a dealer makes for saved items (Account → Saved items), e.g. "Spring restock". */
+export const savedLists = pgTable(
+  "saved_lists",
+  {
+    id: serial("id").primaryKey(),
+    userId: uuid("user_id").notNull(),
+    name: text("name").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("saved_lists_user").on(t.userId)],
+);
+
+/**
+ * Products a dealer saved (the heart on the inventory and product pages), listed under Account →
+ * Saved items. Keyed by store/product/variation like stock alerts, so a save survives a sync.
+ * An item can be in several lists.
+ */
+export const savedItems = pgTable(
+  "saved_items",
+  {
+    id: serial("id").primaryKey(),
+    userId: uuid("user_id").notNull(),
+    /** A savedLists id, or 0 for the default list ("Saved items"). */
+    listId: integer("list_id").notNull().default(0),
+    store: text("store").notNull(),
+    productId: integer("product_id").notNull(),
+    /** 0 for simple products. */
+    variationId: integer("variation_id").notNull().default(0),
+    /** The dealer's own note on this item ("Add a note"). */
+    note: text("note"),
+    /** The dealer's price when it was saved, for "Price dropped 5% (was $X when added)". */
+    savedPrice: numeric("saved_price", { precision: 12, scale: 2 }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("saved_items_user_list_item").on(t.userId, t.listId, t.store, t.productId, t.variationId)],
 );
 
 /**

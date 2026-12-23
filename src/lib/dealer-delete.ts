@@ -1,6 +1,6 @@
 import "server-only";
 import { and, eq, inArray, isNull } from "drizzle-orm";
-import { db, licenseDocuments, orderLines, orders, payments, stockAlerts, storeCustomers, storeOrders, users } from "@/lib/db";
+import { db, licenseDocuments, orderLines, orders, payments, savedItems, savedLists, stockAlerts, storeCustomers, storeOrders, users } from "@/lib/db";
 
 /** Orders that never went anywhere: deleted along with the dealer. */
 const DEAD_ORDER = new Set<string>(["cancelled", "failed"]);
@@ -47,6 +47,8 @@ export async function deleteDealerAccount(id: string): Promise<number> {
     db().delete(storeCustomers).where(eq(storeCustomers.userId, id)),
     ...byOrder,
     db().delete(stockAlerts).where(eq(stockAlerts.userId, id)),
+    db().delete(savedItems).where(eq(savedItems.userId, id)),
+    db().delete(savedLists).where(eq(savedLists.userId, id)),
     db().delete(licenseDocuments).where(and(eq(licenseDocuments.userId, id), isNull(licenseDocuments.accessRequestId))),
     db().update(licenseDocuments).set({ userId: null }).where(eq(licenseDocuments.userId, id)),
     db().delete(users).where(and(eq(users.id, id), eq(users.role, "dealer"))),

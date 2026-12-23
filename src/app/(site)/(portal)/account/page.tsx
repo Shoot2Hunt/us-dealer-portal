@@ -1,212 +1,282 @@
+import Link from "next/link";
 import QRCode from "qrcode";
-import { requireSignedIn, twoFactorEnabled, twoFactorSetupRequired } from "@/lib/auth/session";
+import { MIN_PASSWORD_LENGTH, requireSignedIn, twoFactorEnabled, twoFactorSetupRequired } from "@/lib/auth/session";
 import { roleLabel } from "@/lib/auth/roles";
 import { decryptSecret, otpauthUri } from "@/lib/auth/totp";
 import { getSiteSettings } from "@/sanity/content";
 import { getTierStatus } from "@/lib/tiers";
 import { TierProgress } from "@/components/tier-progress";
 import type { User } from "@/lib/db";
-import { getPaymentSettings } from "@/lib/portal-data";
+import { getPaymentSettings, getSecuritySettings } from "@/lib/portal-data";
 import { BUSINESS_TZ, getTermsStatus, type TermsStatus } from "@/lib/invoices";
 import { usd } from "@/lib/money";
 import {
   AUTO_DEBIT_METHODS, debitDaysAfterShip, hasSignedNet30, isAutoDebitMethod, NET30_AGREEMENT_PATH, NET30_AGREEMENT_READY, NET30_DAYS, SHIP_DATE_DEBIT_TERMS, termsLabel,
 } from "@/lib/payment-terms";
 import { SavedMethodPanel } from "@/components/saved-method-panel";
-import { LicenseRenewalForm, NotificationsForm, PasswordForm, ProfileForm, SignOutEverywhereButton, TwoFactorPanel } from "./forms";
+import { logout } from "@/app/(site)/(auth)/actions";
+import { LicenseRenewalForm, NotificationsForm, ProfileForm, TwoFactorPanel } from "./forms";
+import { AccountOrders, type OrdersView } from "./account-orders";
+import { OldAnchorRedirect } from "./old-anchor-redirect";
+import { SavedItems } from "./saved-items";
+import { SecuritySection } from "./security-section";
+import { recentActivity } from "@/lib/access-log";
+import { headers } from "next/headers";
 
 export const metadata = { title: "Your account" };
 
 const fmtDate = (d: Date | string | null | undefined) =>
   d ? new Date(d).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" }) : null;
 
+type Tab = "orders" | "profile" | "security" | "payments" | "archived" | "saved" | "notifications";
+const TABS: { id: Tab; label: string; icon: string; dealerOnly?: boolean }[] = [
+  { id: "orders", label: "My orders", icon: "icon-[lucide--truck]", dealerOnly: true },
+  { id: "profile", label: "Profile & address", icon: "icon-[lucide--map-pin]" },
+  { id: "security", label: "Login & security", icon: "icon-[lucide--lock]" },
+  { id: "payments", label: "Payments", icon: "icon-[lucide--credit-card]" },
+  { id: "archived", label: "Archived orders", icon: "icon-[lucide--archive]", dealerOnly: true },
+  { id: "saved", label: "Saved items", icon: "icon-[lucide--heart]" },
+  { id: "notifications", label: "Notifications", icon: "icon-[lucide--bell]" },
+];
+
+/** The icon tile in the sidebar: a small rounded square, accent icon. */
+function Tile({ icon }: { icon: string }) {
+  return (
+    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-line bg-surface text-accent shadow-xs">
+      <span className={`${icon} h-4.5 w-4.5`} aria-hidden="true" />
+    </span>
+  );
+}
+
+const navItem =
+  "flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-fg transition-colors hover:bg-panel aria-[current=page]:bg-accent-soft aria-[current=page]:font-medium aria-[current=page]:text-accent-dark";
+
+/**
+ * Your account: a sidebar of sections (orders, profile, security, payments, notifications) and
+ * the chosen one on the right, picked by ?tab= so each section has its own link.
+ */
 export default async function AccountPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await requireSignedIn();
+  const sp = await searchParams;
   // Arriving from the first-sign-in setup screen.
-  const justEnabled = (await searchParams)["2fa"] === "enabled" && twoFactorEnabled(user);
+  const justEnabled = sp["2fa"] === "enabled" && twoFactorEnabled(user);
   const isDealer = user.role === "dealer";
-  const [s, tier, mustSetUp2fa, terms] = await Promise.all([
-    getSiteSettings(),
-    isDealer ? getTierStatus(user.id) : null,
-    twoFactorSetupRequired(user),
-    isDealer ? getPaymentSettings().then((p) => getTermsStatus(user, p.enableTerms)) : null,
+  const [s, mustSetUp2fa] = await Promise.all([getSiteSettings(), twoFactorSetupRequired(user)]);
+
+  const tabs = TABS.filter((t) => !t.dealerOnly || isDealer);
+  const asked = tabs.find((t) => t.id === sp.tab)?.id;
+  // 2FA to set up (or just set up): straight to Login & security. Otherwise dealers start on their orders.
+  const tab: Tab = asked ?? (mustSetUp2fa || justEnabled ? "security" : isDealer ? "orders" : "profile");
+  const view: OrdersView = sp.view === "unpaid" || sp.view === "all" ? sp.view : "current";
+
+  // Only what the open section needs.
+  const [tier, terms] = await Promise.all([
+    isDealer && tab === "profile" ? getTierStatus(user.id) : null,
+    isDealer && (tab === "payments" || tab === "orders") ? getPaymentSettings().then((p) => getTermsStatus(user, p.enableTerms)) : null,
   ]);
+
+  // Login & security: this account's recent sign-in activity, and this browser, to mark "This device".
+  const [activity, h] = tab === "security" ? await Promise.all([recentActivity(user.id).catch(() => []), headers()]) : [[], null];
+  const current = h ? { ip: h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip") || null, userAgent: h.get("user-agent") } : null;
+
+  // The password rules from Studio → Security, for the strength meter (same rules the server checks).
+  const passwordPolicy =
+    tab === "security"
+      ? await getSecuritySettings().then((p) => ({ min: Math.max(MIN_PASSWORD_LENGTH, p.passwordMinLength), blockCommon: p.blockCommonPasswords, email: user.email }))
+      : null;
 
   const byEmail = user.twoFactorMethod === "email";
   // While setting up 2FA with an app (or switching to one from email), show the QR code for the pending secret.
   let setup: { qr: string; secret: string } | null = null;
-  if ((!twoFactorEnabled(user) || byEmail) && user.totpPendingSecret) {
+  if (tab === "security" && (!twoFactorEnabled(user) || byEmail) && user.totpPendingSecret) {
     const secret = decryptSecret(user.totpPendingSecret);
     const uri = otpauthUri(secret, user.email, s.portalName ?? "Dealer Portal");
     setup = { qr: await QRCode.toDataURL(uri, { margin: 1, width: 220 }), secret: secret.match(/.{1,4}/g)!.join(" ") };
   }
 
-  const sections = [
-    ["profile", "Profile"],
-    ...(isDealer ? ([["payment-terms", "Payment terms"]] as const) : []),
-    ["payment-method", "Saved card"],
-    ["notifications", "Notifications"],
-    ["password", "Password"],
-    ["two-factor", "Two-step verification"],
-    ["sessions", "Signed-in devices"],
-  ] as const;
-
   return (
-    <div className="grid gap-8 lg:grid-cols-[200px_1fr]">
-      <aside className="lg:sticky lg:top-24 lg:self-start">
-        <h1 className="text-2xl font-semibold tracking-tight">Your account</h1>
-        <nav className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-sm lg:flex-col">
-          {sections.map(([id, label]) => (
-            <a key={id} href={`#${id}`} className="text-muted hover:text-accent">{label}</a>
-          ))}
-        </nav>
-      </aside>
+    <div className="space-y-8">
+      {/* Old links (emails, bookmarks) to #two-factor and the like open the right section. */}
+      <OldAnchorRedirect hasTab={Boolean(asked)} />
+      <div>
+        <h1 className="text-3xl font-semibold tracking-tight">Your Account</h1>
+        <p className="mt-1 text-muted">
+          {user.name}, Email: {user.email}
+        </p>
+      </div>
 
-      <div className="max-w-3xl space-y-8">
-        {justEnabled && (
-          <div role="status" className="flex items-start gap-3 rounded-lg border border-green-300 bg-green-50 px-4 py-3 text-sm text-green-900">
-            <span className="icon-[lucide--shield-check] mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
-            <div>
-              <p className="font-semibold">Two-step verification is set up</p>
-              <p className="mt-0.5">
-                {byEmail
-                  ? <>From now on we&apos;ll email you a code each time you sign in. You&apos;re ready to go.</>
-                  : <>From now on you&apos;ll enter a code from your authenticator app when you sign in. Save your recovery codes below,
-                    then you&apos;re ready to go.</>}
-              </p>
-              <a href={isDealer ? "/inventory" : "/admin"} className="btn-accent mt-3 inline-flex text-sm">
-                <span className="icon-[lucide--arrow-right] h-4 w-4" aria-hidden="true" /> Go to the portal
-              </a>
-            </div>
+      <div className="grid gap-8 lg:grid-cols-[250px_minmax(0,1fr)]">
+        <aside className="lg:sticky lg:top-24 lg:self-start">
+          <nav aria-label="Your account" className="grid gap-1 text-[15px] sm:grid-cols-2 lg:grid-cols-1">
+            {tabs.map((t) => (
+              <Link key={t.id} href={`/account?tab=${t.id}`} aria-current={tab === t.id ? "page" : undefined} className={navItem}>
+                <Tile icon={t.icon} /> {t.label}
+              </Link>
+            ))}
+          </nav>
+          <div className="mt-4 grid gap-1 border-t border-line pt-4 text-[15px] sm:grid-cols-2 lg:grid-cols-1">
+            <Link href="/contact" className={navItem}>
+              <Tile icon="icon-[lucide--message-circle-more]" /> Customer support
+            </Link>
+            <form action={logout}>
+              <button className={`${navItem} text-left`}>
+                <Tile icon="icon-[lucide--log-out]" /> Log out
+              </button>
+            </form>
           </div>
-        )}
-        {mustSetUp2fa && (
-          <div role="alert" className="flex items-start gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-            <span className="icon-[lucide--shield-alert] mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
-            <div>
-              <p className="font-semibold">Two-step verification is required</p>
-              <p className="mt-0.5">
-                Your organization requires two-step verification for {isDealer ? "dealer" : "admin"} accounts. Until it&apos;s on, the
-                rest of the portal sends you back here. It takes about a minute: get codes by email, or use an authenticator app
-                (Google Authenticator, Microsoft Authenticator, 1Password…).
-              </p>
-              <a href="/setup-2fa" className="btn-accent mt-3 inline-flex text-sm">
-                <span className="icon-[lucide--shield-check] h-4 w-4" aria-hidden="true" /> Set it up now
-              </a>
-            </div>
-          </div>
-        )}
-        {terms?.approved && (
-          <div
-            role="status"
-            className={`flex items-start gap-3 rounded-lg border px-4 py-3 text-sm ${terms.available ? "border-green-300 bg-green-50 text-green-900" : "border-amber-300 bg-amber-50 text-amber-900"}`}
-          >
-            <span className="icon-[lucide--calendar-check] mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
-            <div>
-              <p className="font-semibold">You&apos;re on {termsLabel(terms.days)} payment terms</p>
-              <p className="mt-0.5">
-                {terms.available
-                  ? <>Choose {termsLabel(terms.days)} at checkout. Each shipment is auto-debited {debitDaysAfterShip(terms.days)} days after its ship date.</>
-                  : <>{terms.reason} <a href="/billing" className="font-medium underline">Go to Billing</a></>}
-              </p>
-              <a href="#payment-terms" className="mt-1 inline-block font-medium underline">See your payment terms</a>
-            </div>
-          </div>
-        )}
-        <section id="profile" className="scroll-mt-24 space-y-4">
-          <h2 className="text-lg font-semibold">Profile</h2>
-          <div className="card grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
-            {/* First and last name, as saved by the form below. */}
-            <Fact label="Name" value={user.name} />
-            <Fact label="Email" value={user.email} />
-            <Fact label="Account" value={roleLabel(user.role)} />
-            {isDealer && (
-              <>
-                <Fact label="FFL" value={user.fflNumber && `${user.fflNumber}${user.fflExpires ? ` · expires ${fmtDate(user.fflExpires)}` : ""}`} />
-                <Fact
-                  label="SOT"
-                  value={user.sotVerified ? `Verified${user.sotExpires ? ` · expires ${fmtDate(user.sotExpires)}` : ""}` : user.sotExpires ? `Being checked · expires ${fmtDate(user.sotExpires)}` : "Not on file"}
-                />
-                <LicenseRenewalForm hasSot={Boolean(user.sotExpires || user.sotVerified)} />
-              </>
-            )}
-            <p className="text-xs text-muted sm:col-span-2">
-              To change your email{isDealer && " or license number"}, contact us{s.supportEmail && ` at ${s.supportEmail}`}.
-            </p>
-          </div>
-          {tier && <TierProgress status={tier} />}
-          <ProfileForm name={user.name} phone={user.phone ?? ""} address={user.shippingAddress ?? null} />
-        </section>
+        </aside>
 
-        {isDealer && terms && (
-          <section id="payment-terms" className="scroll-mt-24 space-y-4">
-            <h2 className="text-lg font-semibold">Payment terms</h2>
-            <PaymentTermsCard user={user} terms={terms} supportEmail={s.supportEmail ?? null} />
-          </section>
-        )}
-
-        {/* Every account, admins included (an admin can order too). */}
-        <section id="payment-method" className="scroll-mt-24 space-y-4">
-          <div>
-            <h2 className="text-lg font-semibold">Saved card</h2>
-            <p className="text-sm text-muted">Save the card (or bank account) we charge for your orders, or replace the one on file.</p>
-          </div>
-          {mustSetUp2fa ? (
-            // The payment API needs a fully set-up account, so the form would only fail.
-            <p className="card text-sm text-muted">Set up two-step verification first, then you can save a card here.</p>
-          ) : (
-            <SavedMethodPanel user={user} />
+        {/* Saved items has its own list column, so it gets more room. */}
+        <div className={`min-w-0 space-y-6 ${tab === "saved" ? "max-w-6xl" : "max-w-4xl"}`}>
+          {justEnabled && (
+            <div role="status" className="flex items-start gap-3 rounded-lg border border-green-300 bg-green-50 px-4 py-3 text-sm text-green-900">
+              <span className="icon-[lucide--shield-check] mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+              <div>
+                <p className="font-semibold">Two-step verification is set up</p>
+                <p className="mt-0.5">
+                  {byEmail
+                    ? <>From now on we&apos;ll email you a code each time you sign in. You&apos;re ready to go.</>
+                    : <>From now on you&apos;ll enter a code from your authenticator app when you sign in. Save your recovery codes below,
+                      then you&apos;re ready to go.</>}
+                </p>
+                <a href={isDealer ? "/inventory" : "/admin"} className="btn-accent mt-3 inline-flex text-sm">
+                  <span className="icon-[lucide--arrow-right] h-4 w-4" aria-hidden="true" /> Go to the portal
+                </a>
+              </div>
+            </div>
           )}
-        </section>
+          {mustSetUp2fa && (
+            <div role="alert" className="flex items-start gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+              <span className="icon-[lucide--shield-alert] mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+              <div>
+                <p className="font-semibold">Two-step verification is required</p>
+                <p className="mt-0.5">
+                  Your organization requires two-step verification for {isDealer ? "dealer" : "admin"} accounts. Until it&apos;s on, the
+                  rest of the portal sends you back here. It takes about a minute: get codes by email, or use an authenticator app
+                  (Google Authenticator, Microsoft Authenticator, 1Password…).
+                </p>
+                <a href="/setup-2fa" className="btn-accent mt-3 inline-flex text-sm">
+                  <span className="icon-[lucide--shield-check] h-4 w-4" aria-hidden="true" /> Set it up now
+                </a>
+              </div>
+            </div>
+          )}
 
-        <section id="notifications" className="scroll-mt-24 space-y-4">
-          <div>
-            <h2 className="text-lg font-semibold">Notifications</h2>
-            <p className="text-sm text-muted">Choose which emails we send to {user.email}. Changes save as soon as you flip a switch.</p>
-          </div>
-          <NotificationsForm prefs={{ notifyOrders: user.notifyOrders, notifyProducts: user.notifyProducts, notifyPromotions: user.notifyPromotions }} />
-        </section>
+          {tab === "orders" && (
+            <>
+              {terms?.approved && !terms.available && terms.reason && (
+                <p className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                  <span className="icon-[lucide--calendar-x] mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{terms.reason} <Link href="/billing" className="font-medium underline">Go to Billing</Link></span>
+                </p>
+              )}
+              <AccountOrders user={user} view={view} />
+            </>
+          )}
 
-        <section id="password" className="scroll-mt-24 space-y-4">
-          <div>
-            <h2 className="text-lg font-semibold">Password</h2>
-            <p className="text-sm text-muted">
-              {user.passwordChangedAt ? `Last changed ${fmtDate(user.passwordChangedAt)}.` : "Use at least 10 characters."} Changing it signs you out on other devices.
-            </p>
-          </div>
-          <PasswordForm />
-        </section>
+          {tab === "archived" && (
+            <section className="space-y-4">
+              <div>
+                <h2 className="text-xl font-semibold">Archived orders</h2>
+                <p className="text-sm text-muted">Orders you archived from My orders. Restore one to move it back.</p>
+              </div>
+              <AccountOrders user={user} view="archived" />
+            </section>
+          )}
 
-        <section id="two-factor" className="scroll-mt-24 space-y-4">
-          <div>
-            <h2 className="text-lg font-semibold">Two-step verification</h2>
-            <p className="text-sm text-muted">
-              Ask for a code when you sign in, emailed to you or from an authenticator app (Google Authenticator, Microsoft
-              Authenticator, 1Password, Authy…), so a stolen password alone can&apos;t get into your account.
-            </p>
-          </div>
-          <TwoFactorPanel
-            enabled={twoFactorEnabled(user)}
-            method={byEmail ? "email" : "app"}
-            emailPending={byEmail && !twoFactorEnabled(user)}
-            email={user.email}
-            enabledOn={fmtDate(user.totpEnabledAt)}
-            codesLeft={user.recoveryCodeHashes?.length ?? 0}
-            setup={setup}
-          />
-        </section>
+          {tab === "saved" && (
+            <section className="space-y-4">
+              <div>
+                <h2 className="text-xl font-semibold">Saved items</h2>
+                <p className="text-sm text-muted">Products you saved with the heart, at your current prices.</p>
+              </div>
+              <SavedItems user={user} listParam={typeof sp.list === "string" ? sp.list : undefined} />
+            </section>
+          )}
 
-        <section id="sessions" className="scroll-mt-24 space-y-4">
-          <div>
-            <h2 className="text-lg font-semibold">Signed-in devices</h2>
-            <p className="text-sm text-muted">
-              Signed in on a shared or lost computer? Sign out everywhere else. You&apos;ll stay signed in here.
-            </p>
-          </div>
-          <div className="card">
-            <SignOutEverywhereButton />
-          </div>
-        </section>
+          {tab === "profile" && (
+            <section id="profile" className="space-y-4">
+              <h2 className="text-xl font-semibold">Profile &amp; address</h2>
+              <div className="card grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
+                {/* First and last name, as saved by the form below. */}
+                <Fact label="Name" value={user.name} />
+                <Fact label="Email" value={user.email} />
+                <Fact label="Account" value={roleLabel(user.role)} />
+                {isDealer && (
+                  <>
+                    <Fact label="FFL" value={user.fflNumber && `${user.fflNumber}${user.fflExpires ? ` · expires ${fmtDate(user.fflExpires)}` : ""}`} />
+                    <Fact
+                      label="SOT"
+                      value={user.sotVerified ? `Verified${user.sotExpires ? ` · expires ${fmtDate(user.sotExpires)}` : ""}` : user.sotExpires ? `Being checked · expires ${fmtDate(user.sotExpires)}` : "Not on file"}
+                    />
+                    <LicenseRenewalForm hasSot={Boolean(user.sotExpires || user.sotVerified)} />
+                  </>
+                )}
+                <p className="text-xs text-muted sm:col-span-2">
+                  To change your email{isDealer && " or license number"}, contact us{s.supportEmail && ` at ${s.supportEmail}`}.
+                </p>
+              </div>
+              {tier && <TierProgress status={tier} />}
+              <ProfileForm name={user.name} phone={user.phone ?? ""} address={user.shippingAddress ?? null} />
+            </section>
+          )}
+
+          {tab === "security" && (
+            <SecuritySection
+              user={user}
+              activity={activity}
+              current={current}
+              supportEmail={s.supportEmail ?? null}
+              passwordPolicy={passwordPolicy!}
+              twoFactor={
+                <TwoFactorPanel
+                  enabled={twoFactorEnabled(user)}
+                  method={byEmail ? "email" : "app"}
+                  emailPending={byEmail && !twoFactorEnabled(user)}
+                  email={user.email}
+                  enabledOn={fmtDate(user.totpEnabledAt)}
+                  codesLeft={user.recoveryCodeHashes?.length ?? 0}
+                  setup={setup}
+                />
+              }
+            />
+          )}
+
+          {tab === "payments" && (
+            <>
+              {/* Every account, admins included (an admin can order too). */}
+              <section id="payment-method" className="scroll-mt-24 space-y-4">
+                <div>
+                  <h2 className="text-xl font-semibold">Saved card</h2>
+                  <p className="text-sm text-muted">Save the card (or bank account) we charge for your orders, or replace the one on file. You can pay with it at checkout.</p>
+                </div>
+                {mustSetUp2fa ? (
+                  // The payment API needs a fully set-up account, so the form would only fail.
+                  <p className="card text-sm text-muted">Set up two-step verification first, then you can save a card here.</p>
+                ) : (
+                  <SavedMethodPanel user={user} />
+                )}
+              </section>
+
+              {isDealer && terms && (
+                <section id="payment-terms" className="scroll-mt-24 space-y-4">
+                  <h2 className="text-xl font-semibold">Payment terms</h2>
+                  <PaymentTermsCard user={user} terms={terms} supportEmail={s.supportEmail ?? null} />
+                </section>
+              )}
+            </>
+          )}
+
+          {tab === "notifications" && (
+            <section id="notifications" className="space-y-4">
+              <div>
+                <h2 className="text-xl font-semibold">Notifications</h2>
+                <p className="text-sm text-muted">Choose which emails we send to {user.email}. Changes save as soon as you flip a switch.</p>
+              </div>
+              <NotificationsForm prefs={{ notifyOrders: user.notifyOrders, notifyProducts: user.notifyProducts, notifyPromotions: user.notifyPromotions }} />
+            </section>
+          )}
+        </div>
       </div>
     </div>
   );

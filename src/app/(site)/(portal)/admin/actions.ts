@@ -288,7 +288,7 @@ export async function approveNet30(form: FormData) {
   const woo = await syncWooNet30Role({ ...dealer, paymentTermsDays: NET30_DAYS });
 
   const limitText = creditLimit ? `$${Number(creditLimit).toLocaleString("en-US", { minimumFractionDigits: 2 })}` : null;
-  const sent = await sendEmail({ to: dealer.email, kind: "net30.approved", ...(await net30Approved({ name: dealer.name, creditLimit: limitText, url: appUrl("/account#payment-terms") })) });
+  const sent = await sendEmail({ to: dealer.email, kind: "net30.approved", ...(await net30Approved({ name: dealer.name, creditLimit: limitText, url: appUrl("/account?tab=payments#payment-terms") })) });
   const { enableTerms } = await getPaymentSettings();
   dealersNotice(
     `${label} is approved for Net ${NET30_DAYS}${limitText ? ` with a ${limitText} credit limit` : ""}.${sent.ok ? " We emailed them." : " The email to them failed: see the Email log."}${enableTerms ? "" : " Note: ordering on terms is turned off in payment settings, so they won't see it at checkout until it's on."}${woo.ok ? "" : ` ${woo.message}`}`,
