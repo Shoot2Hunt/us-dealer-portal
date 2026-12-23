@@ -1,18 +1,16 @@
 "use client";
 
 import { useActionState } from "react";
-import Link from "next/link";
 import { subscribeNewsletter } from "@/lib/newsletter-actions";
 
-/** The footer's email box: subscribes the signed-in account to promotions (src/lib/newsletter-actions.ts). */
-export function NewsletterForm({ email, subscribed }: { email: string | null; subscribed: boolean }) {
+/** The footer's email box: adds the email to the Mailchimp list (src/lib/newsletter-actions.ts). */
+export function NewsletterForm({ email }: { email: string | null }) {
   const [state, action, pending] = useActionState(subscribeNewsletter, undefined);
-  if (subscribed || state?.ok) {
+  if (state?.ok) {
     return (
-      <p className="font-nav text-xs text-white/70" role="status">
+      <p className="max-w-md font-nav text-xs text-white/70" role="status">
         <span className="icon-[lucide--circle-check] mr-1.5 h-4 w-4 align-[-3px] text-accent" aria-hidden="true" />
-        You&apos;re subscribed.{" "}
-        <Link href="/account?tab=notifications" className="text-white underline-offset-2 hover:underline">Manage</Link>
+        {state.message}
       </p>
     );
   }
@@ -23,6 +21,7 @@ export function NewsletterForm({ email, subscribed }: { email: string | null; su
         <input
           id="newsletter-email"
           name="email"
+          autoComplete="email"
           type="email"
           required
           defaultValue={email ?? ""}

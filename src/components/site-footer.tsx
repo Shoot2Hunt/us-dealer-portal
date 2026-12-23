@@ -52,7 +52,7 @@ export async function SiteFooter() {
             <h2 className={`${CONDENSED} text-2xl tracking-wide`}>Never miss a drop</h2>
             <p className="font-nav text-xs text-white/70">New releases, restocks, and dealer offers, straight to your inbox.</p>
           </div>
-          <NewsletterForm email={user?.email ?? null} subscribed={Boolean(user?.notifyPromotions)} />
+          <NewsletterForm email={user?.email ?? null} />
         </div>
       </div>
 
