@@ -144,15 +144,7 @@ export function SecuritySection({
             title="Password"
             text={user.passwordChangedAt ? `Last changed ${ago(user.passwordChangedAt)}. Changing it signs you out on other devices.` : "At least 10 characters. Changing it signs you out on other devices."}
           />
-          <details className="group">
-            <summary className="btn-ghost inline-flex cursor-pointer list-none text-sm">
-              Change password
-              <span className="icon-[lucide--chevron-down] h-4 w-4 transition-transform group-open:rotate-180" aria-hidden="true" />
-            </summary>
-            <div className="mt-4">
-              <PasswordForm bare policy={passwordPolicy} />
-            </div>
-          </details>
+          <PasswordForm bare policy={passwordPolicy} />
         </section>
       </div>
 

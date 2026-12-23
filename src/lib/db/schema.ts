@@ -90,7 +90,12 @@ export const users = pgTable("users", {
   /** Email preferences (Account → Notifications). Security and payment emails always go out. */
   notifyOrders: boolean("notify_orders").notNull().default(true),
   notifyProducts: boolean("notify_products").notNull().default(true),
-  notifyPromotions: boolean("notify_promotions").notNull().default(true),
+  /** "Your order shipped" emails, sent when a brand marks its part Completed in WooCommerce. */
+  notifyShipping: boolean("notify_shipping").notNull().default(true),
+  /** Portal announcements: new features, tips and maintenance notices (Admin → Email dealers). */
+  notifyAnnouncements: boolean("notify_announcements").notNull().default(true),
+  /** Marketing (newsletters, offers, sales): opt-in, so off for new accounts. */
+  notifyPromotions: boolean("notify_promotions").notNull().default(false),
   /** Account → Login & security → Login alerts: email on a sign-in from a new device or network. */
   alertNewSignIn: boolean("alert_new_sign_in").notNull().default(true),
   /** Login alerts: email when the account is locked after too many failed sign-ins. */

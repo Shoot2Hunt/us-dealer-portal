@@ -1,11 +1,12 @@
 import "server-only";
 import { and, eq, inArray } from "drizzle-orm";
-import { db, orders, payments, storeOrders } from "@/lib/db";
+import { db, orders, payments, storeOrders, users } from "@/lib/db";
 import { getTransactionStatus, merchantByKey, voidTransaction } from "@/lib/authnet";
 import { setWooOrderStatus } from "@/lib/woo/orders";
 import { isStoreKey, storeName } from "@/lib/woo/stores";
 import { usd } from "@/lib/money";
 import { adminNotifyEmails, appUrl, sendEmail } from "@/lib/email";
+import { orderShipped } from "@/lib/email-templates";
 
 /** Payments where money was taken (or is being taken) through Authorize.net. */
 const LIVE = ["authorized", "captured", "pending_settlement"] as const;
@@ -116,6 +117,8 @@ export async function cancelIfAllStoresCancelled(orderId: string) {
  *     Card/ACH money isn't touched: the admins are emailed to void or refund it.
  *   - Reopened in WooCommerce after the portal order was cancelled: its payments were already
  *     voided, so it isn't reopened automatically; the admins are emailed to sort it out.
+ *   - Completed (shipped): the dealer gets a "your order shipped" email with tracking, unless
+ *     they turned shipping emails off (Account → Notifications).
  * Shipped (Completed) and the other statuses show per brand on the order, and as Shipped or
  * Partly shipped on the order lists (fulfilmentStatus in src/components/status.tsx).
  */
@@ -147,6 +150,11 @@ export async function applyWooStatus(orderId: string, storeKey: string, wooOrder
     return;
   }
 
+  if (after === "completed" && !["cancelled", "failed"].includes(order.status)) {
+    await emailShipped(order, storeKey, brand);
+    return;
+  }
+
   if (before && WOO_DONE.has(before) && ["cancelled", "failed"].includes(order.status)) {
     await sendEmail({
       kind: "order.woo_reopened",
@@ -159,4 +167,24 @@ export async function applyWooStatus(orderId: string, storeKey: string, wooOrder
       ].join("\n\n"),
     });
   }
+}
+
+/** "Your order shipped", once per brand: only on the change to Completed, which applyWooStatus sees once. */
+async function emailShipped(order: typeof orders.$inferSelect, storeKey: string, brand: string) {
+  const [dealer] = await db().select().from(users).where(eq(users.id, order.userId));
+  if (!dealer || !dealer.notifyShipping || dealer.status !== "active") return;
+  const sos = await db().select().from(storeOrders).where(eq(storeOrders.orderId, order.id));
+  const mine = sos.find((s) => s.store === storeKey);
+  await sendEmail({
+    kind: "order.shipped",
+    to: dealer.email,
+    ...(await orderShipped({
+      name: dealer.name,
+      number: order.number,
+      brandName: brand,
+      tracking: mine?.tracking ?? null,
+      multiBrand: sos.length > 1,
+      url: appUrl(`/orders/${order.id}`),
+    })),
+  });
 }

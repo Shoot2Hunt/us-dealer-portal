@@ -480,58 +480,105 @@ export function LoginAlertsForm({ prefs }: { prefs: LoginAlertPrefs }) {
 
 // --- Notifications ---
 
-const NOTIFICATION_OPTIONS = [
+export type NotificationPrefs = Record<"alertNewSignIn" | "alertLockout" | "notifyOrders" | "notifyShipping" | "notifyProducts" | "notifyAnnouncements" | "notifyPromotions", boolean>;
+
+/** One email in a category: a switch (`pref`), or always sent (no `pref`). */
+type NotificationItem = { title: string; description: string; pref?: keyof NotificationPrefs };
+
+const NOTIFICATION_GROUPS: { title: string; icon: string; description: string; badge?: string; items: NotificationItem[] }[] = [
   {
-    name: "notifyOrders",
-    icon: "icon-[lucide--package-check]",
-    title: "Order notifications",
-    description: "A confirmation email when you place an order, with its total and any invoice due date.",
+    title: "Account & security",
+    icon: "icon-[lucide--shield-check]",
+    description: "Keeps your account safe. Most of these can't be turned off.",
+    badge: "Mostly required",
+    items: [
+      { title: "Password changes and resets", description: "Reset links, and a heads-up whenever your password changes." },
+      { title: "Two-step verification", description: "Sign-in codes, and when 2FA is turned on or off or a recovery code is used." },
+      { title: "Email address changes", description: "Sent to both your old and new address." },
+      { title: "Privacy policy and terms updates", description: "When our privacy policy or dealer terms change." },
+      { title: "New sign-in alerts", description: "A device or network we haven't seen in 90 days signs in to your account.", pref: "alertNewSignIn" },
+      { title: "Account locked", description: "Too many wrong passwords locked your account for a while.", pref: "alertLockout" },
+    ],
   },
   {
-    name: "notifyProducts",
-    icon: "icon-[lucide--bell-ring]",
-    title: "Product notifications",
-    description: "\"Back in stock\" emails for items you've asked us to watch with Notify me.",
+    title: "Orders & billing",
+    icon: "icon-[lucide--receipt-text]",
+    description: "Receipts, invoices and where your orders are.",
+    items: [
+      { title: "Receipts, invoices and payment problems", description: "Payment receipts, invoices due, auto-debits and declined payments." },
+      { title: "Order approvals", description: "When an order is approved or not approved." },
+      { title: "Account and terms", description: "Net 30 decisions and license renewals." },
+      { title: "Order confirmations", description: "When you place an order, with its total and any invoice due date.", pref: "notifyOrders" },
+      { title: "Shipping updates", description: "When each brand ships its part of your order, with tracking.", pref: "notifyShipping" },
+    ],
   },
   {
-    name: "notifyPromotions",
+    title: "Products & announcements",
+    icon: "icon-[lucide--megaphone]",
+    description: "What's new in the portal and on the shelves.",
+    items: [
+      { title: "Back in stock", description: "Items you asked us to watch with Notify me.", pref: "notifyProducts" },
+      { title: "Portal announcements", description: "New features, tips and how-tos, and planned maintenance.", pref: "notifyAnnouncements" },
+    ],
+  },
+  {
+    title: "Marketing & promotions",
     icon: "icon-[lucide--badge-percent]",
-    title: "Promotions",
-    description: "Sales, promotions and special dealer pricing.",
+    description: "Only if you opt in.",
+    badge: "Opt-in",
+    items: [{ title: "Offers and newsletters", description: "Special dealer pricing, seasonal sales and our newsletter.", pref: "notifyPromotions" }],
   },
-] as const;
+];
 
-export type NotificationPrefs = Record<(typeof NOTIFICATION_OPTIONS)[number]["name"], boolean>;
-
-/** On/off switches for the optional emails. Saves when a switch is flipped. */
+/** Every email the portal sends, by category: switches for the optional ones, saved when flipped. */
 export function NotificationsForm({ prefs }: { prefs: NotificationPrefs }) {
   const [state, action] = useActionState(updateNotifications, undefined);
   return (
-    <form action={action} className="card space-y-1 text-sm">
-      <ul className="divide-y divide-line">
-        {NOTIFICATION_OPTIONS.map((o) => (
-          <li key={o.name}>
-            <label className="flex cursor-pointer items-start gap-3 py-3">
-              <span className={`${o.icon} mt-0.5 h-5 w-5 shrink-0 text-accent`} aria-hidden="true" />
-              <span className="min-w-0 flex-1">
-                <span className="block font-medium">{o.title}</span>
-                <span className="block text-xs text-muted">{o.description}</span>
-              </span>
-              {/* A switch: a styled checkbox, so it works with the form and keyboard as-is. */}
-              <input
-                type="checkbox"
-                name={o.name}
-                defaultChecked={prefs[o.name]}
-                onChange={(e) => e.currentTarget.form?.requestSubmit()}
-                className="relative mt-0.5 h-6 w-11 shrink-0 cursor-pointer appearance-none rounded-full bg-line transition-colors before:absolute before:left-0.5 before:top-0.5 before:h-5 before:w-5 before:rounded-full before:bg-white before:shadow before:transition-transform checked:bg-accent checked:before:translate-x-5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-              />
-            </label>
-          </li>
-        ))}
-      </ul>
-      <p className="border-t border-line pt-3 text-xs text-muted">
-        Security emails (password changes, sign-in codes) and payment emails (receipts, invoices, payment problems) are always sent.
-      </p>
+    <form action={action} className="space-y-4 text-sm">
+      {NOTIFICATION_GROUPS.map((g, i) => (
+        <section key={g.title} className="card space-y-1" aria-labelledby={`notify-${i}`}>
+          <div className="flex items-start gap-3 border-b border-line pb-3">
+            <span className={`${g.icon} mt-0.5 h-5 w-5 shrink-0 text-accent`} aria-hidden="true" />
+            <div className="min-w-0 flex-1">
+              <h2 id={`notify-${i}`} className="font-semibold">{g.title}</h2>
+              <p className="text-xs text-muted">{g.description}</p>
+            </div>
+            {g.badge && <span className="shrink-0 rounded-full border border-line px-2 py-0.5 text-xs text-muted">{g.badge}</span>}
+          </div>
+          <ul className="divide-y divide-line">
+            {g.items.map((o) => (
+              <li key={o.title}>
+                {o.pref ? (
+                  <label className="flex cursor-pointer items-start gap-3 py-3">
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-medium">{o.title}</span>
+                      <span className="block text-xs text-muted">{o.description}</span>
+                    </span>
+                    {/* A switch: a styled checkbox, so it works with the form and keyboard as-is. */}
+                    <input
+                      type="checkbox"
+                      name={o.pref}
+                      defaultChecked={prefs[o.pref]}
+                      onChange={(e) => e.currentTarget.form?.requestSubmit()}
+                      className="relative mt-0.5 h-6 w-11 shrink-0 cursor-pointer appearance-none rounded-full bg-line transition-colors before:absolute before:left-0.5 before:top-0.5 before:h-5 before:w-5 before:rounded-full before:bg-white before:shadow before:transition-transform checked:bg-accent checked:before:translate-x-5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                    />
+                  </label>
+                ) : (
+                  <div className="flex items-start gap-3 py-3">
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-medium">{o.title}</span>
+                      <span className="block text-xs text-muted">{o.description}</span>
+                    </span>
+                    <span className="inline-flex shrink-0 items-center gap-1 text-xs text-muted">
+                      <span className="icon-[lucide--lock] h-3.5 w-3.5" aria-hidden="true" /> Always on
+                    </span>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
       <Result state={state} />
     </form>
   );

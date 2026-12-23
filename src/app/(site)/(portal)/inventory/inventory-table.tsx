@@ -1,6 +1,7 @@
 "use client";
 
 import { SaveButton } from "@/components/saved-lists";
+import { WatchButton } from "@/components/watch-button";
 import { useDeferredValue, useEffect, useMemo, useRef, useState, ViewTransition } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -408,6 +409,7 @@ function Row({ item }: { item: CatalogItem }) {
       </td>
       <td className="px-3 py-2">
         <div className="flex items-center justify-end gap-2">
+          {!item.inStock && <WatchButton item={item} />}
           <SaveButton item={item} />
           <ViewDetails href={href} compact />
           {orderable && <AddToCart item={item} />}
@@ -473,8 +475,9 @@ function Card({ item }: { item: CatalogItem }) {
   return (
     <article className="group relative flex animate-fade-up flex-col">
       {/* Outside the image link, so it saves instead of opening the product. */}
-      <span className="absolute right-3 top-3 z-10">
+      <span className="absolute right-3 top-3 z-10 flex flex-col gap-2">
         <SaveButton item={item} className="h-9 w-9 shadow-sm" />
+        {!item.inStock && <WatchButton item={item} className="h-9 w-9 shadow-sm" />}
       </span>
       <Link href={href} transitionTypes={["nav-forward"]} className="group/img relative block aspect-square overflow-hidden rounded-lg bg-panel ring-1 ring-line">
         {item.imageUrl ? (

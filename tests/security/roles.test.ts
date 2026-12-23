@@ -24,7 +24,7 @@ describe("roles and capabilities", () => {
   });
 
   it("brand admins can't approve orders, see payments, run syncs or change settings", () => {
-    for (const c of ["orders.approve", "payments.view", "stores.sync", "settings.manage", "cache.purge", "tiers.manage"] satisfies Capability[]) {
+    for (const c of ["orders.approve", "payments.view", "stores.sync", "settings.manage", "cache.purge", "tiers.manage", "dealers.email"] satisfies Capability[]) {
       assert.equal(can(as("brand_admin"), c), false, c);
     }
   });

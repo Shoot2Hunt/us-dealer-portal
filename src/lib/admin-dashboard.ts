@@ -66,6 +66,7 @@ export const getAdminDashboard = cache(async (admin: User) => {
     { href: "/admin/dealers", title: "Dealers & admins", description: "Dealer licences, brands, terms and status, access requests, dealer tiers, and admins.", icon: "icon-[lucide--users]", cap: "dealers.view", count: dealers, countLabel: "active dealers" },
     { href: "/admin/orders", title: "Orders", description: "Search, filter and manage orders, payments and shipping.", icon: "icon-[lucide--receipt-text]", cap: "orders.view", count: needAttention, countLabel: "need attention", alert: needAttention > 0 },
     { href: "/admin/products", title: "Products", description: "Choose which products from the stores dealers see.", icon: "icon-[lucide--package-check]", cap: "catalog.manage", count: newProducts, countLabel: newProducts === 1 ? "new product to review" : "new products to review" },
+    { href: "/admin/email-dealers", title: "Email dealers", description: "Send announcements, maintenance notices, promotions and policy updates.", icon: "icon-[lucide--megaphone]", cap: "dealers.email" },
     // Store sync, Payments, Email log, Error log and Access log, as tabs. The badge: stores needing a look plus failed emails.
     {
       href: "/admin/settings",

@@ -46,6 +46,7 @@ export const CAPABILITIES = {
   "stores.sync": "See store sync status and run a full sync",
   "catalog.manage": "Choose which products dealers see",
   "tiers.manage": "Edit dealer volume tiers (spend levels and % off)",
+  "dealers.email": "Email dealers announcements, maintenance notices, promotions and policy updates",
   "emails.view": "See and retry the email log",
   "logs.view": "See the error log and access log (sign-ins, with IP addresses)",
   "content.edit": "Edit content in Sanity Studio",
@@ -68,7 +69,7 @@ const ADMIN_BASE: Capability[] = [
 const ROLE_CAPS: Record<Role, ReadonlySet<Capability>> = {
   dealer: new Set(["profile.edit"]),
   brand_admin: new Set(ADMIN_BASE),
-  admin: new Set([...ADMIN_BASE, "orders.approve", "payments.view", "stores.sync", "settings.manage", "cache.purge", "tiers.manage"]),
+  admin: new Set([...ADMIN_BASE, "orders.approve", "payments.view", "stores.sync", "settings.manage", "cache.purge", "tiers.manage", "dealers.email"]),
   super_admin: new Set(Object.keys(CAPABILITIES) as Capability[]),
 };
 

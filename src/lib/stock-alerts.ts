@@ -25,6 +25,15 @@ export async function pendingAlerts(userId: string, store: string, productId: nu
   return rows.map((r) => r.variationId);
 }
 
+/** Every item the user is watching (a pending alert), as "store:productId:variationId" keys. */
+export async function watchedKeys(userId: string): Promise<string[]> {
+  const rows = await db()
+    .select({ store: stockAlerts.store, productId: stockAlerts.productId, variationId: stockAlerts.variationId })
+    .from(stockAlerts)
+    .where(and(eq(stockAlerts.userId, userId), isNull(stockAlerts.notifiedAt)));
+  return rows.map((r) => `${r.store}:${r.productId}:${r.variationId}`);
+}
+
 /** Turn an alert on or off. Turning it on again after an email re-arms it. */
 export async function setAlert(userId: string, item: AlertItem, on: boolean) {
   if (!on) {

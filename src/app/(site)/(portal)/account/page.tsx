@@ -273,7 +273,17 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
                 <h2 className="text-xl font-semibold">Notifications</h2>
                 <p className="text-sm text-muted">Choose which emails we send to {user.email}. Changes save as soon as you flip a switch.</p>
               </div>
-              <NotificationsForm prefs={{ notifyOrders: user.notifyOrders, notifyProducts: user.notifyProducts, notifyPromotions: user.notifyPromotions }} />
+              <NotificationsForm
+                prefs={{
+                  alertNewSignIn: user.alertNewSignIn,
+                  alertLockout: user.alertLockout,
+                  notifyOrders: user.notifyOrders,
+                  notifyShipping: user.notifyShipping,
+                  notifyProducts: user.notifyProducts,
+                  notifyAnnouncements: user.notifyAnnouncements,
+                  notifyPromotions: user.notifyPromotions,
+                }}
+              />
             </section>
           )}
         </div>

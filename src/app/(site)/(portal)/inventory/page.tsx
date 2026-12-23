@@ -10,16 +10,20 @@ import { InventoryTable } from "./inventory-table";
 import { cookies } from "next/headers";
 import { DEFAULT_LIST, getSavedState } from "@/lib/saved-items";
 import { SavedListsProvider } from "@/components/saved-lists";
+import { WatchProvider } from "@/components/watch-button";
+import { watchedKeys } from "@/lib/stock-alerts";
 
 export default async function InventoryPage() {
   const user = await requireUser();
-  const [items, s, tier, promos, saved] = await Promise.all([
+  const [items, s, tier, promos, saved, watched] = await Promise.all([
     getCatalog(user),
     getSiteSettings(),
     user.role === "dealer" ? getTierStatus(user.id) : null,
     getPromotions(),
     // The hearts: the dealer's lists and what's in them. Never fatal to the page.
     getSavedState(user.id).catch(() => ({ lists: [DEFAULT_LIST], saved: {} })),
+    // The watch icons on out-of-stock items: pending back-in-stock alerts.
+    watchedKeys(user.id).catch(() => []),
   ]);
   // Grid or list, remembered from the dealer's last choice (set by the toggle).
   const savedView = (await cookies()).get("inventory_view")?.value === "grid" ? "grid" : "list";
@@ -49,7 +53,9 @@ export default async function InventoryPage() {
       </div>
       {tier && <TierProgress status={tier} />}
       <SavedListsProvider initial={saved}>
-        <InventoryTable initial={{ items, at: new Date().toISOString() }} savedView={savedView} />
+        <WatchProvider initial={watched}>
+          <InventoryTable initial={{ items, at: new Date().toISOString() }} savedView={savedView} />
+        </WatchProvider>
       </SavedListsProvider>
     </div>
   );

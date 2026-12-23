@@ -2,6 +2,7 @@ import "server-only";
 import { getSiteSettings, type SiteSettings } from "@/sanity/content";
 import { appUrl, emailAssetUrl, type EmailMessage } from "@/lib/email";
 import { BRANDING } from "@/lib/branding";
+import { BROADCAST_KINDS, type BroadcastKind } from "@/lib/broadcast-kinds";
 import { AUTO_DEBIT_METHODS, debitDaysAfterShip, NET30_DAYS } from "@/lib/payment-terms";
 
 /**
@@ -595,6 +596,48 @@ export function orderRejected(p: { name: string; number: number; reason?: string
       { p: "You have not been charged: any card authorization or bank payment for this order has been voided. A card hold can take a few business days to drop off your statement." },
       { button: { label: "View the order", url: p.url } },
       { note: "Questions? Reply to this email." },
+    ],
+  });
+}
+
+/** A brand marked its part of an order Completed in WooCommerce (src/lib/cancel-order.ts). */
+export function orderShipped(p: { name: string; number: number; brandName: string; tracking: string | null; multiBrand: boolean; url: string }) {
+  return build({
+    subject: p.multiBrand ? `Order #${p.number}: your ${p.brandName} items shipped` : `Order #${p.number} has shipped`,
+    preheader: p.tracking ? `Tracking: ${p.tracking}` : "It's on its way.",
+    heading: p.multiBrand ? `Your ${p.brandName} items are on the way` : `Order #${p.number} is on the way`,
+    blocks: [
+      { p: `Hi ${p.name},` },
+      {
+        p: p.multiBrand
+          ? `The ${p.brandName} part of order #${p.number} has shipped. Items from the order's other brands ship separately, with an email for each.`
+          : `Order #${p.number} has shipped.`,
+      },
+      { details: [["Order", `#${p.number}`], ["Shipped by", p.brandName], ["Tracking", p.tracking]] },
+      { button: { label: "View your order", url: p.url } },
+      { note: "Don't want shipping emails? Turn them off under Your account → Notifications." },
+    ],
+  });
+}
+
+export function dealerBroadcast(p: { kind: BroadcastKind; subject: string; message: string; link?: { label: string; url: string } | null }) {
+  const why = BROADCAST_KINDS[p.kind].why;
+  return build({
+    subject: p.subject,
+    preheader: p.message.split("\n")[0].slice(0, 120),
+    heading: p.subject,
+    blocks: [
+      ...p.message
+        .split(/\n\s*\n/)
+        .map((para) => para.trim())
+        .filter(Boolean)
+        .map((para) => ({ p: para })),
+      ...(p.link ? [{ button: p.link }] : []),
+      {
+        note:
+          `You're getting this because ${why}.` +
+          (p.kind === "policy" ? "" : ` Choose which emails you get: ${appUrl("/account?tab=notifications")}`),
+      },
     ],
   });
 }

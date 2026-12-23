@@ -304,7 +304,7 @@ export async function regenerateRecoveryCodes(_: AccountState, form: FormData): 
 
 // --- Email notifications ---
 
-/** Account → Notifications: which optional emails to get. Security and payment emails always go out. */
+/** Account → Notifications: which optional emails to get (login alerts too). Security, payment and policy emails always go out. */
 export async function updateNotifications(_: AccountState, form: FormData): Promise<AccountState> {
   const user = await requireSignedIn();
   try {
@@ -312,8 +312,12 @@ export async function updateNotifications(_: AccountState, form: FormData): Prom
       .update(users)
       .set({
         notifyOrders: form.get("notifyOrders") === "on",
+        notifyShipping: form.get("notifyShipping") === "on",
         notifyProducts: form.get("notifyProducts") === "on",
+        notifyAnnouncements: form.get("notifyAnnouncements") === "on",
         notifyPromotions: form.get("notifyPromotions") === "on",
+        alertNewSignIn: form.get("alertNewSignIn") === "on",
+        alertLockout: form.get("alertLockout") === "on",
       })
       .where(eq(users.id, user.id));
     refresh();
