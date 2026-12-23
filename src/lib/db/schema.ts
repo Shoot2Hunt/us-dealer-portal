@@ -343,9 +343,10 @@ export const orders = pgTable("orders", {
 });
 
 /**
- * A dealer's card or bank account saved for auto-debit, one per Authorize.net account (each
- * brand has its own). The details live at Authorize.net (Customer Information Manager); the
- * portal keeps only the profile ids and what to show ("Visa ending 1111").
+ * A dealer's saved cards and bank accounts. Each brand has its own Authorize.net account, so one
+ * card is saved once per account: one row per account, sharing a groupId. A dealer can have
+ * several; the default one is used for auto-debit. The details live at Authorize.net (Customer
+ * Information Manager); the portal keeps only the profile ids and what to show ("Visa ending 1111").
  */
 export const savedPaymentMethods = pgTable(
   "saved_payment_methods",
@@ -362,9 +363,13 @@ export const savedPaymentMethods = pgTable(
     last4: text("last4"),
     /** Card expiry as "MM/YY", typed by the dealer (Authorize.net masks it). */
     expires: text("expires"),
+    /** The rows of one saved card or bank account (one per brand account). Null: saved before there could be several. */
+    groupId: text("group_id"),
+    /** Used for auto-debit and picked first at checkout. Set on every row of the group. */
+    isDefault: boolean("is_default").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex("saved_payment_methods_user_merchant").on(t.userId, t.merchant)],
+  (t) => [index("saved_payment_methods_user").on(t.userId), uniqueIndex("saved_payment_methods_group_merchant").on(t.groupId, t.merchant)],
 );
 
 export const orderLines = pgTable("order_lines", {

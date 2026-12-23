@@ -16,7 +16,7 @@ import {
   type User,
 } from "@/lib/db";
 import { authorizeCard, authorizeProfile, chargeProfile, debitBank, merchantByKey, merchantForStore, voidTransaction, type Merchant, type OpaqueData, type SavedProfile } from "@/lib/authnet";
-import { getSavedMethods } from "@/lib/saved-payments";
+import { getSavedGroups } from "@/lib/saved-payments";
 import { cardFeeCents, feeLabel } from "@/lib/card-fee";
 import { licenseProblems } from "@/lib/auth/session";
 import { isPendingDealer } from "@/lib/auth/roles";
@@ -71,6 +71,8 @@ export const checkoutSchema = z.object({
         /** "saved": the card or bank account on file (Account → Saved card), for this brand's account. */
         method: z.enum(["card", "ach", "check", "terms", "saved"]),
         token: opaque.optional(),
+        /** "saved": which saved method (Account → Payments). Left out: the default one. */
+        savedId: z.string().max(64).optional(),
         /** Card payments: the name on the card and its address. */
         cardholder: cardholderSchema.optional(),
       }),
@@ -159,7 +161,7 @@ export async function placeOrder(user: User, input: CheckoutInput): Promise<Chec
     profile?: SavedProfile & { last4: string | null };
   };
   const parts: Part[] = [];
-  const saved = input.payments.some((p) => p.method === "saved") ? await getSavedMethods(user.id) : [];
+  const saved = input.payments.some((p) => p.method === "saved") ? await getSavedGroups(user.id) : [];
   for (const [store, storeLines] of byStore) {
     const p = plan.get(store)!;
     const name = storeName(store);
@@ -168,7 +170,9 @@ export async function placeOrder(user: User, input: CheckoutInput): Promise<Chec
     const amount = storeLines.reduce((s, l) => s + l.unitCents * l.quantity - l.discountCents, 0);
     if (p.method === "saved") {
       // Saved once per brand account; a method saved in one brand's account can't pay another.
-      const s = saved.find((r) => r.merchant === store);
+      const savedId = p.savedId;
+      const group = saved.find((g) => (savedId ? g.id === savedId : g.isDefault));
+      const s = group?.rows.find((r) => r.merchant === store);
       if (!s || !merchant) return { ok: false, error: `Your saved payment method can't be used for ${name}. Choose another payment method.` };
       if (s.method !== "card" && s.method !== "ach") return { ok: false, error: "Your saved payment method can't be used here. Choose another payment method." };
       if (s.method === "card" && !settings.enableCard) return { ok: false, error: "Card payments are turned off." };

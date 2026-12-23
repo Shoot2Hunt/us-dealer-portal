@@ -4,16 +4,16 @@ import { acceptJsConfig, onlineStores } from "@/lib/authnet";
 import { getTermsStatus } from "@/lib/invoices";
 import { getPaymentSettings } from "@/lib/portal-data";
 import { addressSchema } from "@/lib/orders";
-import { getSavedMethods, savedMethodLabel } from "@/lib/saved-payments";
+import { getSavedGroups, MAX_SAVED_METHODS } from "@/lib/saved-payments";
 import { SavedMethod } from "./saved-method";
 
 /**
- * The dealer's card or bank account on file for auto-debit, with the form to save, replace or
- * remove it. Loads its own data, so it can sit on the Billing page and the account page alike.
+ * The dealer's saved cards and bank accounts (the default one is auto-debited), with the form
+ * to add one, and buttons to make one the default or remove it. Loads its own data, so it can sit on the Billing page and the account page alike.
  */
 export async function SavedMethodPanel({ user }: { user: User }) {
   const settings = await getPaymentSettings();
-  const [terms, saved] = await Promise.all([getTermsStatus(user, settings.enableTerms), getSavedMethods(user.id)]);
+  const [terms, saved] = await Promise.all([getTermsStatus(user, settings.enableTerms), getSavedGroups(user.id)]);
   const online = onlineStores().length > 0;
   const methods = [...(online && settings.enableCard ? (["card"] as const) : []), ...(online && settings.enableAch ? (["ach"] as const) : [])];
   const billing = addressSchema.safeParse(user.billingAddress);
@@ -22,7 +22,8 @@ export async function SavedMethodPanel({ user }: { user: User }) {
 
   return (
     <SavedMethod
-      saved={savedMethodLabel(saved)}
+      saved={saved.map((g) => ({ id: g.id, label: g.label, method: g.method, isDefault: g.isDefault }))}
+      max={MAX_SAVED_METHODS}
       methods={methods}
       acceptJs={acceptJsConfig()}
       cardFeePercent={settings.cardFeePercent}

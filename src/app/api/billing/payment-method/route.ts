@@ -1,11 +1,14 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getApiUser } from "@/lib/auth/session";
 import { rateLimit } from "@/lib/rate-limit";
-import { removePaymentMethods, savePaymentMethod, savePaymentMethodSchema } from "@/lib/saved-payments";
+import { removePaymentMethod, savePaymentMethod, savePaymentMethodSchema, setDefaultMethod } from "@/lib/saved-payments";
+
+/** A saved method's id: a uuid, or "legacy" for one saved before there could be several. */
+const methodId = (v: unknown) => (typeof v === "string" && /^(legacy|[0-9a-f-]{36})$/i.test(v) ? v : null);
 
 export const maxDuration = 60;
 
-/** Save (or replace) the card or bank account kept on file for auto-debit (Billing page). */
+/** Save another card or bank account (Billing page, Account → Payments). */
 export async function POST(req: NextRequest) {
   const user = await getApiUser();
   if (!user) return NextResponse.json({ ok: false, error: "Please sign in again." }, { status: 401 });
@@ -29,10 +32,22 @@ export async function POST(req: NextRequest) {
   }
 }
 
-/** Remove the saved payment method. Auto-debit stops until another is saved. */
-export async function DELETE() {
+/** Remove one saved method (?id=). Auto-debit moves to the next one, or stops if none are left. */
+export async function DELETE(req: NextRequest) {
   const user = await getApiUser();
   if (!user) return NextResponse.json({ ok: false, error: "Please sign in again." }, { status: 401 });
-  const r = await removePaymentMethods(user.id);
-  return NextResponse.json(r);
+  const id = methodId(req.nextUrl.searchParams.get("id"));
+  if (!id) return NextResponse.json({ ok: false, error: "Which payment method? Reload the page and try again." }, { status: 400 });
+  const r = await removePaymentMethod(user.id, id);
+  return NextResponse.json(r, { status: r.found ? 200 : 404 });
+}
+
+/** Make a saved method the default: { id }. */
+export async function PATCH(req: NextRequest) {
+  const user = await getApiUser();
+  if (!user) return NextResponse.json({ ok: false, error: "Please sign in again." }, { status: 401 });
+  const body = (await req.json().catch(() => null)) as { id?: unknown } | null;
+  const id = methodId(body?.id);
+  if (!id || !(await setDefaultMethod(user.id, id))) return NextResponse.json({ ok: false, error: "That payment method is no longer saved. Reload the page." }, { status: 404 });
+  return NextResponse.json({ ok: true });
 }

@@ -12,12 +12,17 @@ import { feeLabel } from "@/lib/card-fee";
 type Method = "card" | "ach";
 const emptyBank: BankInput = { routingNumber: "", accountNumber: "", nameOnAccount: "", accountType: "businessChecking" };
 
+/** One saved card or bank account, as listed. */
+export type SavedItem = { id: string; label: string; method: string; isDefault: boolean };
+
 /**
- * The card or bank account kept on file for auto-debit. Details go straight to Authorize.net
- * (one token per brand account); the portal only keeps what to show, e.g. "Visa ending 1111".
+ * The dealer's saved cards and bank accounts; the default one is auto-debited. Details go
+ * straight to Authorize.net (one token per brand account); the portal only keeps what to show,
+ * e.g. "Visa ending 1111".
  */
 export function SavedMethod({
   saved,
+  max,
   methods,
   acceptJs,
   cardFeePercent,
@@ -25,7 +30,8 @@ export function SavedMethod({
   billingAddress,
   autoDebit,
 }: {
-  saved: string | null;
+  saved: SavedItem[];
+  max: number;
   methods: readonly Method[];
   acceptJs: AcceptJsConfig;
   cardFeePercent: number;
@@ -36,7 +42,8 @@ export function SavedMethod({
 }) {
   const router = useRouter();
   const [confirm, confirmDialog] = useConfirm();
-  const [open, setOpen] = useState(!saved);
+  const [open, setOpen] = useState(saved.length === 0);
+  const [makeDefault, setMakeDefault] = useState(false);
   const [method, setMethod] = useState<Method>(methods[0] ?? "card");
   const nameFrom = billingAddress ?? shippingAddress;
   const emptyCard = { ...emptyCardForm(nameFrom ? `${nameFrom.firstName} ${nameFrom.lastName}`.trim() : "", billingAddress), same: Boolean(shippingAddress) && !billingAddress };
@@ -77,6 +84,7 @@ export function SavedMethod({
           cardholder: forCard?.holder,
           expires: method === "card" && card.month && card.year ? `${card.month.padStart(2, "0")}/${card.year.slice(-2)}` : undefined,
           agree: true,
+          makeDefault: saved.length > 0 && makeDefault,
         }),
       });
       const r = await res.json();
@@ -85,6 +93,7 @@ export function SavedMethod({
       setCard(emptyCard);
       setBank(emptyBank);
       setAgree(false);
+      setMakeDefault(false);
       setOpen(false);
       router.refresh();
     } catch (err) {
@@ -94,23 +103,47 @@ export function SavedMethod({
     }
   }
 
-  async function remove() {
+  async function remove(item: SavedItem) {
+    const last = saved.length === 1;
     const ok = await confirm({
-      title: "Remove your payment method on file?",
-      body: autoDebit ? "Invoices won't be auto-debited until you save another. You'll need to pay them on the Billing page before they're past due." : undefined,
+      title: `Remove ${item.label}?`,
+      body: item.isDefault && autoDebit
+        ? last
+          ? "Invoices won't be auto-debited until you save another. You'll need to pay them on the Billing page before they're past due."
+          : "It's your default. Your next saved payment method will be auto-debited instead."
+        : undefined,
       confirmLabel: "Remove",
       tone: "danger",
     });
     if (!ok) return;
     setBusy(true);
     setError(null);
+    setDone(null);
     try {
-      const r = await (await fetch("/api/billing/payment-method", { method: "DELETE" })).json();
-      setDone(r.ok ? "Your payment method was removed." : "Removed here, but Authorize.net didn't confirm it. We've been told.");
-      setOpen(true);
+      const r = await (await fetch(`/api/billing/payment-method?id=${encodeURIComponent(item.id)}`, { method: "DELETE" })).json();
+      setDone(r.ok ? `${item.label} was removed.` : "Removed here, but Authorize.net didn't confirm it. We've been told.");
+      if (last) setOpen(true);
       router.refresh();
     } catch {
       setError("Couldn't remove it. Try again in a moment.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function setDefault(item: SavedItem) {
+    setBusy(true);
+    setError(null);
+    setDone(null);
+    try {
+      const r = await (
+        await fetch("/api/billing/payment-method", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: item.id }) })
+      ).json();
+      if (!r.ok) throw new Error(r.error);
+      setDone(`${item.label} is now your default${autoDebit ? " for auto-debit" : ""}.`);
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error && err.message ? err.message : "Couldn't change your default. Try again in a moment.");
     } finally {
       setBusy(false);
     }
@@ -122,42 +155,64 @@ export function SavedMethod({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="flex items-center gap-2 text-lg font-semibold">
-            <span className="icon-[lucide--repeat] h-5 w-5 text-accent" aria-hidden="true" /> Payment method on file
+            <span className="icon-[lucide--repeat] h-5 w-5 text-accent" aria-hidden="true" /> Payment methods on file
           </h2>
           <p className="mt-1 text-sm text-muted">
             {autoDebit
               ? autoDebit.on
-                ? `Your Net ${autoDebit.termsDays} invoices are auto-debited to this ${when}, unless you pay them first.`
-                : `Used to auto-debit your Net ${autoDebit.termsDays} invoices ${when}.`
-              : "Kept on file for auto-debit, as you agreed when you signed up."}
+                ? `Your Net ${autoDebit.termsDays} invoices are auto-debited to your default ${when}, unless you pay them first.`
+                : `Your default is used to auto-debit your Net ${autoDebit.termsDays} invoices ${when}.`
+              : "Pay with any of them at checkout. Your default is picked first and used for auto-debit."}
           </p>
         </div>
       </div>
 
-      {/* What's on file, big and clear under the heading, with its buttons beside it. */}
-      {saved && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-panel px-4 py-3">
-          <p className="flex items-center gap-3">
-            <span
-              className={`${/bank|checking|savings|ach/i.test(saved) ? "icon-[lucide--landmark]" : "icon-[lucide--credit-card]"} h-7 w-7 shrink-0 text-accent`}
-              aria-hidden="true"
-            />
-            <span>
-              <span className="block text-lg font-semibold leading-tight">{saved}</span>
-            </span>
-          </p>
-          <div className="flex items-center gap-2">
-            {!open && (
-              <button type="button" className="btn-ghost text-sm" onClick={() => setOpen(true)} disabled={busy}>
-                Replace
-              </button>
-            )}
-            <button type="button" className="btn-ghost text-sm text-red-600" onClick={remove} disabled={busy}>
-              Remove
-            </button>
-          </div>
-        </div>
+      {/* What's on file, big and clear under the heading, each with its buttons beside it. */}
+      {saved.length > 0 && (
+        <ul className="space-y-2">
+          {saved.map((item) => (
+            <li
+              key={item.id}
+              className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 ${item.isDefault ? "border-accent/40 bg-accent-soft" : "border-line bg-panel"}`}
+            >
+              <p className="flex items-center gap-3">
+                <span className={`${item.method === "ach" ? "icon-[lucide--landmark]" : "icon-[lucide--credit-card]"} h-7 w-7 shrink-0 text-accent`} aria-hidden="true" />
+                <span>
+                  <span className="block text-lg font-semibold leading-tight">{item.label}</span>
+                  {item.isDefault ? (
+                    <span className="inline-flex items-center gap-1 text-xs font-medium text-green-700">
+                      <span className="icon-[lucide--circle-check] h-3.5 w-3.5" aria-hidden="true" /> Default{autoDebit ? " · used for auto-debit" : ""}
+                    </span>
+                  ) : (
+                    <span className="text-xs text-muted">On file</span>
+                  )}
+                </span>
+              </p>
+              <div className="flex items-center gap-2">
+                {!item.isDefault && (
+                  <button type="button" className="btn-ghost text-sm" onClick={() => setDefault(item)} disabled={busy}>
+                    Make default
+                  </button>
+                )}
+                <button type="button" className="btn-ghost text-sm text-red-600" onClick={() => remove(item)} disabled={busy}>
+                  Remove
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
       )}
+
+      {saved.length > 0 && !open && (
+        saved.length < max ? (
+          <button type="button" className="btn-ghost text-sm" onClick={() => { setOpen(true); setDone(null); }} disabled={busy}>
+            <span className="icon-[lucide--plus] h-4 w-4" aria-hidden="true" /> Add a payment method
+          </button>
+        ) : (
+          <p className="text-xs text-muted">You can keep up to {max} payment methods. Remove one to add another.</p>
+        )
+      )}
+      {!open && error && <p role="alert" className="rounded bg-red-50 p-2 text-sm text-red-800">{error}</p>}
 
       {done && <p role="status" className="animate-fade-up rounded bg-green-50 p-2 text-sm text-green-900">{done}</p>}
 
@@ -201,6 +256,12 @@ export function SavedMethod({
                 {method === "card" && cardFeePercent > 0 ? `, plus the ${feeLabel(cardFeePercent)} card fee` : ""}. I can remove it here, or pay invoices myself on the Billing page, at any time.
               </span>
             </label>
+            {saved.length > 0 && (
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={makeDefault} onChange={(e) => setMakeDefault(e.target.checked)} />
+                Make this my default{autoDebit ? " (used for auto-debit)" : ""}
+              </label>
+            )}
             {error && <p role="alert" className="rounded bg-red-50 p-2 text-sm text-red-800">{error}</p>}
             <div className="flex flex-wrap gap-2">
               <button className="btn-accent" disabled={busy}>
@@ -208,13 +269,13 @@ export function SavedMethod({
                   <>
                     <span className="icon-[lucide--loader-circle] h-4 w-4 animate-spin" aria-hidden="true" /> Saving…
                   </>
-                ) : saved ? (
-                  "Replace payment method"
+                ) : saved.length ? (
+                  "Add payment method"
                 ) : (
                   "Save payment method"
                 )}
               </button>
-              {saved && (
+              {saved.length > 0 && (
                 <button type="button" className="btn-ghost" onClick={() => setOpen(false)} disabled={busy}>
                   Cancel
                 </button>

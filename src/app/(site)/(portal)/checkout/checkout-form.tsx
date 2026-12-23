@@ -17,7 +17,8 @@ import { Net30AgreementFields } from "@/components/net30-agreement";
 
 /** "saved": the card or bank account on file (Account → Saved card). */
 type Method = "card" | "ach" | "check" | "terms" | "saved";
-type SavedMethods = Record<string, { label: string; method: "card" | "ach" }>;
+/** The saved cards and bank accounts, default first; `stores`: the brand accounts each is saved in. */
+type SavedMethods = { id: string; label: string; method: "card" | "ach"; stores: string[]; isDefault: boolean }[];
 
 /** Net terms for this dealer (Admin → Dealers), from getTermsStatus. */
 export type CheckoutTerms = {
@@ -47,7 +48,7 @@ export function CheckoutForm({
   brandNames,
   savedMethods,
 }: {
-  /** The saved card or bank account, keyed by the brand account it's saved in. */
+  /** The saved cards and bank accounts (Account → Payments). */
   savedMethods: SavedMethods;
   /** The dealer's preferred method (Billing details), selected first when available. */
   preferred?: Method | null;
@@ -73,6 +74,9 @@ export function CheckoutForm({
   const [bank, setBank] = useState<BankInput>(emptyBank);
   /** The method picked for each brand (or for the whole order when split payments are off). */
   const [picked, setPicked] = useState<Record<string, Method>>({});
+  // Which saved card or bank account pays ("saved"); the default until they pick another.
+  const [savedId, setSavedId] = useState(savedMethods[0]?.id);
+  const chosen = savedMethods.find((x) => x.id === savedId) ?? savedMethods[0];
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   /** What the Place order button says while working: tokenizing payment details, then placing the order. */
@@ -126,7 +130,7 @@ export function CheckoutForm({
       methods: ORDER.filter(
         (m) =>
           (m === "terms" && terms?.available) ||
-          (m === "saved" && online && (savedMethods[store]?.method === "card" ? settings.enableCard : savedMethods[store]?.method === "ach" && settings.enableAch)) ||
+          (m === "saved" && online && Boolean(chosen?.stores.includes(store)) && (chosen?.method === "card" ? settings.enableCard : settings.enableAch)) ||
           (m === "card" && settings.enableCard && online) ||
           (m === "ach" && settings.enableAch && online) ||
           (m === "check" && settings.enableCheck),
@@ -137,7 +141,7 @@ export function CheckoutForm({
   // Split payments off: one method for the whole order, so only what every brand takes.
   const common = ORDER.filter((m) => groups.every((g) => g.methods.includes(m)));
   // Prefers card or ACH? Then the saved one of that kind, so they don't retype it.
-  const savedKind = Object.values(savedMethods)[0]?.method;
+  const savedKind = chosen?.method;
   const pickDefault = (options: Method[]) =>
     preferred && preferred === savedKind && options.includes("saved") ? "saved" : preferred && options.includes(preferred) ? preferred : options[0];
   const methodOf = (g: Group): Method | undefined => {
@@ -145,7 +149,7 @@ export function CheckoutForm({
     const chosen = picked[split ? g.store : "*"];
     return chosen && options.includes(chosen) ? chosen : pickDefault(options);
   };
-  const paysByCard = (g: Group) => methodOf(g) === "card" || (methodOf(g) === "saved" && savedMethods[g.store]?.method === "card");
+  const paysByCard = (g: Group) => methodOf(g) === "card" || (methodOf(g) === "saved" && chosen?.method === "card");
   const feeOf = (g: Group) => (paysByCard(g) ? cardFeeCents(g.cents, settings.cardFeePercent) : 0);
   const unpayable = groups.filter((g) => !methodOf(g));
   const using = (m: Method) => groups.filter((g) => g.cents > 0 && methodOf(g) === m);
@@ -198,7 +202,7 @@ export function CheckoutForm({
           if (!keys) throw new Error(`${g.name} doesn't take card or bank payments.`);
           const token = method === "card" ? await tokenize(keys, { card: holder!.card }) : await tokenize(keys, { bank });
           payments.push({ store: g.store, method, token, ...(method === "card" ? { cardholder: holder!.holder } : {}) });
-        } else payments.push({ store: g.store, method });
+        } else payments.push({ store: g.store, method, ...(method === "saved" && chosen ? { savedId: chosen.id } : {}) });
       }
       setPhase("placing");
       const res = await fetch("/api/checkout", {
@@ -231,7 +235,7 @@ export function CheckoutForm({
       <input className="input" value={address[key] ?? ""} onChange={(e) => setAddress({ ...address, [key]: e.target.value })} {...props} />
     </div>
   );
-  const savedLabel = Object.values(savedMethods)[0]?.label;
+  const savedLabel = chosen?.label;
   const methodName = (m: Method) =>
     m === "terms" && terms ? termsLabel(terms.days) : m === "saved" && savedLabel ? `Saved: ${savedLabel}` : METHOD_LABEL[m];
   const names = (gs: Group[]) => gs.map((g) => g.name).join(" and ");
@@ -369,7 +373,17 @@ export function CheckoutForm({
                     ? <>Your saved bank account ({savedLabel}) is debited now and the payment voided if the order isn&apos;t approved.</>
                     : <>Your saved card ({savedLabel}) is authorized now and charged once the order is approved.</>}                  
                 </p>
-                <Link href="/account?tab=payments#payment-method" className="text-xs text-muted underline hover:text-fg">Change your saved card</Link>
+                {savedMethods.length > 1 && (
+                  <div className="mt-2 max-w-xs">
+                    <label className="label" htmlFor="saved-choice">Use</label>
+                    <select id="saved-choice" className="input" value={chosen?.id} onChange={(e) => setSavedId(e.target.value)}>
+                      {savedMethods.map((x) => (
+                        <option key={x.id} value={x.id}>{x.label}{x.isDefault ? " (default)" : ""}</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+                <Link href="/account?tab=payments#payment-method" className="mt-1 inline-block text-xs text-muted underline hover:text-fg">Manage saved payment methods</Link>
               </div>
             </div>
           )}

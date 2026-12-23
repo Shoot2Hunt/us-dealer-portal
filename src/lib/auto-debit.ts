@@ -6,7 +6,7 @@ import { cardFeeCents } from "@/lib/card-fee";
 import { addDays, autoDebitDate, balanceOf, cents, dollars, formatDue, getInvoices, PLACEHOLDER_STATUSES, reconcilePlaceholders, todayIso, withPaymentLock, type Invoice } from "@/lib/invoices";
 import { releaseIfPaid } from "@/lib/orders";
 import { getPaymentSettings, type PaymentSettings } from "@/lib/portal-data";
-import { getSavedMethods, savedMethodLabel } from "@/lib/saved-payments";
+import { defaultRows, getSavedMethods, savedMethodLabel } from "@/lib/saved-payments";
 import { adminNotifyEmails, appUrl, sendEmail } from "@/lib/email";
 import { autoDebitFailed, paymentReceipt } from "@/lib/email-templates";
 import { billingRecipients } from "@/lib/billing";
@@ -48,7 +48,8 @@ export type AutoDebitInfo = {
 export async function autoDebitInfo(order: Order, invoice: Invoice | null): Promise<AutoDebitInfo> {
   const [settings, saved, ps] = await Promise.all([
     getPaymentSettings(),
-    getSavedMethods(order.userId),
+    // Auto-debit charges the default saved method (Account → Payments).
+    getSavedMethods(order.userId).then(defaultRows),
     db().select({ method: payments.method }).from(payments).where(eq(payments.orderId, order.id)),
   ]);
   const blocked: string[] = [];
@@ -193,7 +194,7 @@ export async function runAutoDebit(opts: { orderId?: string; by?: string } = {})
     if (!user) continue;
     // The same lock as the Billing page: never charge while the dealer is paying by hand.
     const r = await withPaymentLock(userId, async () => {
-      const [{ invoices }, saved] = await Promise.all([getInvoices(userId), getSavedMethods(userId)]);
+      const [{ invoices }, saved] = await Promise.all([getInvoices(userId), getSavedMethods(userId).then(defaultRows)]);
       const out: DebitResult[] = [];
       for (const order of list) {
         const inv = invoices.find((i) => i.orderId === order.id);
