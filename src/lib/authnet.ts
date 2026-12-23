@@ -314,6 +314,12 @@ export type SaveProfileInput = {
 /**
  * Save a card or bank account at Authorize.net for later charges: adds it to the dealer's
  * customer profile (creating one the first time). Returns the ids to charge it with.
+ *
+ * An Accept.js token works exactly once, so it's only ever sent in the one call that adds the
+ * payment profile. The customer profile is found or created first, without it: creating one
+ * with the card attached and then hearing "already exists" (E00039, e.g. after the dealer
+ * removed their last card, which leaves the empty profile) would burn the token and fail the
+ * retry with "Invalid OTS Token".
  */
 export async function savePaymentProfile(m: Merchant, input: SaveProfileInput, existingCustomerProfileId?: string | null): Promise<({ ok: true } & SavedProfile) | { ok: false; error: string }> {
   const paymentProfile = {
@@ -325,28 +331,19 @@ export async function savePaymentProfile(m: Merchant, input: SaveProfileInput, e
   try {
     let customerProfileId = existingCustomerProfileId ?? null;
     if (!customerProfileId) {
-      type Resp = { customerProfileId?: string; customerPaymentProfileIdList?: string[]; validationDirectResponseList?: string[] | { string?: string[] }; messages: ApiMessages };
+      type Resp = { customerProfileId?: string; messages: ApiMessages };
       const r = await call<Resp>(m, "createCustomerProfileRequest", {
         profile: {
           merchantCustomerId: input.merchantCustomerId.slice(0, 20),
           description: input.description.slice(0, 255),
           email: input.email.slice(0, 255),
-          paymentProfiles: paymentProfile,
         },
-        validationMode,
       });
-      if (r.messages.resultCode === "Ok" && r.customerProfileId && r.customerPaymentProfileIdList?.[0]) {
-        return { ok: true, customerProfileId: r.customerProfileId, paymentProfileId: r.customerPaymentProfileIdList[0] };
-      }
-      // E00039: a profile for this dealer already exists (e.g. saved before, then forgotten here). Add to it.
+      // E00039: this dealer's profile already exists (saved before, then removed here). Use it.
       const dup = r.messages.message?.[0];
-      const found = dup?.code === "E00039" ? dup.text.match(/ID (\d+)/)?.[1] : undefined;
-      if (!found) {
-        const list = r.validationDirectResponseList;
-        const raw = Array.isArray(list) ? list[0] : list?.string?.[0];
-        return { ok: false, error: declined(m, raw) ?? cimError(r, "Authorize.net couldn't save this payment method.") };
-      }
-      customerProfileId = found;
+      customerProfileId =
+        r.messages.resultCode === "Ok" && r.customerProfileId ? r.customerProfileId : dup?.code === "E00039" ? (dup.text.match(/ID (\d+)/)?.[1] ?? null) : null;
+      if (!customerProfileId) return { ok: false, error: cimError(r, "Authorize.net couldn't save this payment method.") };
     }
     type Resp = { customerPaymentProfileId?: string; validationDirectResponse?: string; messages: ApiMessages };
     const r = await call<Resp>(m, "createCustomerPaymentProfileRequest", { customerProfileId, paymentProfile, validationMode });
