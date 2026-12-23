@@ -6,8 +6,8 @@ import { SavedListView } from "./saved-list-view";
 import { ListMenu, NewListButton } from "./saved-list-tools";
 
 /**
- * Account → Saved items, laid out like a wish list page: the dealer's lists down the left (the
- * default "Saved items" first), and the open list on the right with search, filter, sort and
+ * Account → Wishlists, laid out like a wish list page: the dealer's lists down the left (the
+ * default "My wishlist" first), and the open list on the right with search, filter, sort and
  * a row per item.
  */
 export async function SavedItems({ user, listParam }: { user: User; listParam?: string }) {
@@ -21,7 +21,7 @@ export async function SavedItems({ user, listParam }: { user: User; listParam?: 
 
   return (
     <div className="grid gap-6 md:grid-cols-[13rem_minmax(0,1fr)]">
-      <nav aria-label="Your lists" className="md:border-r md:border-line md:pr-4">
+      <nav aria-label="Your wishlists" className="md:border-r md:border-line md:pr-4">
         <ul className="flex gap-1 overflow-x-auto pb-2 md:flex-col md:overflow-visible md:pb-0">
           {lists.map((l) => (
             <li key={l.id} className="shrink-0">
@@ -32,7 +32,7 @@ export async function SavedItems({ user, listParam }: { user: User; listParam?: 
               >
                 <span className="min-w-0">
                   <span className="block truncate">{l.name}</span>
-                  {l.id === 0 && <span className="block text-xs font-normal text-muted">Default list</span>}
+                  {l.id === 0 && <span className="block text-xs font-normal text-muted">Default wishlist</span>}
                 </span>
                 <span className="text-xs font-normal text-muted">{countOf(l.id)}</span>
               </Link>
@@ -50,7 +50,7 @@ export async function SavedItems({ user, listParam }: { user: User; listParam?: 
             <h3 className="text-xl font-semibold">{list.name}</h3>
             <p className="text-sm text-muted">
               {countOf(list.id)} item{countOf(list.id) === 1 ? "" : "s"}
-              {list.id === 0 && " · Default list"}
+              {list.id === 0 && " · Default wishlist"}
             </p>
           </div>
           <div className="flex items-center gap-2">

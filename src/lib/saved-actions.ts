@@ -6,7 +6,7 @@ import { isStoreKey } from "@/lib/woo/stores";
 import * as saved from "@/lib/saved-items";
 import type { SavedKey, SavedList } from "@/lib/saved-items";
 
-/** Server actions behind the heart (components/saved-lists.tsx) and Account → Saved items. */
+/** Server actions behind the heart (components/saved-lists.tsx) and Account → Wishlists. */
 
 const id = (n: unknown) => (typeof n === "number" && Number.isSafeInteger(n) && n >= 0 ? n : null);
 const cleanName = (name: unknown) => (typeof name === "string" ? name.replace(/\s+/g, " ").trim().slice(0, 60) : "");
@@ -31,7 +31,7 @@ export async function toggleSaved(key: SavedKey, listId: number, on: boolean): P
 export async function createSavedList(name: string, withItem?: SavedKey): Promise<SavedList | { error: string }> {
   const user = await requireUser();
   const n = cleanName(name);
-  if (!n) return { error: "Give the list a name." };
+  if (!n) return { error: "Give the wishlist a name." };
   const list = await saved.createList(user.id, n);
   if ("error" in list) return list;
   const k = withItem && cleanKey(withItem);
@@ -43,8 +43,8 @@ export async function renameSavedList(listId: number, name: string): Promise<{ e
   const user = await requireUser();
   const n = cleanName(name);
   const list = id(listId);
-  if (!n) return { error: "Give the list a name." };
-  if (!list) return { error: "The default list can't be renamed." };
+  if (!n) return { error: "Give the wishlist a name." };
+  if (!list) return { error: "The default wishlist can't be renamed." };
   await saved.renameList(user.id, list, n);
   refresh();
   return {};

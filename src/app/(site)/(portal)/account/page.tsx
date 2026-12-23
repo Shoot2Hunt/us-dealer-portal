@@ -38,7 +38,7 @@ const TABS: { id: Tab; label: string; icon: string; dealerOnly?: boolean }[] = [
   { id: "security", label: "Login & security", icon: "icon-[lucide--lock]" },
   { id: "payments", label: "Payments", icon: "icon-[lucide--credit-card]" },
   { id: "archived", label: "Archived orders", icon: "icon-[lucide--archive]", dealerOnly: true },
-  { id: "saved", label: "Saved items", icon: "icon-[lucide--heart]" },
+  { id: "saved", label: "Wishlists", icon: "icon-[lucide--heart]" },
   { id: "notifications", label: "Notifications", icon: "icon-[lucide--bell]" },
 ];
 
@@ -129,7 +129,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
           </div>
         </aside>
 
-        {/* Saved items has its own list column, so it gets more room. */}
+        {/* Wishlists has its own list column, so it gets more room. */}
         <div className={`min-w-0 space-y-6 ${tab === "saved" ? "max-w-6xl" : "max-w-4xl"}`}>
           {justEnabled && (
             <div role="status" className="flex items-start gap-3 rounded-lg border border-green-300 bg-green-50 px-4 py-3 text-sm text-green-900">
@@ -202,7 +202,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
           {tab === "saved" && (
             <section className="space-y-4">
               <div>
-                <h2 className="text-xl font-semibold">Saved items</h2>
+                <h2 className="text-xl font-semibold">Wishlists</h2>
                 <p className="text-sm text-muted">Products you saved with the heart, at your current prices.</p>
               </div>
               <SavedItems user={user} listParam={typeof sp.list === "string" ? sp.list : undefined} />

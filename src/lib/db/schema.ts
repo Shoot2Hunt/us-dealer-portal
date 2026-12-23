@@ -550,7 +550,7 @@ export const stockAlerts = pgTable(
   ],
 );
 
-/** Lists a dealer makes for saved items (Account → Saved items), e.g. "Spring restock". */
+/** Lists a dealer makes for saved items (Account → Wishlists), e.g. "Spring restock". */
 export const savedLists = pgTable(
   "saved_lists",
   {
@@ -572,7 +572,7 @@ export const savedItems = pgTable(
   {
     id: serial("id").primaryKey(),
     userId: uuid("user_id").notNull(),
-    /** A savedLists id, or 0 for the default list ("Saved items"). */
+    /** A savedLists id, or 0 for the default list ("My wishlist"). */
     listId: integer("list_id").notNull().default(0),
     store: text("store").notNull(),
     productId: integer("product_id").notNull(),

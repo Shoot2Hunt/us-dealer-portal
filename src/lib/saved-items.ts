@@ -5,7 +5,7 @@ import { loadCatalogContext, toCatalogItem, type CatalogItem } from "@/lib/catal
 
 /**
  * Products a dealer saved (the heart on the inventory and product pages), in lists they make.
- * List 0 is the default list, "Saved items", which every account has without a row.
+ * List 0 is the default list, "My wishlist", which every account has without a row.
  */
 
 export type SavedKey = { store: string; productId: number; variationId: number };
@@ -13,7 +13,7 @@ export type SavedList = { id: number; name: string };
 /** What the heart needs: the dealer's lists, and which lists each saved item is in ("store:product:variation" → list ids). */
 export type SavedState = { lists: SavedList[]; saved: Record<string, number[]> };
 
-export const DEFAULT_LIST: SavedList = { id: 0, name: "Saved items" };
+export const DEFAULT_LIST: SavedList = { id: 0, name: "My wishlist" };
 export const MAX_LISTS = 50;
 export const savedKeyOf = (k: SavedKey) => `${k.store}:${k.productId}:${k.variationId}`;
 

@@ -17,7 +17,7 @@ export function NewListButton() {
   if (!open) {
     return (
       <button type="button" onClick={() => setOpen(true)} className="inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium text-accent hover:bg-panel">
-        <span className="icon-[lucide--plus] h-4 w-4" aria-hidden="true" /> Create a list
+        <span className="icon-[lucide--plus] h-4 w-4" aria-hidden="true" /> Create a wishlist
       </button>
     );
   }
@@ -36,7 +36,7 @@ export function NewListButton() {
         });
       }}
     >
-      <input autoFocus value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder="List name" aria-label="New list name" className="input py-1.5 text-sm" />
+      <input autoFocus value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder="Wishlist name" aria-label="New wishlist name" className="input py-1.5 text-sm" />
       {error && <p role="alert" className="text-xs text-red-700">{error}</p>}
       <div className="flex gap-2">
         <button className="btn-accent flex-1 py-1 text-sm" disabled={pending || !name.trim()}>Create</button>
@@ -82,7 +82,7 @@ export function ListMenu({ list }: { list: SavedList }) {
           });
         }}
       >
-        <input autoFocus value={name} onChange={(e) => setName(e.target.value)} maxLength={60} aria-label="List name" className="input w-52 py-1.5 text-sm" />
+        <input autoFocus value={name} onChange={(e) => setName(e.target.value)} maxLength={60} aria-label="Wishlist name" className="input w-52 py-1.5 text-sm" />
         <button className="btn-accent py-1.5 text-sm" disabled={pending || !name.trim()}>Save</button>
         <button type="button" className="btn-ghost py-1.5 text-sm" onClick={() => { setRenaming(false); setName(list.name); }}>Cancel</button>
         {error && <p role="alert" className="w-full text-xs text-red-700">{error}</p>}
@@ -102,12 +102,12 @@ export function ListMenu({ list }: { list: SavedList }) {
         className="inline-flex h-9 w-11 items-center justify-center rounded-full border border-line hover:bg-panel"
       >
         <span className="icon-[lucide--ellipsis] h-5 w-5" aria-hidden="true" />
-        <span className="sr-only">List options</span>
+        <span className="sr-only">Wishlist options</span>
       </button>
       {open && (
         <div role="menu" className="absolute right-0 top-full z-30 mt-2 w-44 animate-pop-in overflow-hidden rounded-lg border border-line bg-surface py-1 text-sm shadow-lg">
           <button role="menuitem" type="button" className={item} onClick={() => { setOpen(false); setRenaming(true); }}>
-            <span className="icon-[lucide--pencil] h-4 w-4 text-muted" aria-hidden="true" /> Rename list
+            <span className="icon-[lucide--pencil] h-4 w-4 text-muted" aria-hidden="true" /> Rename wishlist
           </button>
           <button
             role="menuitem"
@@ -116,7 +116,7 @@ export function ListMenu({ list }: { list: SavedList }) {
             disabled={pending}
             onClick={async () => {
               setOpen(false);
-              const ok = await confirm({ title: `Delete “${list.name}”?`, body: "Its items are removed from this list. Products saved in other lists stay there.", confirmLabel: "Delete list", tone: "danger" });
+              const ok = await confirm({ title: `Delete “${list.name}”?`, body: "Its items are removed from this wishlist. Products saved in other wishlists stay there.", confirmLabel: "Delete wishlist", tone: "danger" });
               if (!ok) return;
               startTransition(async () => {
                 await deleteSavedList(list.id);
@@ -124,7 +124,7 @@ export function ListMenu({ list }: { list: SavedList }) {
               });
             }}
           >
-            <span className="icon-[lucide--trash-2] h-4 w-4" aria-hidden="true" /> Delete list
+            <span className="icon-[lucide--trash-2] h-4 w-4" aria-hidden="true" /> Delete wishlist
           </button>
         </div>
       )}

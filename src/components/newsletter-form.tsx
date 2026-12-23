@@ -4,7 +4,7 @@ import { useActionState } from "react";
 import { subscribeNewsletter } from "@/lib/newsletter-actions";
 
 /** The footer's email box: adds the email to the Mailchimp list (src/lib/newsletter-actions.ts). */
-export function NewsletterForm({ email }: { email: string | null }) {
+export function NewsletterForm({ email, id = "newsletter-email" }: { email: string | null; id?: string }) {
   const [state, action, pending] = useActionState(subscribeNewsletter, undefined);
   if (state?.ok) {
     return (
@@ -17,9 +17,9 @@ export function NewsletterForm({ email }: { email: string | null }) {
   return (
     <form action={action} className="w-full max-w-md">
       <div className="flex">
-        <label htmlFor="newsletter-email" className="sr-only">Email</label>
+        <label htmlFor={id} className="sr-only">Email</label>
         <input
-          id="newsletter-email"
+          id={id}
           name="email"
           autoComplete="email"
           type="email"

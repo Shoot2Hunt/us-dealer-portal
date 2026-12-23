@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { LEGAL_PAGES } from "@/lib/legal";
 import { BRANDING } from "@/lib/branding";
 import { NewsletterForm } from "@/components/newsletter-form";
+import { HideOnPaths } from "@/components/hide-on-paths";
 
 const isExternal = (href: string) => /^https?:\/\//.test(href);
 
@@ -45,7 +46,8 @@ export async function SiteFooter() {
 
   return (
     <footer className="mt-auto bg-[#0b0b0c] text-white">
-      {/* Sign-up band */}
+      {/* Sign-up band. Not on Promotions, which has its own sign-up box. */}
+      <HideOnPaths paths={["/promotions"]}>
       <div className="border-b border-white/10">
         <div className="mx-auto flex max-w-screen-2xl flex-wrap items-center justify-between gap-x-10 gap-y-4 px-4 py-6 lg:px-6">
           <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1">
@@ -55,6 +57,7 @@ export async function SiteFooter() {
           <NewsletterForm email={user?.email ?? null} />
         </div>
       </div>
+      </HideOnPaths>
 
       {/* Logo + contact, link columns */}
       <div className="mx-auto grid max-w-screen-2xl gap-10 px-4 py-12 lg:grid-cols-12 lg:px-6">

@@ -52,7 +52,7 @@ export function SavedListView({ listId, lists, rows }: { listId: number; lists: 
   if (!rows.length) {
     return (
       <div className="rounded-lg border border-line px-6 py-14 text-center">
-        <p className="font-medium">This list is empty.</p>
+        <p className="font-medium">This wishlist is empty.</p>
         <p className="mt-1 text-sm text-muted">Tap the heart on any product in Inventory to save it here.</p>
         <Link href="/inventory" className="btn mt-4">Browse inventory</Link>
       </div>
@@ -81,7 +81,7 @@ export function SavedListView({ listId, lists, rows }: { listId: number; lists: 
         <div className="ml-auto flex flex-wrap items-center gap-2 text-sm">
           <label className="relative">
             <span className="icon-[lucide--search] pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden="true" />
-            <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search this list" aria-label="Search this list" className="input w-52 py-1.5 pl-9" />
+            <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search this wishlist" aria-label="Search this wishlist" className="input w-52 py-1.5 pl-9" />
           </label>
           <label className="flex items-center gap-1.5 rounded-md border border-line px-2.5">
             <span className="text-muted">Show:</span>
@@ -98,7 +98,7 @@ export function SavedListView({ listId, lists, rows }: { listId: number; lists: 
         </div>
       </div>
 
-      {!shown.length && <p className="py-8 text-center text-sm text-muted">Nothing in this list matches.</p>}
+      {!shown.length && <p className="py-8 text-center text-sm text-muted">Nothing in this wishlist matches.</p>}
 
       {view === "list" ? (
         <ul className="space-y-4">
@@ -291,7 +291,7 @@ function ItemRow({ row, listId, lists }: { row: Row; listId: number; lists: Save
                 value=""
                 disabled={a.pending}
                 onChange={(e) => e.target.value && a.move(Number(e.target.value))}
-                aria-label="Move to list"
+                aria-label="Move to another wishlist"
                 className="absolute inset-0 cursor-pointer opacity-0"
               >
                 <option value="" disabled>Move to…</option>
@@ -299,9 +299,9 @@ function ItemRow({ row, listId, lists }: { row: Row; listId: number; lists: Save
               </select>
             </label>
           )}
-          <button type="button" onClick={a.remove} disabled={a.pending} className={`${pill} px-2.5`} title="Delete from this list">
+          <button type="button" onClick={a.remove} disabled={a.pending} className={`${pill} px-2.5`} title="Remove from this wishlist">
             <span className="icon-[lucide--trash-2] h-4 w-4" aria-hidden="true" />
-            <span className="sr-only">Delete from this list</span>
+            <span className="sr-only">Remove from this wishlist</span>
           </button>
         </div>
       </div>
@@ -329,9 +329,9 @@ function ItemCard({ row, listId }: { row: Row; listId: number }) {
         )}
         <div className="mt-auto flex items-center gap-2 pt-2">
           {it && <CartButton a={a} minQuantity={it.minQuantity} />}
-          <button type="button" onClick={a.remove} disabled={a.pending} className={`${pill} ml-auto px-2.5`} title="Delete from this list">
+          <button type="button" onClick={a.remove} disabled={a.pending} className={`${pill} ml-auto px-2.5`} title="Remove from this wishlist">
             <span className="icon-[lucide--trash-2] h-4 w-4" aria-hidden="true" />
-            <span className="sr-only">Delete from this list</span>
+            <span className="sr-only">Remove from this wishlist</span>
           </button>
         </div>
       </div>

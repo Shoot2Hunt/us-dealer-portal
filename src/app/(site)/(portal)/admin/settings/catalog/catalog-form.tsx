@@ -31,7 +31,7 @@ export function CatalogForm({ initial }: { initial: CatalogSettings }) {
       <Switch
         id="hide-backorder"
         title="Hide items on backorder"
-        description='Items WooCommerce marks "On backorder" are hidden from dealers everywhere (Inventory, product pages, saved items) and can’t be checked out. Back-in-stock emails wait until there’s real stock.'
+        description='Items WooCommerce marks "On backorder" are hidden from dealers everywhere (Inventory, product pages, wishlists) and can’t be checked out. Back-in-stock emails wait until there’s real stock.'
         on={settings.hideBackorder}
         disabled={pending}
         onChange={(on) => set({ hideBackorder: on }, on ? "Items on backorder are now hidden from dealers." : "Items on backorder are shown to dealers again.")}

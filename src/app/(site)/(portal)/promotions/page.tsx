@@ -4,6 +4,7 @@ import { getPromotions, type Promotion } from "@/lib/portal-data";
 import { isCurrent } from "@/lib/pricing";
 import { categoryLabel } from "../inventory/filters";
 import { BRANDS } from "@/lib/brands";
+import { NewsletterForm } from "@/components/newsletter-form";
 
 export const metadata = { title: "Promotions" };
 
@@ -33,7 +34,7 @@ function shopLink(p: Promotion) {
 }
 
 export default async function PromotionsPage() {
-  await requireUser();
+  const user = await requireUser();
   const promos = (await getPromotions()).map((p) => ({ ...p, t: timing(p) }));
   const running = promos.filter((p) => p.t.running);
   const upcoming = promos.filter((p) => !p.t.running);
@@ -64,6 +65,18 @@ export default async function PromotionsPage() {
           ))}
         </div>
       )}
+
+      {/* Same Mailchimp signup as the footer (src/lib/newsletter-actions.ts). */}
+      <section aria-labelledby="promo-newsletter" className="relative overflow-hidden rounded-2xl border border-line bg-ink px-6 py-8 text-white shadow-md shadow-ink/10 sm:px-10">
+        <span className="icon-[lucide--mail] pointer-events-none absolute -right-6 -top-6 h-40 w-40 text-white/5" aria-hidden="true" />
+        <div className="relative flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
+          <div className="max-w-xl">
+            <h2 id="promo-newsletter" className="font-[family-name:var(--font-oswald)] text-3xl font-bold uppercase tracking-wide">Never miss a deal</h2>
+            <p className="mt-1 font-nav text-xs leading-relaxed text-white/70">Get new promotions, restocks and dealer offers in your inbox as soon as they go live.</p>
+          </div>
+          <NewsletterForm email={user.email} id="promo-newsletter-email" />
+        </div>
+      </section>
 
       {upcoming.length > 0 && (
         <section className="space-y-4">

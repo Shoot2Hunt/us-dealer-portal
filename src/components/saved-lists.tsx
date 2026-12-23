@@ -50,7 +50,7 @@ export function SavedListsProvider({ initial, children }: { initial: SavedState;
         set(k, r.id, true);
         return null;
       } catch {
-        return "Couldn't create the list. Try again.";
+        return "Couldn't create the wishlist. Try again.";
       }
     },
   };
@@ -141,7 +141,7 @@ export function SaveButton({ item: whole, className = "" }: { item: SavedKey; cl
         }}
         aria-haspopup="dialog"
         aria-expanded={open}
-        title={saved ? `Saved in ${inLists.length} list${inLists.length === 1 ? "" : "s"}` : "Save to a list"}
+        title={saved ? `In ${inLists.length} wishlist${inLists.length === 1 ? "" : "s"}` : "Add to wishlist"}
         className={`inline-flex shrink-0 items-center justify-center rounded-full border transition active:scale-90 ${
           saved ? "border-red-200 bg-red-50 text-red-600" : "border-line bg-surface text-muted hover:border-red-200 hover:text-red-600"
         } ${className || "h-9 w-9"}`}
@@ -150,7 +150,7 @@ export function SaveButton({ item: whole, className = "" }: { item: SavedKey; cl
         <span key={String(saved)} className={`flex items-center justify-center ${saved ? "animate-pop-in" : ""}`}>
           <HeartIcon filled={saved} className="h-[18px] w-[18px]" />
         </span>
-        <span className="sr-only">{saved ? "Saved. Change lists" : "Save to a list"}</span>
+        <span className="sr-only">{saved ? "In your wishlist. Change wishlists" : "Add to wishlist"}</span>
       </button>
 
       {open &&
@@ -158,11 +158,11 @@ export function SaveButton({ item: whole, className = "" }: { item: SavedKey; cl
           <div
             ref={menu}
             role="dialog"
-            aria-label="Save to a list"
+            aria-label="Add to wishlist"
             style={{ position: "fixed", top: pos?.top ?? -9999, left: pos?.left ?? -9999, width: 256 }}
             className="z-50 animate-pop-in overflow-hidden rounded-lg border border-line bg-surface text-sm text-fg shadow-xl"
           >
-            <p className="border-b border-line px-3 py-2 text-xs font-semibold uppercase tracking-wide text-muted">Save to</p>
+            <p className="border-b border-line px-3 py-2 text-xs font-semibold uppercase tracking-wide text-muted">Add to wishlist</p>
             <ul className="max-h-60 overflow-y-auto py-1">
               {ctx.lists.map((l) => {
                 const on = inLists.includes(l.id);
@@ -185,8 +185,8 @@ export function SaveButton({ item: whole, className = "" }: { item: SavedKey; cl
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     maxLength={60}
-                    placeholder="List name, e.g. Spring restock"
-                    aria-label="New list name"
+                    placeholder="Wishlist name, e.g. Spring restock"
+                    aria-label="New wishlist name"
                     className="input py-1.5 text-sm"
                   />
                   {error && <p role="alert" className="text-xs text-red-700">{error}</p>}
@@ -198,9 +198,9 @@ export function SaveButton({ item: whole, className = "" }: { item: SavedKey; cl
               ) : (
                 <div className="flex items-center justify-between gap-2">
                   <button type="button" onClick={() => setNaming(true)} className="inline-flex items-center gap-1.5 rounded px-1 py-1 font-medium text-accent hover:underline">
-                    <span className="icon-[lucide--plus] h-4 w-4" aria-hidden="true" /> New list
+                    <span className="icon-[lucide--plus] h-4 w-4" aria-hidden="true" /> New wishlist
                   </button>
-                  <Link href="/account?tab=saved" className="text-xs text-muted hover:text-fg hover:underline">See your lists</Link>
+                  <Link href="/account?tab=saved" className="text-xs text-muted hover:text-fg hover:underline">See your wishlists</Link>
                 </div>
               )}
             </div>
