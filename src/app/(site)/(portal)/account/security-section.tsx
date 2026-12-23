@@ -226,17 +226,6 @@ export function SecuritySection({
         </div>
       </section>
 
-      {/* Help */}
-      <section className="flex flex-wrap items-center gap-4 rounded-lg bg-panel p-5">
-        <CardIcon icon="icon-[lucide--life-buoy]" />
-        <div className="min-w-0 flex-1">
-          <p className="font-semibold">Need help with your account security?</p>
-          <p className="text-sm text-muted">Locked out, lost your phone, or saw something you don&apos;t recognize? Reach out{supportEmail ? ` at ${supportEmail}` : ""}.</p>
-        </div>
-        <Link href="/contact" className="inline-flex items-center gap-1 text-sm font-medium text-accent hover:underline">
-          Contact support <span className="icon-[lucide--arrow-right] h-4 w-4" aria-hidden="true" />
-        </Link>
-      </section>
     </div>
   );
 }
