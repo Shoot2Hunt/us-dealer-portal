@@ -7,6 +7,7 @@ import { flyToCart, useCart } from "@/components/cart";
 import { moveSavedItem, saveItemNote, toggleSaved } from "@/lib/saved-actions";
 import type { SavedList, SavedRow } from "@/lib/saved-items";
 import { usd } from "@/lib/money";
+import { showToast } from "@/components/toaster";
 
 type Row = Omit<SavedRow, "savedAt"> & { savedAt: string };
 type Show = "all" | "instock" | "dropped";
@@ -76,6 +77,7 @@ export function SavedListView({ listId, lists, rows }: { listId: number; lists: 
             </button>
           ))}
         </div>
+        <AddAllButton rows={shown} />
         <div className="ml-auto flex flex-wrap items-center gap-2 text-sm">
           <label className="relative">
             <span className="icon-[lucide--search] pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden="true" />
@@ -108,6 +110,49 @@ export function SavedListView({ listId, lists, rows }: { listId: number; lists: 
         </ul>
       )}
     </div>
+  );
+}
+
+const canOrder = (r: Row) => Boolean(r.item && r.item.inStock && !r.item.restriction && r.item.dealerPrice !== null);
+
+/**
+ * Adds every orderable item shown (after search and Show filters) at its minimum quantity.
+ * Out-of-stock, restricted and discontinued items are skipped, and the toast says how many.
+ */
+function AddAllButton({ rows }: { rows: Row[] }) {
+  const cart = useCart();
+  const [added, setAdded] = useState(false);
+  const orderable = rows.filter(canOrder);
+  const skipped = rows.length - orderable.length;
+  const total = orderable.reduce((sum, r) => sum + r.item!.dealerPrice! * r.item!.minQuantity, 0);
+  if (!rows.length) return null;
+  return (
+    <button
+      type="button"
+      disabled={!orderable.length}
+      title={orderable.length ? `${orderable.length} item${orderable.length === 1 ? "" : "s"} · ${usd(total)}` : "Nothing here can be ordered right now"}
+      onClick={(e) => {
+        for (const r of orderable) {
+          const it = r.item!;
+          cart.add({ id: it.id, name: it.name, sku: it.sku, brandName: it.brandName, store: it.store, unitPrice: it.dealerPrice!, minQuantity: it.minQuantity, imageUrl: it.imageUrl }, it.minQuantity);
+        }
+        setAdded(true);
+        setTimeout(() => setAdded(false), 1800);
+        void flyToCart(e.currentTarget).then(cart.bump);
+        showToast(
+          `Added ${orderable.length} item${orderable.length === 1 ? "" : "s"} to your cart (${usd(total)}).` +
+            (skipped ? ` ${skipped} couldn't be added: out of stock or not available to order.` : ""),
+          { icon: "icon-[lucide--shopping-cart]" },
+        );
+      }}
+      className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-semibold text-white shadow-sm transition active:scale-95 disabled:cursor-not-allowed disabled:bg-muted/40 disabled:shadow-none ${added ? "bg-green-600" : "bg-accent hover:bg-accent-dark"}`}
+    >
+      {added ? (
+        <><span className="icon-[lucide--check] h-4 w-4" aria-hidden="true" /> Added</>
+      ) : (
+        <><span className="icon-[lucide--shopping-cart] h-4 w-4" aria-hidden="true" /> Add all to cart{orderable.length > 0 && <span className="font-normal opacity-80"> ({orderable.length})</span>}</>
+      )}
+    </button>
   );
 }
 

@@ -144,14 +144,17 @@ export async function PortalChrome({ user, children, keepContentInMaintenance = 
             <Link href="/" className="group flex items-center gap-2.5 justify-self-start font-display text-lg font-bold tracking-tight">
               {header.showLogo && !s.logoUrl ? (
                 // The brand's wordmark (src/lib/branding.ts) stands in for the name, unless Studio has a logo uploaded.
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={BRANDING.wordmark}
-                  alt={s.portalName ?? BRANDING.portalName}
-                  width={300}
-                  height={65}
-                  className="h-9 w-auto transition-transform duration-300 group-hover:scale-105"
-                />                
+                <span className="flex flex-col items-center gap-1.5">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={BRANDING.wordmark}
+                    alt={s.portalName ?? BRANDING.portalName}
+                    width={300}
+                    height={65}
+                    className="h-9 w-auto transition-transform duration-300 group-hover:scale-105"
+                  />
+                  <span className="transition-colors group-hover:text-white block text-center font-nav text-[10px] font-bold uppercase leading-none tracking-[0.35em] text-white/70">Dealer Portal</span>
+                </span>
               ) : (
                 <>
                   {header.showLogo && (

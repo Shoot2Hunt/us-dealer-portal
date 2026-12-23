@@ -59,7 +59,7 @@ export async function SiteFooter() {
       {/* Logo + contact, link columns */}
       <div className="mx-auto grid max-w-screen-2xl gap-10 px-4 py-12 lg:grid-cols-12 lg:px-6">
         <div className="space-y-5 lg:col-span-4">
-          <Link href="/" className="inline-block">
+          <Link href="/" className="inline-flex flex-col items-center gap-2">
             {s.logoUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={s.logoUrl} alt={portalName} className="h-10 w-auto" />
@@ -67,6 +67,7 @@ export async function SiteFooter() {
               // eslint-disable-next-line @next/next/no-img-element
               <img src={BRANDING.wordmark} alt={portalName} width={300} height={65} className="h-10 w-auto" />
             )}
+            <span className=" block text-center font-nav text-[10px] font-bold uppercase leading-none tracking-[0.35em] text-white/70">Dealer Portal</span>
           </Link>
           <div className="space-y-1 font-nav text-xs leading-relaxed">
             {/* Studio → Footer → Tagline: put the street address here, one line per row. */}
