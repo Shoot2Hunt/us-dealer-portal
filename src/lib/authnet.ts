@@ -217,6 +217,24 @@ export function chargeCard(m: Merchant, amount: number, token: OpaqueData, ctx: 
 export type SavedProfile = { customerProfileId: string; paymentProfileId: string };
 
 /**
+ * Authorize a saved card without charging it (checkout with "Saved card"): captured when staff
+ * approve the order, voided if it's rejected, like authorizeCard. The profile holds the
+ * billing address, so no billTo is sent.
+ */
+export function authorizeProfile(m: Merchant, amount: number, profile: SavedProfile, ctx: { invoiceNumber: string; description: string }, refId?: string) {
+  return createTransaction(
+    m,
+    {
+      transactionType: "authOnlyTransaction",
+      amount: money(amount),
+      profile: { customerProfileId: profile.customerProfileId, paymentProfile: { paymentProfileId: profile.paymentProfileId } },
+      order: { invoiceNumber: ctx.invoiceNumber.slice(0, 20), description: ctx.description.slice(0, 255) },
+    },
+    refId,
+  );
+}
+
+/**
  * Charge a saved card or bank account (auto-debit). The profile holds the billing address, so
  * no billTo is sent. Bank accounts are debited by eCheck like debitBank.
  */

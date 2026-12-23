@@ -7,10 +7,11 @@ import { storeName, STORES } from "@/lib/woo/stores";
 import { CheckoutForm, type CheckoutTerms } from "./checkout-form";
 import { billingAddressFor, shippingOnFile } from "@/lib/billing";
 import { hasSignedNet30 } from "@/lib/payment-terms";
+import { getSavedMethods, savedMethodLabel } from "@/lib/saved-payments";
 
 export default async function CheckoutPage() {
   const user = await requireUser();
-  const [settings, brands] = await Promise.all([getPaymentSettings(), getBrands()]);
+  const [settings, brands, savedRows] = await Promise.all([getPaymentSettings(), getBrands(), getSavedMethods(user.id)]);
   // Each brand is paid on its own. Card/ACH only for brands with their own Authorize.net
   // account (Admin → Payments); the others take mailed checks and invoicing.
   const acceptJs = acceptJsConfig();
@@ -23,6 +24,10 @@ export default async function CheckoutPage() {
         agreement: hasSignedNet30(user) ? null : { business: user.company ?? "", fflNumber: user.fflNumber },
       }
     : null;
+  // The card or bank account on file (Account → Saved card), per brand account it was saved in.
+  const savedMethods = Object.fromEntries(
+    savedRows.filter((r) => r.method === "card" || r.method === "ach").map((r) => [r.merchant, { label: savedMethodLabel([r])!, method: r.method as "card" | "ach" }]),
+  );
   const saved = shippingOnFile(user);
   const brandNames = Object.fromEntries(STORES.map((s) => [s.key, brands.find((b) => b.storeKey === s.key)?.name ?? storeName(s.key)]));
   return (
@@ -38,6 +43,7 @@ export default async function CheckoutPage() {
       }
       hasSavedAddress={saved !== null}
       acceptJs={acceptJs}
+      savedMethods={savedMethods}
     />
   );
 }

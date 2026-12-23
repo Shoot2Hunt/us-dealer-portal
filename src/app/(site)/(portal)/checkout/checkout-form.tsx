@@ -15,7 +15,9 @@ import { CardFields, cardholderOf, emptyCardForm, type CardForm } from "@/compon
 import { debitDaysAfterShip, MULTI_SHIPMENT_LABEL, MULTI_SHIPMENT_NOTICE, termsLabel } from "@/lib/payment-terms";
 import { Net30AgreementFields } from "@/components/net30-agreement";
 
-type Method = "card" | "ach" | "check" | "terms";
+/** "saved": the card or bank account on file (Account → Saved card). */
+type Method = "card" | "ach" | "check" | "terms" | "saved";
+type SavedMethods = Record<string, { label: string; method: "card" | "ach" }>;
 
 /** Net terms for this dealer (Admin → Dealers), from getTermsStatus. */
 export type CheckoutTerms = {
@@ -28,8 +30,8 @@ export type CheckoutTerms = {
   agreement: { business: string; fflNumber: string | null } | null;
 } | null;
 
-const METHOD_LABEL: Record<Method, string> = { card: "Credit card", ach: "ACH (bank account)", check: "Mailed check", terms: "Net terms" };
-const ORDER: Method[] = ["terms", "card", "ach", "check"];
+const METHOD_LABEL: Record<Method, string> = { card: "Credit card", ach: "ACH (bank account)", check: "Mailed check", terms: "Net terms", saved: "Saved card" };
+const ORDER: Method[] = ["terms", "saved", "card", "ach", "check"];
 const emptyBank: BankInput = { routingNumber: "", accountNumber: "", nameOnAccount: "", accountType: "businessChecking" };
 
 /** One brand's part of the order: each brand is paid on its own, to its own account. */
@@ -43,7 +45,10 @@ export function CheckoutForm({
   terms,
   preferred,
   brandNames,
+  savedMethods,
 }: {
+  /** The saved card or bank account, keyed by the brand account it's saved in. */
+  savedMethods: SavedMethods;
   /** The dealer's preferred method (Billing details), selected first when available. */
   preferred?: Method | null;
   settings: PaymentSettings;
@@ -121,6 +126,7 @@ export function CheckoutForm({
       methods: ORDER.filter(
         (m) =>
           (m === "terms" && terms?.available) ||
+          (m === "saved" && online && (savedMethods[store]?.method === "card" ? settings.enableCard : savedMethods[store]?.method === "ach" && settings.enableAch)) ||
           (m === "card" && settings.enableCard && online) ||
           (m === "ach" && settings.enableAch && online) ||
           (m === "check" && settings.enableCheck),
@@ -130,13 +136,17 @@ export function CheckoutForm({
   const split = settings.allowSplit && groups.length > 1;
   // Split payments off: one method for the whole order, so only what every brand takes.
   const common = ORDER.filter((m) => groups.every((g) => g.methods.includes(m)));
-  const pickDefault = (options: Method[]) => (preferred && options.includes(preferred) ? preferred : options[0]);
+  // Prefers card or ACH? Then the saved one of that kind, so they don't retype it.
+  const savedKind = Object.values(savedMethods)[0]?.method;
+  const pickDefault = (options: Method[]) =>
+    preferred && preferred === savedKind && options.includes("saved") ? "saved" : preferred && options.includes(preferred) ? preferred : options[0];
   const methodOf = (g: Group): Method | undefined => {
     const options = split ? g.methods : common;
     const chosen = picked[split ? g.store : "*"];
     return chosen && options.includes(chosen) ? chosen : pickDefault(options);
   };
-  const feeOf = (g: Group) => (methodOf(g) === "card" ? cardFeeCents(g.cents, settings.cardFeePercent) : 0);
+  const paysByCard = (g: Group) => methodOf(g) === "card" || (methodOf(g) === "saved" && savedMethods[g.store]?.method === "card");
+  const feeOf = (g: Group) => (paysByCard(g) ? cardFeeCents(g.cents, settings.cardFeePercent) : 0);
   const unpayable = groups.filter((g) => !methodOf(g));
   const using = (m: Method) => groups.filter((g) => g.cents > 0 && methodOf(g) === m);
 
@@ -221,7 +231,9 @@ export function CheckoutForm({
       <input className="input" value={address[key] ?? ""} onChange={(e) => setAddress({ ...address, [key]: e.target.value })} {...props} />
     </div>
   );
-  const methodName = (m: Method) => (m === "terms" && terms ? termsLabel(terms.days) : METHOD_LABEL[m]);
+  const savedLabel = Object.values(savedMethods)[0]?.label;
+  const methodName = (m: Method) =>
+    m === "terms" && terms ? termsLabel(terms.days) : m === "saved" && savedLabel ? `Saved: ${savedLabel}` : METHOD_LABEL[m];
   const names = (gs: Group[]) => gs.map((g) => g.name).join(" and ");
   const offline = groups.filter((g) => !g.online);
 
@@ -345,6 +357,21 @@ export function CheckoutForm({
                 </p>
               </div>
               <CardFields idPrefix="card" value={card} onChange={setCard} sameAs={address} />
+            </div>
+          )}
+          {using("saved").length > 0 && (
+            <div className="flex items-start gap-2 rounded bg-panel p-3 text-sm">
+              <span className="icon-[lucide--credit-card] mt-0.5 h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+              <div>
+                <p>
+                  {groups.length > 1 && using("saved").length < groups.length ? `${names(using("saved"))}: ` : ""}
+                  {savedKind === "ach"
+                    ? <>Your saved bank account ({savedLabel}) is debited now and the payment voided if the order isn&apos;t approved.</>
+                    : <>Your saved card ({savedLabel}) is authorized now and charged once the order is approved.</>}
+                  {savedKind === "card" && settings.cardFeePercent > 0 && <> A {feeLabel(settings.cardFeePercent)} card processing fee is added.</>}
+                </p>
+                <Link href="/account#payment-method" className="text-xs text-muted underline hover:text-fg">Change your saved card</Link>
+              </div>
             </div>
           )}
           {using("ach").length > 0 && (

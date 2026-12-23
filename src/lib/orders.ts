@@ -15,7 +15,8 @@ import {
   type Address,
   type User,
 } from "@/lib/db";
-import { authorizeCard, debitBank, merchantByKey, merchantForStore, voidTransaction, type Merchant, type OpaqueData } from "@/lib/authnet";
+import { authorizeCard, authorizeProfile, chargeProfile, debitBank, merchantByKey, merchantForStore, voidTransaction, type Merchant, type OpaqueData, type SavedProfile } from "@/lib/authnet";
+import { getSavedMethods } from "@/lib/saved-payments";
 import { cardFeeCents, feeLabel } from "@/lib/card-fee";
 import { licenseProblems } from "@/lib/auth/session";
 import { isPendingDealer } from "@/lib/auth/roles";
@@ -67,7 +68,8 @@ export const checkoutSchema = z.object({
     .array(
       z.object({
         store: z.string().max(40),
-        method: z.enum(["card", "ach", "check", "terms"]),
+        /** "saved": the card or bank account on file (Account → Saved card), for this brand's account. */
+        method: z.enum(["card", "ach", "check", "terms", "saved"]),
         token: opaque.optional(),
         /** Card payments: the name on the card and its address. */
         cardholder: cardholderSchema.optional(),
@@ -83,7 +85,8 @@ export const checkoutSchema = z.object({
 });
 
 export type CheckoutInput = z.infer<typeof checkoutSchema>;
-type Method = CheckoutInput["payments"][number]["method"];
+/** How a brand was actually paid: "saved" becomes the saved method's card or ach. */
+type Method = Exclude<CheckoutInput["payments"][number]["method"], "saved">;
 export type CheckoutResult = { ok: true; orderId: string } | { ok: false; error: string };
 
 const cents = (n: number) => Math.round(n * 100);
@@ -150,14 +153,32 @@ export async function placeOrder(user: User, input: CheckoutInput): Promise<Chec
     return { ok: false, error: "Use one payment method for the whole order." };
   }
 
-  type Part = { store: StoreKey; method: Method; cents: number; feeCents: number; token?: OpaqueData; cardholder?: CheckoutInput["payments"][number]["cardholder"]; merchant: Merchant | null };
+  type Part = {
+    store: StoreKey; method: Method; cents: number; feeCents: number; token?: OpaqueData; cardholder?: CheckoutInput["payments"][number]["cardholder"]; merchant: Merchant | null;
+    /** Paying with the saved card or bank account: its Authorize.net profile instead of a token. */
+    profile?: SavedProfile & { last4: string | null };
+  };
   const parts: Part[] = [];
+  const saved = input.payments.some((p) => p.method === "saved") ? await getSavedMethods(user.id) : [];
   for (const [store, storeLines] of byStore) {
     const p = plan.get(store)!;
     const name = storeName(store);
     const merchant = merchantForStore(store);
     // What this brand is owed: its lines after their share of any discount code.
     const amount = storeLines.reduce((s, l) => s + l.unitCents * l.quantity - l.discountCents, 0);
+    if (p.method === "saved") {
+      // Saved once per brand account; a method saved in one brand's account can't pay another.
+      const s = saved.find((r) => r.merchant === store);
+      if (!s || !merchant) return { ok: false, error: `Your saved payment method can't be used for ${name}. Choose another payment method.` };
+      if (s.method !== "card" && s.method !== "ach") return { ok: false, error: "Your saved payment method can't be used here. Choose another payment method." };
+      if (s.method === "card" && !settings.enableCard) return { ok: false, error: "Card payments are turned off." };
+      if (s.method === "ach" && !settings.enableAch) return { ok: false, error: "ACH payments are turned off." };
+      parts.push({
+        store, method: s.method, cents: amount, feeCents: s.method === "card" ? cardFeeCents(amount, settings.cardFeePercent) : 0, merchant,
+        profile: { customerProfileId: s.customerProfileId, paymentProfileId: s.paymentProfileId, last4: s.last4 },
+      });
+      continue;
+    }
     if (p.method === "card" || p.method === "ach") {
       if (!merchant) return { ok: false, error: `${name} doesn't take card or bank payments yet. Pay for its items by check or invoice.` };
       if (p.method === "card" && !settings.enableCard) return { ok: false, error: "Card payments are turned off." };
@@ -250,16 +271,20 @@ export async function placeOrder(user: User, input: CheckoutInput): Promise<Chec
 
   for (const p of owing.filter((x) => x.method === "card")) {
     const charge = (p.cents + p.feeCents) / 100;
-    const r = await authorizeCard(p.merchant!, charge, p.token!, { ...txCtx(p.store), billTo: cardBillTo(user, p.cardholder) }, refId);
+    const r = p.profile
+      ? await authorizeProfile(p.merchant!, charge, p.profile, txCtx(p.store), refId)
+      : await authorizeCard(p.merchant!, charge, p.token!, { ...txCtx(p.store), billTo: cardBillTo(user, p.cardholder) }, refId);
     const base = { store: p.store, merchant: p.store, method: "card" as const, cents: p.cents, feeCents: p.feeCents };
-    if (!r.ok) return fail(`Card declined for ${storeName(p.store)}: ${r.error}`, { ...base, status: "declined", transId: r.transId, error: r.error });
-    done.push({ ...base, transId: r.transId, last4: r.last4, status: "authorized", error: r.heldForReview ? "Held for review in Authorize.net" : undefined });
+    if (!r.ok) return fail(`${p.profile ? "Your saved card was" : "Card"} declined for ${storeName(p.store)}: ${r.error}`, { ...base, status: "declined", transId: r.transId, error: r.error });
+    done.push({ ...base, transId: r.transId, last4: r.last4 ?? p.profile?.last4 ?? undefined, status: "authorized", error: r.heldForReview ? "Held for review in Authorize.net" : undefined });
   }
   for (const p of owing.filter((x) => x.method === "ach")) {
-    const r = await debitBank(p.merchant!, p.cents / 100, p.token!, txCtx(p.store), refId);
+    const r = p.profile
+      ? await chargeProfile(p.merchant!, p.cents / 100, p.profile, txCtx(p.store), refId)
+      : await debitBank(p.merchant!, p.cents / 100, p.token!, txCtx(p.store), refId);
     const base = { store: p.store, merchant: p.store, method: "ach" as const, cents: p.cents, feeCents: 0 };
-    if (!r.ok) return fail(`Bank payment declined for ${storeName(p.store)}: ${r.error}`, { ...base, status: "declined", transId: r.transId, error: r.error });
-    done.push({ ...base, transId: r.transId, last4: r.last4, status: "pending_settlement" });
+    if (!r.ok) return fail(`${p.profile ? "Your saved bank account was" : "Bank payment"} declined for ${storeName(p.store)}: ${r.error}`, { ...base, status: "declined", transId: r.transId, error: r.error });
+    done.push({ ...base, transId: r.transId, last4: r.last4 ?? p.profile?.last4 ?? undefined, status: "pending_settlement" });
   }
   for (const p of owing.filter((x) => x.method === "check")) done.push({ store: p.store, merchant: null, method: "check", cents: p.cents, feeCents: 0, status: "awaiting_check" });
   for (const p of owing.filter((x) => x.method === "terms")) done.push({ store: p.store, merchant: null, method: "terms", cents: p.cents, feeCents: 0, status: "invoiced" });
