@@ -12,6 +12,7 @@ import { usd } from "@/lib/money";
 import {
   AUTO_DEBIT_METHODS, debitDaysAfterShip, hasSignedNet30, isAutoDebitMethod, NET30_AGREEMENT_PATH, NET30_AGREEMENT_READY, NET30_DAYS, SHIP_DATE_DEBIT_TERMS, termsLabel,
 } from "@/lib/payment-terms";
+import { SavedMethodPanel } from "@/components/saved-method-panel";
 import { LicenseRenewalForm, NotificationsForm, PasswordForm, ProfileForm, SignOutEverywhereButton, TwoFactorPanel } from "./forms";
 
 export const metadata = { title: "Your account" };
@@ -43,6 +44,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
   const sections = [
     ["profile", "Profile"],
     ...(isDealer ? ([["payment-terms", "Payment terms"]] as const) : []),
+    ["payment-method", "Saved card"],
     ["notifications", "Notifications"],
     ["password", "Password"],
     ["two-factor", "Two-step verification"],
@@ -142,6 +144,20 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
             <PaymentTermsCard user={user} terms={terms} supportEmail={s.supportEmail ?? null} />
           </section>
         )}
+
+        {/* Every account, admins included (an admin can order too). */}
+        <section id="payment-method" className="scroll-mt-24 space-y-4">
+          <div>
+            <h2 className="text-lg font-semibold">Saved card</h2>
+            <p className="text-sm text-muted">Save the card (or bank account) we charge for your orders, or replace the one on file.</p>
+          </div>
+          {mustSetUp2fa ? (
+            // The payment API needs a fully set-up account, so the form would only fail.
+            <p className="card text-sm text-muted">Set up two-step verification first, then you can save a card here.</p>
+          ) : (
+            <SavedMethodPanel user={user} />
+          )}
+        </section>
 
         <section id="notifications" className="scroll-mt-24 space-y-4">
           <div>

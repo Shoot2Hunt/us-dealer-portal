@@ -97,7 +97,7 @@ export function SavedMethod({
   async function remove() {
     const ok = await confirm({
       title: "Remove your payment method on file?",
-      body: autoDebit ? "Invoices won't be auto-debited until you save another. You'll need to pay them on this page before they're past due." : undefined,
+      body: autoDebit ? "Invoices won't be auto-debited until you save another. You'll need to pay them on the Billing page before they're past due." : undefined,
       confirmLabel: "Remove",
       tone: "danger",
     });
@@ -188,7 +188,7 @@ export function SavedMethod({
               <input type="checkbox" className="mt-1" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
               <span>
                 I authorize {brands.length > 1 ? "each brand I order from" : "you"} to charge this {method === "card" ? "card" : "bank account"} for my unpaid invoices {when}, for the amount then owed
-                {method === "card" && cardFeePercent > 0 ? `, plus the ${feeLabel(cardFeePercent)} card fee` : ""}. I can remove it or pay invoices myself at any time on this page.
+                {method === "card" && cardFeePercent > 0 ? `, plus the ${feeLabel(cardFeePercent)} card fee` : ""}. I can remove it here, or pay invoices myself on the Billing page, at any time.
               </span>
             </label>
             {error && <p role="alert" className="rounded bg-red-50 p-2 text-sm text-red-800">{error}</p>}

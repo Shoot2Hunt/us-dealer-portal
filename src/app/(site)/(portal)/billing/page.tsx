@@ -6,10 +6,8 @@ import { getPaymentSettings } from "@/lib/portal-data";
 import { usd } from "@/lib/money";
 import { PayInvoices, type InvoiceRow } from "./pay-invoices";
 import { BillingDetails } from "./billing-details";
-import { SavedMethod } from "./saved-method";
-import { getSavedMethods, savedMethodLabel } from "@/lib/saved-payments";
+import { SavedMethodPanel, sameAddress } from "@/components/saved-method-panel";
 import { addressSchema } from "@/lib/orders";
-import type { Address } from "@/lib/db/schema";
 import { PAYMENT_METHOD_LABEL, type PaymentMethod } from "@/lib/billing";
 import { termsLabel } from "@/lib/payment-terms";
 
@@ -18,7 +16,7 @@ export const metadata: Metadata = { title: "Billing" };
 /** The dealer's open invoices (net terms and unpaid check orders), with full or partial payment. */
 export default async function BillingPage({ searchParams }: PageProps<"/billing">) {
   const [user, settings, sp] = await Promise.all([requireUser(), getPaymentSettings(), searchParams]);
-  const [summary, terms, saved] = await Promise.all([getInvoices(user.id), getTermsStatus(user, settings.enableTerms), getSavedMethods(user.id)]);
+  const [summary, terms] = await Promise.all([getInvoices(user.id), getTermsStatus(user, settings.enableTerms)]);
   const online = onlineStores().length > 0;
   const methods = [...(online && settings.enableCard ? (["card"] as const) : []), ...(online && settings.enableAch ? (["ach"] as const) : [])];
   const pay = typeof sp.pay === "string" ? sp.pay : undefined;
@@ -97,15 +95,7 @@ export default async function BillingPage({ searchParams }: PageProps<"/billing"
         />
       )}
 
-      <SavedMethod
-        saved={savedMethodLabel(saved)}
-        methods={methods}
-        acceptJs={acceptJsConfig()}
-        cardFeePercent={settings.cardFeePercent}
-        shippingAddress={shipping.success ? shipping.data : null}
-        billingAddress={savedBilling.success && !sameAddress(savedBilling.data, shipping.success ? shipping.data : null) ? savedBilling.data : null}
-        autoDebit={terms.approved ? { termsDays: terms.days, daysAfterDue: settings.autoDebitDaysAfterDue, on: settings.autoDebitEnabled } : null}
-      />
+      <SavedMethodPanel user={user} />
 
       <BillingDetails
         billingAddress={savedBilling.success ? savedBilling.data : null}
@@ -135,11 +125,4 @@ function Stat({ label, value, icon, tone, note }: { label: string; value: number
       <p className="mt-1 text-xs opacity-75">{note}</p>
     </div>
   );
-}
-
-/** Same street address (names and phone aside)? */
-function sameAddress(a: Address, b: Address | null) {
-  if (!b) return false;
-  const k = (x: Address) => [x.address1, x.address2 ?? "", x.city, x.state, x.postcode].map((v) => v.trim().toLowerCase()).join("|");
-  return k(a) === k(b);
 }
