@@ -4,6 +4,7 @@ import { db, inventory, productListings, stockAlerts, users } from "@/lib/db";
 import { appUrl, sendEmail } from "@/lib/email";
 import { backInStock } from "@/lib/email-templates";
 import { reportError } from "@/lib/errors";
+import { getCatalogSettings } from "@/lib/portal-data";
 import { storeName, type StoreKey } from "@/lib/woo/stores";
 
 /**
@@ -52,7 +53,9 @@ export async function setAlert(userId: string, item: AlertItem, on: boolean) {
 }
 
 /** Same rule as the catalog's `inStock` (src/lib/catalog.ts): orderable now. */
-const ORDERABLE = sql`${inventory.stockStatus} in ('instock', 'onbackorder') and (not ${inventory.manageStock} or ${inventory.stockStatus} = 'onbackorder' or coalesce(${inventory.stockQuantity}, 0) > 0)`;
+/** When backordered items are hidden (Admin → Settings → Catalog), only real stock counts. */
+const ORDERABLE_IN_STOCK = sql`${inventory.stockStatus} = 'instock' and (not ${inventory.manageStock} or coalesce(${inventory.stockQuantity}, 0) > 0)`;
+const ORDERABLE_INCL_BACKORDER = sql`${inventory.stockStatus} in ('instock', 'onbackorder') and (not ${inventory.manageStock} or ${inventory.stockStatus} = 'onbackorder' or coalesce(${inventory.stockQuantity}, 0) > 0)`;
 
 /**
  * Email everyone waiting on an item in this store (or just this product) that is orderable again.
@@ -61,6 +64,7 @@ const ORDERABLE = sql`${inventory.stockStatus} in ('instock', 'onbackorder') and
  */
 export async function sendRestockAlerts(store: StoreKey, productId?: number): Promise<number> {
   try {
+    const { hideBackorder } = await getCatalogSettings();
     const due = await db()
       .select({
         id: stockAlerts.id,
@@ -90,7 +94,7 @@ export async function sendRestockAlerts(store: StoreKey, productId?: number): Pr
           eq(users.status, "active"),
           // Account → Notifications → Product notifications.
           eq(users.notifyProducts, true),
-          ORDERABLE,
+          hideBackorder ? ORDERABLE_IN_STOCK : ORDERABLE_INCL_BACKORDER,
         ),
       );
     if (!due.length) return 0;

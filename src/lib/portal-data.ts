@@ -132,6 +132,19 @@ export async function getRecaptchaSecretSetting(): Promise<string | undefined> {
   return v && /^[\w-]{20,60}$/.test(v) ? v : undefined;
 }
 
+/** Admin → Settings → Catalog (saved by its own form, not Studio). */
+export const CATALOG_SETTINGS_KEY = "catalogSettings";
+
+export type CatalogSettings = {
+  /** Items WooCommerce marks "On backorder" are hidden from dealers and can't be ordered. */
+  hideBackorder: boolean;
+};
+
+export async function getCatalogSettings(): Promise<CatalogSettings> {
+  const c = (await settings())[CATALOG_SETTINGS_KEY] ?? {};
+  return { hideBackorder: c.hideBackorder === true };
+}
+
 export type PluginSettings = {
   analytics: { enabled: boolean; ga4Id?: string; gtmId?: string; metaPixelId?: string };
   cookieConsent: { enabled: boolean; message: string; acceptLabel: string; declineLabel: string; showPrivacyLink: boolean };

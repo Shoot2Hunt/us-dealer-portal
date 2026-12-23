@@ -27,7 +27,7 @@ function rememberView(view: ViewMode) {
 const CATEGORY_PREVIEW = 8;
 
 /** Polls every 10 seconds, so stock changes from any of the four stores show up live. */
-export function InventoryTable({ initial, savedView }: { initial: Data; savedView: ViewMode }) {
+export function InventoryTable({ initial, savedView, hideBackorder = false }: { initial: Data; savedView: ViewMode; hideBackorder?: boolean }) {
   const { data } = useSWR<Data>("/api/inventory", fetcher, { fallbackData: initial, refreshInterval: 10_000 });
   const items = useMemo(() => data?.items ?? [], [data]);
 
@@ -132,7 +132,8 @@ export function InventoryTable({ initial, savedView }: { initial: Data; savedVie
 
           <FilterSection title="Availability">
             <select className="input" value={filters.stock} onChange={(e) => update({ stock: e.target.value as Filters["stock"] })}>
-              {STOCK_OPTIONS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+              {/* With backordered items hidden (Admin → Settings → Catalog), the backorder choices would always be empty. */}
+              {STOCK_OPTIONS.filter(([k]) => !hideBackorder || (k !== "backorder" && k !== "available")).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
             </select>
           </FilterSection>
 

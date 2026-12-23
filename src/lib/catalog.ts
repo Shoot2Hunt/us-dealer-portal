@@ -2,7 +2,7 @@ import "server-only";
 import { and, eq, getTableColumns, inArray } from "drizzle-orm";
 import { db, inventory, productListings, type InventoryRow, type ProductAttribute, type ProductSpec, type User } from "@/lib/db";
 import { getBrands, type Brand } from "@/sanity/content";
-import { getProductOverrides, getPromotions, type ProductOverride, type Promotion } from "@/lib/portal-data";
+import { getCatalogSettings, getProductOverrides, getPromotions, type ProductOverride, type Promotion } from "@/lib/portal-data";
 import { bestPromotion, computePrice, isCurrent, type PriceReason } from "@/lib/pricing";
 import { hasCurrentSot } from "@/lib/auth/session";
 import { storeName } from "@/lib/woo/stores";
@@ -51,6 +51,8 @@ export type CatalogContext = {
   promotions: Promotion[];
   /** Products staff chose to show dealers (Admin → Products), as listingKey(store, productId). */
   listed: Set<string>;
+  /** Admin → Settings → Catalog: items on backorder are hidden everywhere. */
+  hideBackorder: boolean;
 };
 
 /** Key for CatalogContext.listed. */
@@ -65,12 +67,13 @@ const isListed = and(
 
 /** Pass the user so their volume tier is applied to prices. */
 export async function loadCatalogContext(user: User): Promise<CatalogContext> {
-  const [brands, overrides, tier, promotions, listings] = await Promise.all([
+  const [brands, overrides, tier, promotions, listings, site] = await Promise.all([
     getBrands(),
     getProductOverrides(),
     user.role === "dealer" ? getTierStatus(user.id).then((s) => s.tier) : null,
     getPromotions(),
     db().select({ store: productListings.store, productId: productListings.productId }).from(productListings).where(eq(productListings.listed, true)),
+    getCatalogSettings(),
   ]);
   return {
     brands,
@@ -78,6 +81,7 @@ export async function loadCatalogContext(user: User): Promise<CatalogContext> {
     tier,
     promotions: promotions.filter((p) => p.percentOff > 0),
     listed: new Set(listings.map((l) => listingKey(l.store, l.productId))),
+    hideBackorder: site.hideBackorder,
   };
 }
 
@@ -106,6 +110,8 @@ export function toCatalogItem(row: CatalogRow, user: User, ctx: CatalogContext):
   // Match by WooCommerce product/variation id (unique, always present), then by SKU.
   const o = ctx.overrides.get(overrideKey.byId(row.store, row.productId, row.variationId)) ?? (row.sku ? ctx.overrides.get(overrideKey.bySku(row.store, row.sku)) : undefined);
   if (o?.hidden) return null;
+  // Studio → Site settings → Catalog → Hide items on backorder: hidden everywhere, checkout included.
+  if (ctx.hideBackorder && row.stockStatus === "onbackorder") return null;
 
   const retail = row.retailPrice ? Number(row.retailPrice) : null;
   const priced = computePrice({

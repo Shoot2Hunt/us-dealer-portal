@@ -2,7 +2,7 @@ import { requireUser } from "@/lib/auth/session";
 import { getCatalog } from "@/lib/catalog";
 import Link from "next/link";
 import { getSiteSettings } from "@/sanity/content";
-import { getPromotions } from "@/lib/portal-data";
+import { getCatalogSettings, getPromotions } from "@/lib/portal-data";
 import { isCurrent } from "@/lib/pricing";
 import { getTierStatus } from "@/lib/tiers";
 import { TierProgress } from "@/components/tier-progress";
@@ -15,7 +15,7 @@ import { watchedKeys } from "@/lib/stock-alerts";
 
 export default async function InventoryPage() {
   const user = await requireUser();
-  const [items, s, tier, promos, saved, watched] = await Promise.all([
+  const [items, s, tier, promos, saved, watched, site] = await Promise.all([
     getCatalog(user),
     getSiteSettings(),
     user.role === "dealer" ? getTierStatus(user.id) : null,
@@ -24,6 +24,7 @@ export default async function InventoryPage() {
     getSavedState(user.id).catch(() => ({ lists: [DEFAULT_LIST], saved: {} })),
     // The watch icons on out-of-stock items: pending back-in-stock alerts.
     watchedKeys(user.id).catch(() => []),
+    getCatalogSettings(),
   ]);
   // Grid or list, remembered from the dealer's last choice (set by the toggle).
   const savedView = (await cookies()).get("inventory_view")?.value === "grid" ? "grid" : "list";
@@ -54,7 +55,7 @@ export default async function InventoryPage() {
       {tier && <TierProgress status={tier} />}
       <SavedListsProvider initial={saved}>
         <WatchProvider initial={watched}>
-          <InventoryTable initial={{ items, at: new Date().toISOString() }} savedView={savedView} />
+          <InventoryTable initial={{ items, at: new Date().toISOString() }} savedView={savedView} hideBackorder={site.hideBackorder} />
         </WatchProvider>
       </SavedListsProvider>
     </div>
