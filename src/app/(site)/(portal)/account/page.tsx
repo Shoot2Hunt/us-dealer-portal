@@ -19,6 +19,8 @@ import { EmailChangeForm, LicenseRenewalForm, NotificationsForm, ProfileForm, Tw
 import { AccountOrders, type OrdersView } from "./account-orders";
 import { OldAnchorRedirect } from "./old-anchor-redirect";
 import { SavedItems } from "./saved-items";
+import { FrequentItemsView } from "./frequent-items-view";
+import { getFrequentItems } from "@/lib/frequent-items";
 import { SecuritySection } from "./security-section";
 import { recentActivity } from "@/lib/access-log";
 import { headers } from "next/headers";
@@ -28,9 +30,10 @@ export const metadata = { title: "Your account" };
 const fmtDate = (d: Date | string | null | undefined) =>
   d ? new Date(d).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" }) : null;
 
-type Tab = "orders" | "profile" | "security" | "payments" | "archived" | "saved" | "notifications";
+type Tab = "orders" | "frequent" | "profile" | "security" | "payments" | "archived" | "saved" | "notifications";
 const TABS: { id: Tab; label: string; icon: string; dealerOnly?: boolean }[] = [
   { id: "orders", label: "My orders", icon: "icon-[lucide--truck]", dealerOnly: true },
+  { id: "frequent", label: "Frequently purchased", icon: "icon-[lucide--repeat]", dealerOnly: true },
   { id: "profile", label: "Profile & address", icon: "icon-[lucide--map-pin]" },
   { id: "security", label: "Login & security", icon: "icon-[lucide--lock]" },
   { id: "payments", label: "Payments", icon: "icon-[lucide--credit-card]" },
@@ -172,6 +175,18 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
               )}
               <AccountOrders user={user} view={view} />
             </>
+          )}
+
+          {tab === "frequent" && (
+            <section className="space-y-4">
+              <div>
+                <h2 className="text-xl font-semibold">Frequently purchased</h2>
+                <p className="text-sm text-muted">What you order most, at today&apos;s prices. Add to Cart puts in about what you usually order.</p>
+              </div>
+              <FrequentItemsView
+                rows={(await getFrequentItems(user)).map((r) => ({ ...r, lastOrdered: r.lastOrdered.toISOString() }))}
+              />
+            </section>
           )}
 
           {tab === "archived" && (
