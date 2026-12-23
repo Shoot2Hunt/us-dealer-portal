@@ -132,11 +132,21 @@ export function SavedMethod({
               : "Kept on file for auto-debit, as you agreed when you signed up."}
           </p>
         </div>
-        {saved && (
-          <div className="flex items-center gap-2">
-            <span className="badge bg-green-50 text-green-800">
-              <span className="icon-[lucide--circle-check] mr-1 h-3.5 w-3.5" aria-hidden="true" /> {saved}
+      </div>
+
+      {/* What's on file, big and clear under the heading, with its buttons beside it. */}
+      {saved && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-panel px-4 py-3">
+          <p className="flex items-center gap-3">
+            <span
+              className={`${/bank|checking|savings|ach/i.test(saved) ? "icon-[lucide--landmark]" : "icon-[lucide--credit-card]"} h-7 w-7 shrink-0 text-accent`}
+              aria-hidden="true"
+            />
+            <span>
+              <span className="block text-lg font-semibold leading-tight">{saved}</span>
             </span>
+          </p>
+          <div className="flex items-center gap-2">
             {!open && (
               <button type="button" className="btn-ghost text-sm" onClick={() => setOpen(true)} disabled={busy}>
                 Replace
@@ -146,8 +156,8 @@ export function SavedMethod({
               Remove
             </button>
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
       {done && <p role="status" className="animate-fade-up rounded bg-green-50 p-2 text-sm text-green-900">{done}</p>}
 
