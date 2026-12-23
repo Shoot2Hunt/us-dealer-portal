@@ -1,7 +1,11 @@
 "use client";
 
 import { createContext, useContext, useState, useTransition } from "react";
+import { showToast } from "@/components/toaster";
 import { toggleStockAlert } from "@/app/(site)/(portal)/inventory/[store]/[id]/actions";
+
+export const ON_MSG = "You'll be notified about this item when it comes back in stock.";
+export const OFF_MSG = "You won't be notified about this item anymore.";
 
 type WatchKey = { store: string; productId: number; variationId: number };
 const keyOf = (k: WatchKey) => `${k.store}:${k.productId}:${k.variationId}`;
@@ -39,9 +43,13 @@ export function WatchButton({ item: whole, className = "" }: { item: WatchKey; c
     startTransition(async () => {
       ctx.set(item, !on); // optimistic
       try {
-        ctx.set(item, await toggleStockAlert(item, !on));
+        const now = await toggleStockAlert(item, !on);
+        ctx.set(item, now);
+        if (now === !on) showToast(now ? ON_MSG : OFF_MSG, { icon: now ? "icon-[lucide--bell-ring]" : "icon-[lucide--bell-off]" });
+        else showToast("Couldn't change the alert. Please try again.", { ok: false });
       } catch {
         ctx.set(item, on);
+        showToast("Couldn't change the alert. Please try again.", { ok: false });
       }
     });
 
@@ -53,7 +61,7 @@ export function WatchButton({ item: whole, className = "" }: { item: WatchKey; c
       aria-pressed={on}
       title={label}
       className={`inline-flex shrink-0 items-center justify-center rounded-full border transition active:scale-90 disabled:opacity-70 ${
-        on ? "border-accent/30 bg-accent/10 text-accent" : "border-line bg-surface text-muted hover:border-accent/30 hover:text-accent"
+        on ? "border-accent bg-white text-accent shadow-sm" : "border-line bg-surface text-muted hover:border-accent/30 hover:text-accent"
       } ${className || "h-9 w-9"}`}
     >
       <span key={String(on)} className={`flex items-center justify-center ${on ? "animate-pop-in" : ""}`}>

@@ -8,6 +8,8 @@ import { usd } from "@/lib/money";
 import { SaveButton } from "@/components/saved-lists";
 import { categoryLabel } from "../../filters";
 import { toggleStockAlert } from "./actions";
+import { showToast } from "@/components/toaster";
+import { OFF_MSG, ON_MSG } from "@/components/watch-button";
 
 type Props = {
   product: Omit<ProductDetail, "description" | "shortDescription"> & { shortDescriptionHtml: string | null; hasDescription: boolean; descriptionExcerpt: string | null };
@@ -702,9 +704,13 @@ function NotifyMe({ variant, on, onChange }: { variant: ProductVariant; on: bool
       const next = !on;
       onChange(next); // optimistic
       try {
-        onChange(await toggleStockAlert({ store: variant.store, productId: variant.productId, variationId: variant.variationId }, next));
+        const now = await toggleStockAlert({ store: variant.store, productId: variant.productId, variationId: variant.variationId }, next);
+        onChange(now);
+        if (now === next) showToast(now ? ON_MSG : OFF_MSG, { icon: now ? "icon-[lucide--bell-ring]" : "icon-[lucide--bell-off]" });
+        else showToast("Couldn't change the alert. Please try again.", { ok: false });
       } catch {
         onChange(!next);
+        showToast("Couldn't change the alert. Please try again.", { ok: false });
       }
     });
   return (
@@ -714,8 +720,8 @@ function NotifyMe({ variant, on, onChange }: { variant: ProductVariant; on: bool
       disabled={pending}
       aria-pressed={on}
       title={on ? "We'll email you when it's back in stock. Click to cancel." : "Email me when this is back in stock"}
-      className={`absolute -right-2 -top-3 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold shadow-md ring-2 ring-white transition hover:-translate-y-0.5 hover:shadow-lg disabled:opacity-70 ${
-        on ? "bg-green-600 text-white" : "bg-accent text-white hover:bg-accent-dark"
+      className={`absolute -right-2 -top-3 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold shadow-md ring-2 transition hover:-translate-y-0.5 hover:shadow-lg disabled:opacity-70 ${
+        on ? "bg-white text-accent ring-accent" : "bg-accent text-white ring-white hover:bg-accent-dark"
       }`}
     >
       <span className={`${on ? "icon-[lucide--bell-ring]" : "icon-[lucide--bell]"} h-3.5 w-3.5`} aria-hidden="true" />

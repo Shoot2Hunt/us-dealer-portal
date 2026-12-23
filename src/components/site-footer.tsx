@@ -47,7 +47,7 @@ export async function SiteFooter() {
     <footer className="mt-auto bg-[#0b0b0c] text-white">
       {/* Sign-up band */}
       <div className="border-b border-white/10">
-        <div className="mx-auto flex max-w-screen-xl flex-wrap items-center justify-between gap-x-10 gap-y-4 px-4 py-6 lg:px-8">
+        <div className="mx-auto flex max-w-screen-2xl flex-wrap items-center justify-between gap-x-10 gap-y-4 px-4 py-6 lg:px-6">
           <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1">
             <h2 className={`${CONDENSED} text-2xl tracking-wide`}>Never miss a drop</h2>
             <p className="font-nav text-xs text-white/70">New releases, restocks, and dealer offers, straight to your inbox.</p>
@@ -57,7 +57,7 @@ export async function SiteFooter() {
       </div>
 
       {/* Logo + contact, link columns */}
-      <div className="mx-auto grid max-w-screen-xl gap-10 px-4 py-12 lg:grid-cols-12 lg:px-8">
+      <div className="mx-auto grid max-w-screen-2xl gap-10 px-4 py-12 lg:grid-cols-12 lg:px-6">
         <div className="space-y-5 lg:col-span-4">
           <Link href="/" className="inline-block">
             {s.logoUrl ? (
@@ -110,7 +110,7 @@ export async function SiteFooter() {
 
       {/* Copyright, sister sites */}
       <div className="border-t border-white/10">
-        <div className="mx-auto flex max-w-screen-xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-5 font-nav text-[11px] uppercase tracking-[0.15em] text-white/75 lg:px-8">
+        <div className="mx-auto flex max-w-screen-2xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-5 font-nav text-[11px] uppercase tracking-[0.15em] text-white/75 lg:px-6">
           <p>{copyright}</p>
           {external.length > 0 && (
             <ul className="flex flex-wrap gap-x-6 gap-y-1">

@@ -4,6 +4,7 @@ import type { User } from "@/lib/db";
 import { getHeaderSettings, getNavPages, getSiteSettings, type NavLink as NavItem } from "@/sanity/content";
 import { getPluginSettings } from "@/lib/portal-data";
 import { CartProvider } from "@/components/cart";
+import { Toaster } from "@/components/toaster";
 import { CartDrawer } from "@/components/cart-drawer";
 import { CartLink } from "@/components/cart-link";
 import { HeaderSearch } from "@/components/header-search";
@@ -199,6 +200,7 @@ export async function PortalChrome({ user, children, keepContentInMaintenance = 
       </main>
       <SiteFooter />
       {!blocked && <CartDrawer />}
+      <Toaster />
       {!remembered && <IdleTimer idleMinutes={IDLE_MINUTES} />}
     </CartProvider>
   );
