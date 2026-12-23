@@ -1,4 +1,5 @@
 import "server-only";
+import { reportError } from "@/lib/errors";
 import { STORES, storeName } from "@/lib/woo/stores";
 
 /**
@@ -243,6 +244,43 @@ function cimError(r: { messages: ApiMessages }, fallback: string): string {
   return m?.text ?? fallback;
 }
 
+/**
+ * The card check's result, from the "direct response" Authorize.net returns with a liveMode
+ * validation: a delimited string (comma by default; the merchant can change the delimiter and
+ * add an encapsulation character). Fields used: 1 response code, 3 reason code, 4 reason text,
+ * 6 AVS (address) result, 39 card code (CVV) result.
+ */
+export function parseDirectResponse(raw: string | undefined): { responseCode: string; reasonCode: string; reasonText: string; avs: string; cvv: string } | null {
+  if (!raw) return null;
+  const enc = /^\d/.test(raw) ? "" : raw[0]!;
+  const body = enc ? raw.slice(1, raw.endsWith(enc) ? -1 : undefined) : raw;
+  // After the first field (one digit), and its closing quote if fields are quoted.
+  const delim = body[enc ? 2 : 1];
+  if (!delim || /\d/.test(delim)) return null;
+  const f = body.split(enc + delim + enc);
+  if (f.length < 7) return null;
+  return { responseCode: f[0]!, reasonCode: f[2] ?? "", reasonText: f[3] ?? "", avs: f[5] ?? "", cvv: f[38] ?? "" };
+}
+
+/** A declined card check, in words the dealer can act on. Null when it wasn't a decline. */
+export function declineMessage(d: ReturnType<typeof parseDirectResponse>): string | null {
+  if (!d || d.responseCode === "1" || d.responseCode === "4") return null;
+  const why: Record<string, string> = {
+    "27": "The billing address doesn't match what your card's bank has on file. Enter the card's billing address exactly as your bank has it (untick \"Billing address is same as shipping\" if it's different).",
+    "65": "The security code (CVV) doesn't match. Check the 3 or 4 digits on your card.",
+    "44": "The security code (CVV) doesn't match. Check the 3 or 4 digits on your card.",
+    "45": "The billing address and security code (CVV) don't match what your card's bank has on file.",
+    "6": "The card number isn't valid. Check it and try again.",
+    "37": "The card number isn't valid. Check it and try again.",
+    "8": "This card has expired.",
+    "7": "The expiration date isn't valid.",
+    "17": "This brand doesn't accept this type of card.",
+    "28": "This brand doesn't accept this type of card.",
+  };
+  const text = why[d.reasonCode] ?? "Your card's bank declined it. Try another card, or call the number on the back of your card.";
+  return `${text} (Decline code ${d.reasonCode || "?"}${d.avs ? `, address check ${d.avs}` : ""}${d.cvv ? `, CVV check ${d.cvv}` : ""}.)`;
+}
+
 export type SaveProfileInput = {
   /** Our id for the dealer (max 20 characters), so a second save finds the same profile. */
   merchantCustomerId: string;
@@ -269,7 +307,7 @@ export async function savePaymentProfile(m: Merchant, input: SaveProfileInput, e
   try {
     let customerProfileId = existingCustomerProfileId ?? null;
     if (!customerProfileId) {
-      type Resp = { customerProfileId?: string; customerPaymentProfileIdList?: string[]; messages: ApiMessages };
+      type Resp = { customerProfileId?: string; customerPaymentProfileIdList?: string[]; validationDirectResponseList?: string[] | { string?: string[] }; messages: ApiMessages };
       const r = await call<Resp>(m, "createCustomerProfileRequest", {
         profile: {
           merchantCustomerId: input.merchantCustomerId.slice(0, 20),
@@ -285,19 +323,38 @@ export async function savePaymentProfile(m: Merchant, input: SaveProfileInput, e
       // E00039: a profile for this dealer already exists (e.g. saved before, then forgotten here). Add to it.
       const dup = r.messages.message?.[0];
       const found = dup?.code === "E00039" ? dup.text.match(/ID (\d+)/)?.[1] : undefined;
-      if (!found) return { ok: false, error: cimError(r, "Authorize.net couldn't save this payment method.") };
+      if (!found) {
+        const list = r.validationDirectResponseList;
+        const raw = Array.isArray(list) ? list[0] : list?.string?.[0];
+        return { ok: false, error: declined(m, raw) ?? cimError(r, "Authorize.net couldn't save this payment method.") };
+      }
       customerProfileId = found;
     }
-    type Resp = { customerPaymentProfileId?: string; messages: ApiMessages };
+    type Resp = { customerPaymentProfileId?: string; validationDirectResponse?: string; messages: ApiMessages };
     const r = await call<Resp>(m, "createCustomerPaymentProfileRequest", { customerProfileId, paymentProfile, validationMode });
     // E00039 here means this exact card or account is already saved: use it.
     if (r.customerPaymentProfileId && (r.messages.resultCode === "Ok" || r.messages.message?.[0]?.code === "E00039")) {
       return { ok: true, customerProfileId, paymentProfileId: r.customerPaymentProfileId };
     }
-    return { ok: false, error: cimError(r, "Authorize.net couldn't save this payment method.") };
+    return { ok: false, error: declined(m, r.validationDirectResponse) ?? cimError(r, "Authorize.net couldn't save this payment method.") };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : "Payment service unavailable" };
   }
+}
+
+/**
+ * A declined card check: the reason for the dealer, and the codes (never card details) in
+ * Admin → Settings → Error log, to tell a bank decline from the brand's own fraud filters.
+ */
+function declined(m: Merchant, raw: string | undefined): string | null {
+  const d = parseDirectResponse(raw);
+  const message = declineMessage(d);
+  if (message && d) {
+    reportError("saved payment: card check declined", new Error(`${d.reasonCode}: ${d.reasonText}`), {
+      brand: m.name, reasonCode: d.reasonCode, reasonText: d.reasonText, avs: d.avs, cvv: d.cvv,
+    });
+  }
+  return message;
 }
 
 /** What a saved payment method is, masked: e.g. { kind: "card", label: "Visa ending 1111", last4: "1111" }. */
