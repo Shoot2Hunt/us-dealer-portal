@@ -87,6 +87,7 @@ export const PORTAL_PAGES = [
   { title: "Inventory", value: "/inventory" },
   { title: "Orders", value: "/orders" },
   { title: "Promotions", value: "/promotions" },
+  { title: "Blog", value: "/blog" },
   { title: "Billing", value: "/billing" },
   { title: "Cart", value: "/cart" },
   { title: "My account", value: "/account" },

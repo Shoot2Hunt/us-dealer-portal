@@ -97,6 +97,47 @@ const pageText = defineArrayMember({
   },
 });
 
+/** Written with the text editor or with HTML & CSS: the same for pages and blog posts. */
+const formatField = defineField({
+  name: "format",
+  title: "Write the page with",
+  type: "string",
+  initialValue: "richText",
+  options: {
+    list: [
+      { title: "Text editor", value: "richText" },
+      { title: "HTML & CSS", value: "html" },
+    ],
+    layout: "radio",
+    direction: "horizontal",
+  },
+});
+const bodyField = defineField({ name: "body", type: "array", of: [pageText], hidden: ({ parent }) => parent?.format === "html" });
+const htmlFields = [
+  defineField({
+    name: "html",
+    title: "HTML",
+    description:
+      "The page's content. Layout tags, classes, inline styles, images, video and YouTube/Vimeo/Google Maps embeds work. <script> tags and on…= handlers are removed.",
+    type: "text",
+    rows: 20,
+    components: { input: CodeInput },
+    hidden: ({ parent }) => parent?.format !== "html",
+    validation: (r) => r.max(200_000),
+  }),
+  defineField({
+    name: "css",
+    title: "CSS",
+    description:
+      "Only styles this page, never the portal header or footer. The portal's colors are available as variables, e.g. var(--color-accent), var(--color-ink), var(--color-muted).",
+    type: "text",
+    rows: 14,
+    components: { input: CodeInput },
+    hidden: ({ parent }) => parent?.format !== "html",
+    validation: (r) => r.max(100_000),
+  }),
+];
+
 export const page = defineType({
   name: "page",
   title: "Page",
@@ -106,26 +147,13 @@ export const page = defineType({
   description:
     "Terms, FAQ, shipping policy and other pages dealers can read at /p/<slug>. The footer's policy links use the slugs terms-and-conditions, privacy-policy and return-policy; those three are also public at /legal/<slug>.",
   fields: [
-    defineField({
-      name: "format",
-      title: "Write the page with",
-      type: "string",
-      initialValue: "richText",
-      options: {
-        list: [
-          { title: "Text editor", value: "richText" },
-          { title: "HTML & CSS", value: "html" },
-        ],
-        layout: "radio",
-        direction: "horizontal",
-      },
-    }),
+    formatField,
     defineField({ name: "title", type: "string", validation: (r) => r.required() }),
     defineField({ name: "slug", type: "slug", options: { source: "title" }, validation: (r) => r.required() }),
     defineField({ name: "showInNav", title: "Link in the header", type: "boolean", initialValue: false }),
     defineField({ name: "showInFooter", title: "Link in the footer", type: "boolean", initialValue: false }),
     defineField({ name: "description", title: "Search/preview description", type: "string", validation: (r) => r.max(160) }),
-    defineField({ name: "body", type: "array", of: [pageText], hidden: ({ parent }) => parent?.format === "html" }),
+    bodyField,
     defineField({
       name: "showTitle",
       title: "Show the page title above the content",
@@ -134,32 +162,35 @@ export const page = defineType({
       initialValue: true,
       hidden: ({ parent }) => parent?.format !== "html",
     }),
-    defineField({
-      name: "html",
-      title: "HTML",
-      description:
-        "The page's content. Layout tags, classes, inline styles, images, video and YouTube/Vimeo/Google Maps embeds work. <script> tags and on…= handlers are removed.",
-      type: "text",
-      rows: 20,
-      components: { input: CodeInput },
-      hidden: ({ parent }) => parent?.format !== "html",
-      validation: (r) => r.max(200_000),
-    }),
-    defineField({
-      name: "css",
-      title: "CSS",
-      description:
-        "Only styles this page, never the portal header or footer. The portal's colors are available as variables, e.g. var(--color-accent), var(--color-ink), var(--color-muted).",
-      type: "text",
-      rows: 14,
-      components: { input: CodeInput },
-      hidden: ({ parent }) => parent?.format !== "html",
-      validation: (r) => r.max(100_000),
-    }),
+    ...htmlFields,
   ],
   preview: {
     select: { title: "title", slug: "slug.current", format: "format" },
     prepare: ({ title, slug, format }) => ({ title, subtitle: `/p/${slug ?? ""}${format === "html" ? " · HTML & CSS" : ""}` }),
+  },
+});
+
+export const post = defineType({
+  name: "post",
+  title: "Blog post",
+  type: "document",
+  components: { input: PageFormInput },
+  description: "Dealers read these at /blog. A post dated later shows up from then on, once it's published.",
+  fields: [
+    formatField,
+    defineField({ name: "title", type: "string", validation: (r) => r.required() }),
+    defineField({ name: "slug", type: "slug", options: { source: "title" }, validation: (r) => r.required() }),
+    defineField({ name: "summary", description: "Shown on the Blog page and above the post.", type: "text", rows: 3, validation: (r) => r.max(300) }),
+    defineField({ name: "cover", title: "Cover picture", type: "image" }),
+    defineField({ name: "publishedAt", title: "Date", description: "Blank uses the day you publish it.", type: "datetime" }),
+    defineField({ name: "author", type: "string" }),
+    bodyField,
+    ...htmlFields,
+  ],
+  orderings: [{ title: "Newest first", name: "date", by: [{ field: "publishedAt", direction: "desc" }] }],
+  preview: {
+    select: { title: "title", slug: "slug.current", media: "cover" },
+    prepare: ({ title, slug, media }) => ({ title, subtitle: `/blog/${slug ?? ""}`, media }),
   },
 });
 
@@ -169,6 +200,6 @@ export const page = defineType({
  * security and site settings and contact messages are in Postgres, edited in
  * Studio through the portal's own API (src/lib/admin-data, src/sanity/data).
  */
-export const schemaTypes = [siteSettings, themeSettings, headerSettings, menuLink, footerSettings, brand, announcement, page];
+export const schemaTypes = [siteSettings, themeSettings, headerSettings, menuLink, footerSettings, brand, announcement, page, post];
 /** One document each, opened directly from the Studio menu. */
 export const SINGLETONS = ["siteSettings", "themeSettings", "headerSettings", "footerSettings"];

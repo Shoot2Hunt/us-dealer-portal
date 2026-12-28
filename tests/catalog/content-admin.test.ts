@@ -71,8 +71,8 @@ test("page addresses", () => {
 });
 
 test("every content form accepts its own defaults, apart from what's required", () => {
-  const required: Record<string, string[]> = { announcement: ["title"], brand: ["name", "storeKey"], page: ["title", "slug"] };
-  for (const key of ["announcement", "brand", "page", "siteSettings", "themeSettings", "headerSettings", "footerSettings"] as const) {
+  const required: Record<string, string[]> = { announcement: ["title"], brand: ["name", "storeKey"], page: ["title", "slug"], post: ["title", "slug"] };
+  for (const key of ["announcement", "brand", "page", "post", "siteSettings", "themeSettings", "headerSettings", "footerSettings"] as const) {
     const def: CollectionDef = COLLECTIONS[key];
     assert.deepEqual(Object.keys(cleanValues(def, defaultValues(def)).errors), required[key] ?? [], key);
   }

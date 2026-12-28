@@ -29,6 +29,7 @@ export const LINK_PAGES = [
   { title: "Inventory", value: "/inventory" },
   { title: "Orders", value: "/orders" },
   { title: "Promotions", value: "/promotions" },
+  { title: "Blog", value: "/blog" },
   { title: "Billing", value: "/billing" },
   { title: "Cart", value: "/cart" },
   { title: "My account", value: "/account" },
@@ -268,6 +269,17 @@ const brand: CollectionDef = {
 };
 
 const isHtml = (v: Values) => v.format === "html";
+const slugField = (description: string): Field => ({ name: "slug", title: "Address", description, type: "string", required: true, lower: true, max: 96, pattern: /^[a-z0-9]+(-[a-z0-9]+)*$/, patternMessage: "Letters, numbers and single dashes only" });
+const formatField: Field = { name: "format", title: "Write it with", type: "select", radio: true, default: "richText", options: [{ title: "Text editor", value: "richText" }, { title: "HTML & CSS", value: "html" }] };
+const bodyField: Field = { name: "body", title: "Text", type: "custom", ui: "body", empty: [], clean: cleanBody, hidden: isHtml };
+const htmlFields: Field[] = [
+  { name: "html", title: "HTML", description: "Layout tags, classes, inline styles, images, video and YouTube, Vimeo or Google Maps embeds work. Scripts are removed.", type: "text", code: true, rows: 18, max: 200_000, hidden: (v) => !isHtml(v) },
+  { name: "css", title: "CSS", description: "Only styles this page. The portal's colors are variables, e.g. var(--color-accent).", type: "text", code: true, rows: 12, max: 100_000, hidden: (v) => !isHtml(v) },
+];
+
+/** Where dealers open a page or blog post: this, then its address. */
+export const SITE_PATHS: Partial<Record<string, string>> = { page: "/p/", post: "/blog/" };
+
 const page: CollectionDef = {
   key: "page", title: "Pages", singular: "Page", kind: "list", store: "sanity", drafts: true,
   canCreate: true, canDuplicate: true, canDelete: true,
@@ -275,17 +287,16 @@ const page: CollectionDef = {
     {
       fields: [
         { name: "title", title: "Title", type: "string", required: true, max: 150 },
-        { name: "slug", title: "Address", description: "The page is at /p/ followed by this. Changing it breaks links to the old address.", type: "string", required: true, lower: true, max: 96, pattern: /^[a-z0-9]+(-[a-z0-9]+)*$/, patternMessage: "Letters, numbers and single dashes only" },
+        slugField("The page is at /p/ followed by this. Changing it breaks links to the old address."),
       ],
     },
     {
       title: "Content",
       fields: [
-        { name: "format", title: "Write it with", type: "select", radio: true, default: "richText", options: [{ title: "Text editor", value: "richText" }, { title: "HTML & CSS", value: "html" }] },
-        { name: "body", title: "Text", type: "custom", ui: "body", empty: [], clean: cleanBody, hidden: isHtml },
+        formatField,
+        bodyField,
         { name: "showTitle", title: "Show the page title above the content", description: "Turn off if your HTML has its own heading.", type: "boolean", default: true, hidden: (v) => !isHtml(v) },
-        { name: "html", title: "HTML", description: "Layout tags, classes, inline styles, images, video and YouTube, Vimeo or Google Maps embeds work. Scripts are removed.", type: "text", code: true, rows: 18, max: 200_000, hidden: (v) => !isHtml(v) },
-        { name: "css", title: "CSS", description: "Only styles this page. The portal's colors are variables, e.g. var(--color-accent).", type: "text", code: true, rows: 12, max: 100_000, hidden: (v) => !isHtml(v) },
+        ...htmlFields,
       ],
     },
     {
@@ -299,6 +310,31 @@ const page: CollectionDef = {
   ],
   row: (v) => ({ title: text(v.title) || "Untitled" }),
   search: ["title", "slug"],
+};
+
+const post: CollectionDef = {
+  key: "post", title: "Blog posts", singular: "Blog post", kind: "list", store: "sanity", drafts: true,
+  canCreate: true, canDuplicate: true, canDelete: true,
+  sections: [
+    {
+      fields: [
+        { name: "title", title: "Title", type: "string", required: true, max: 150 },
+        slugField("The post is at /blog/ followed by this. Changing it breaks links to the old address."),
+        { name: "summary", title: "Summary", description: "A sentence or two, shown on the Blog page and above the post.", type: "text", rows: 3, max: 300 },
+        { name: "cover", title: "Cover picture", description: "Shown on the Blog page and at the top of the post. Wide pictures work best.", type: "image" },
+      ],
+    },
+    { title: "Content", fields: [formatField, bodyField, ...htmlFields] },
+    {
+      title: "Date and author",
+      fields: [
+        { name: "publishedAt", title: "Date", description: "Blank uses the day you publish it. With a later date, dealers see the post from then on, once it's published.", type: "datetime", half: true },
+        { name: "author", title: "Author", description: "Optional. Shown next to the date.", type: "string", max: 80, half: true },
+      ],
+    },
+  ],
+  row: (v) => ({ title: text(v.title) || "Untitled" }),
+  search: ["title", "slug", "summary", "author"],
 };
 
 const settings = (d: Pick<CollectionDef, "key" | "title" | "sections" | "validate">): CollectionDef => ({ ...d, singular: d.title, kind: "singleton", store: "sanity" });
@@ -361,7 +397,7 @@ const headerSettings = settings({
   sections: [
     {
       title: "Menu",
-      description: "Drag items to reorder them, or use the arrows. Indent an item to put it in the dropdown of the one above. Left empty, the menu is Inventory, Orders and Promotions.",
+      description: "Drag items to reorder them, or use the arrows. Indent an item to put it in the dropdown of the one above. Left empty, the menu is Inventory, Orders and Promotions, plus Blog once there's a post.",
       fields: [
         { name: "menu", title: "Menu", type: "custom", ui: "menu", empty: [], clean: cleanMenu },
         { name: "showPages", title: "Add pages marked “Link in the header”", type: "boolean", default: true },
@@ -422,8 +458,8 @@ const footerSettings = settings({
   ],
 });
 
-export const CONTENT_COLLECTIONS = { announcement, brand, page, siteSettings, themeSettings, headerSettings, footerSettings };
-export { brand, footerSettings, headerSettings, page, siteSettings, themeSettings };
+export const CONTENT_COLLECTIONS = { announcement, brand, page, post, siteSettings, themeSettings, headerSettings, footerSettings };
+export { brand, footerSettings, headerSettings, page, post, siteSettings, themeSettings };
 
 // ---------------------------------------------------------------- Images
 

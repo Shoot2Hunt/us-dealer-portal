@@ -22,6 +22,9 @@ const RUN_VIEWS: ListViewDef[] = [
 /** Whether dealers see it, for content that can have a draft. */
 export const liveStatus = (v: Values): "published" | "changed" | "draft" => (v.published !== true ? "draft" : v.draft === true ? "changed" : "published");
 
+/** A published blog post dated later: dealers see it from then on. */
+export const isScheduled = (v: Values) => liveStatus(v) === "published" && typeof v.publishedAt === "string" && Date.parse(v.publishedAt) > Date.now();
+
 export const LIST_VIEWS: Partial<Record<CollectionKey, ListViewDef[]>> = {
   promotions: RUN_VIEWS,
   discountCodes: RUN_VIEWS,
@@ -33,6 +36,11 @@ export const LIST_VIEWS: Partial<Record<CollectionKey, ListViewDef[]>> = {
   announcement: RUN_VIEWS,
   page: [
     { id: "published", title: "Published", match: (v) => liveStatus(v) !== "draft" },
+    { id: "drafts", title: "Drafts", match: (v) => liveStatus(v) !== "published" },
+  ],
+  post: [
+    { id: "published", title: "Published", match: (v) => liveStatus(v) !== "draft" && !isScheduled(v) },
+    { id: "scheduled", title: "Scheduled", match: isScheduled },
     { id: "drafts", title: "Drafts", match: (v) => liveStatus(v) !== "published" },
   ],
   contactMessages: [

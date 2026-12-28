@@ -19,7 +19,7 @@ import { BRANDING } from "@/lib/branding";
 import { UserMenu } from "@/components/user-menu";
 import { AdminBar } from "@/components/admin-bar";
 import { AnnouncementBars, HeaderSections } from "@/components/header-sections";
-import { getAnnouncements } from "@/sanity/content";
+import { getAnnouncements, hasPosts } from "@/sanity/content";
 import { getInvoices } from "@/lib/invoices";
 
 const DEFAULT_LINKS: NavItem[] = [
@@ -27,6 +27,8 @@ const DEFAULT_LINKS: NavItem[] = [
   { label: "Orders", href: "/orders", icon: "receipt" },
   { label: "Promotions", href: "/promotions", icon: "percent" },
 ];
+/** In the built-in menu once there's something to read. A menu made in Admin → Appearance → Menu has its own. */
+const BLOG_LINK: NavItem = { label: "Blog", href: "/blog", icon: "file" };
 const BILLING_LINK: NavItem = { label: "Billing", href: "/billing", icon: "wallet" };
 
 const HEADER_STYLE = {
@@ -112,15 +114,15 @@ const ADMIN = ["/admin"];
  * dealers (the contact form should still work then).
  */
 export async function PortalChrome({ user, children, keepContentInMaintenance = false }: { user: User; children: React.ReactNode; keepContentInMaintenance?: boolean }) {
-  const [s, pages, header, plugins, billing, announcements, remembered] = await Promise.all([
+  const [s, pages, header, plugins, billing, announcements, remembered, blog] = await Promise.all([
     getSiteSettings(), getNavPages(), getHeaderSettings(), getPluginSettings(),
-    getInvoices(user.id).catch(() => null), getAnnouncements(), isRememberedSession(),
+    getInvoices(user.id).catch(() => null), getAnnouncements(), isRememberedSession(), hasPosts(),
   ]);
   const admin = isAdmin(user);
   const maintenance = plugins.maintenance;
   const blocked = maintenance.enabled && !admin;
   // Billing is always in the menu for dealers, even with custom header links.
-  const baseLinks = header.links.length ? header.links : DEFAULT_LINKS;
+  const baseLinks = header.links.length ? header.links : blog ? [...DEFAULT_LINKS, BLOG_LINK] : DEFAULT_LINKS;
   const showBilling = !admin && !baseLinks.some((l) => l.href === BILLING_LINK.href);
   const links = [
     ...baseLinks,

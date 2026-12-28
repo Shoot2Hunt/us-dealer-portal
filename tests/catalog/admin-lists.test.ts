@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { adminMenu, currentHref, type AdminMenuCounts } from "@/lib/admin-menu";
-import { contactMessages, discountCodes } from "@/lib/admin-data/defs";
+import { COLLECTIONS, contactMessages, discountCodes } from "@/lib/admin-data/defs";
 import { listHref, listPage, parseListQuery } from "@/lib/admin-data/list-view";
 
 const none: AdminMenuCounts = { needAttention: 0, toApprove: 0, pending: 0, newProducts: 0, newMessages: 0, failedEmails: 0, storesNeedingLook: 0 };
@@ -12,6 +12,8 @@ test("the menu only lists what a role may open", () => {
   assert.ok(brand.includes("/admin/discount-codes"));
   assert.ok(brand.includes("/admin/messages"));
   assert.ok(brand.includes("/admin/pages"));
+  assert.ok(brand.includes("/admin/blog"));
+  assert.ok(brand.includes("/admin/appearance/menu"));
   assert.ok(brand.includes("/admin/analytics"));
   assert.deepEqual([...new Set(brand.filter((h) => h.startsWith("/admin/settings")))], ["/admin/settings/general"], "brand admins only get the general settings");
   assert.ok(hrefs("admin").includes("/admin/settings/security"));
@@ -59,4 +61,18 @@ test("paging stays in range", () => {
 test("list links leave out what isn't set", () => {
   assert.equal(listHref("/admin/messages", { view: "", q: "", page: 1 }), "/admin/messages");
   assert.equal(listHref("/admin/messages", { view: "new", q: "a b", page: 2 }), "/admin/messages?view=new&q=a+b&page=2");
+});
+
+test("a blog post dated later is scheduled once it's published, and a draft until then", () => {
+  const later = new Date(Date.now() + 864e5).toISOString();
+  const rows = [
+    { id: "live", published: true, draft: false, publishedAt: null },
+    { id: "later", published: true, draft: false, publishedAt: later },
+    { id: "draft", published: false, draft: true, publishedAt: later },
+    { id: "edited", published: true, draft: true, publishedAt: later },
+  ];
+  const ids = (view: string) => listPage(COLLECTIONS.post, rows, { view, q: "", page: 1 }).rows.map((r) => r.id);
+  assert.deepEqual(ids("published"), ["live", "edited"]);
+  assert.deepEqual(ids("scheduled"), ["later"]);
+  assert.deepEqual(ids("drafts"), ["draft", "edited"]);
 });

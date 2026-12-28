@@ -147,19 +147,49 @@ export async function getPage(slug: string): Promise<Page | null> {
  * A page as it is in Studio right now, unpublished edits included, for the Preview button. Never
  * cached, and only for people who can edit content (the preview route checks). Takes the published id.
  */
-export async function getPageDraft(id: string): Promise<Page | null> {
+export const getPageDraft = (id: string) => getDraft<Page>("page", `"id": _id, title, "slug": slug.current, format, body, html, css, showTitle`, id);
+
+async function getDraft<T>(type: "page" | "post", fields: string, id: string): Promise<T | null> {
   if (projectId === "replaceme" || !/^[A-Za-z0-9._-]{1,128}$/.test(id) || id.startsWith("drafts.")) return null;
   try {
-    return await sanity.fetch<Page | null>(
-      `*[_type == "page" && _id == $id][0]{"id": _id, title, "slug": slug.current, format, body, html, css, showTitle}`,
-      { id },
-      { perspective: "drafts", cache: "no-store" },
-    );
+    return await sanity.fetch<T | null>(`*[_type == $type && _id == $id][0]{${fields}}`, { type, id }, { perspective: "drafts", cache: "no-store" });
   } catch (err) {
     console.error("Sanity draft fetch failed", err);
     return null;
   }
 }
+
+/** A blog post. `publishedAt` is always filled in: posts without a date use the day they were published. */
+export type Post = Page & { publishedAt: string; author?: string; summary?: string; coverUrl?: string };
+export type PostCard = Pick<Post, "id" | "title" | "slug" | "publishedAt" | "author" | "summary" | "coverUrl">;
+
+const POST_DATE = `coalesce(publishedAt, _createdAt)`;
+/** Published, and not dated later than now. */
+const LIVE_POST = `_type == "post" && defined(slug.current) && dateTime(${POST_DATE}) <= dateTime(now())`;
+const POST_CARD = `"id": _id, title, "slug": slug.current, "publishedAt": ${POST_DATE}, author, summary, "coverUrl": cover.asset->url`;
+
+/** One page of the blog, newest first. */
+export async function getPosts(page: number, size: number): Promise<{ posts: PostCard[]; total: number }> {
+  const start = (page - 1) * size;
+  return (
+    (await q<{ posts: PostCard[]; total: number } | null>(
+      `{"posts": *[${LIVE_POST}] | order(${POST_DATE} desc)[$start...$end]{${POST_CARD}}, "total": count(*[${LIVE_POST}])}`,
+      { start, end: start + size },
+    )) ?? { posts: [], total: 0 }
+  );
+}
+
+/** Whether dealers have anything to read at /blog. */
+export async function hasPosts(): Promise<boolean> {
+  return ((await q<number | null>(`count(*[${LIVE_POST}][0...1])`)) ?? 0) > 0;
+}
+
+export async function getPost(slug: string): Promise<Post | null> {
+  return q<Post | null>(`*[${LIVE_POST} && slug.current == $slug][0]{${POST_CARD}, format, body, html, css}`, { slug });
+}
+
+/** A blog post with its unpublished edits, whatever its date. */
+export const getPostDraft = (id: string) => getDraft<Post>("post", `${POST_CARD}, format, body, html, css`, id);
 
 export async function getFooterPages(): Promise<{ title: string; slug: string }[]> {
   return (await q<{ title: string; slug: string }[]>(`*[_type == "page" && showInFooter == true] | order(title asc){title, "slug": slug.current}`)) ?? [];
@@ -174,7 +204,7 @@ export async function getThemeSettings(): Promise<ThemeSettings> {
 export type NavLink = { label: string; href: string; icon?: string; description?: string; children?: NavLink[] };
 
 /** Built-in portal pages the Studio link picker offers (PORTAL_PAGES in schemaTypes/site.ts). */
-const PORTAL_PAGES = new Set(["/inventory", "/orders", "/promotions", "/billing", "/cart", "/account", "/contact"]);
+const PORTAL_PAGES = new Set(["/inventory", "/orders", "/promotions", "/blog", "/billing", "/cart", "/account", "/contact"]);
 
 type RawLink = { kind?: string; path?: string; url?: string; pageSlug?: string } | null | undefined;
 

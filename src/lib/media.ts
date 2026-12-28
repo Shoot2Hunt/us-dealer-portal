@@ -27,7 +27,7 @@ export async function uploadMedia(bytes: Buffer, filename: string, contentType: 
   return { id: a._id, url: a.url, name: a.originalFilename ?? filename, size: a.size, width: a.metadata.dimensions.width, height: a.metadata.dimensions.height, uploadedAt: a._createdAt };
 }
 
-const KIND: Record<string, string> = { brand: "Brand", siteSettings: "General settings", headerSettings: "Header", page: "Page" };
+const KIND: Record<string, string> = { brand: "Brand", siteSettings: "General settings", headerSettings: "Header", page: "Page", post: "Blog post" };
 
 /** Everywhere an image is used, in words. Empty: safe to delete. */
 export async function mediaUses(id: string): Promise<string[]> {
@@ -35,7 +35,7 @@ export async function mediaUses(id: string): Promise<string[]> {
   const hash = id.split("-")[1] ?? id;
   const [docs, promos, trash] = await Promise.all([
     sanity.withConfig({ token: token() }).fetch<{ type: string; name: string | null }[]>(
-      `*[!(_type match "sanity.*") && (references($id) || (_type == "page" && (string::split(coalesce(html, ""), $hash)[1] != null || string::split(coalesce(css, ""), $hash)[1] != null)))][0...20]{"type": _type, "name": coalesce(title, name)}`,
+      `*[!(_type match "sanity.*") && (references($id) || (_type in ["page", "post"] && (string::split(coalesce(html, ""), $hash)[1] != null || string::split(coalesce(css, ""), $hash)[1] != null)))][0...20]{"type": _type, "name": coalesce(title, name)}`,
       { id, hash }, { perspective: "raw", cache: "no-store" },
     ),
     db().select({ title: promotions.title }).from(promotions).where(sql`${promotions.imageUrl} like ${`%${hash}%`}`).limit(20),

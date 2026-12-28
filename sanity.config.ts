@@ -53,9 +53,9 @@ function docList(S: StructureBuilder, id: string, title: string, options: Docume
     .title(title)
     .icon(icon ?? S.documentTypeListItem(options.type).getIcon())
     .child(
-      // The Pages list opens 320px wide, leaving the page editor (and its live preview) more room.
+      // The Pages and Blog posts lists open 320px wide, leaving the page editor (and its live preview) more room.
       // It can still be dragged wider.
-      (id === "page" ? pane.minWidth(320).currentMaxWidth(320) : pane)
+      (id === "page" || id === "post" ? pane.minWidth(320).currentMaxWidth(320) : pane)
         .child((docId: string) => (docId === TRASH_CHILD ? trashPane(S, options.type, title) : S.document().documentId(docId).schemaType(options.type))),
     );
 }
@@ -164,6 +164,7 @@ export default defineConfig({
             S.divider().title("Content"),
             docList(S, "announcement", "Announcements", { type: "announcement" }),
             docList(S, "page", "Pages", { type: "page" }),
+            docList(S, "post", "Blog posts", { type: "post" }),
 
             S.divider().title("Appearance"),
             singleton(S, "themeSettings", "Theme", ColorWheelIcon),

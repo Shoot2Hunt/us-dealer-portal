@@ -106,6 +106,7 @@ function toFields(def: CollectionDef, values: Values, before: Doc | null): Value
 const SORT: Record<string, (a: Values, b: Values) => number> = {
   brand: (a, b) => Number(a.sortOrder ?? 0) - Number(b.sortOrder ?? 0),
   page: (a, b) => String(a.title ?? "").localeCompare(String(b.title ?? "")),
+  post: (a, b) => String(b.publishedAt ?? b.createdAt).localeCompare(String(a.publishedAt ?? a.createdAt)),
   announcement: (a, b) => String(b.createdAt).localeCompare(String(a.createdAt)),
 };
 
@@ -114,8 +115,8 @@ const ours = (def: CollectionDef, v: Values) => def.key !== "brand" || BRANDS.so
 
 export async function listContent(def: CollectionDef): Promise<Values[]> {
   const pairs = new Map<string, Pair>();
-  // Lists don't show what's written on a page, which can be long.
-  const fields = def.key === "page" ? `{..., "body": null, "html": null, "css": null}` : "";
+  // Lists don't show what's written on a page or blog post, which can be long.
+  const fields = def.drafts ? `{..., "body": null, "html": null, "css": null}` : "";
   for (const d of await read<Doc[]>(`*[_type == $type]${fields}`, { type: def.key })) {
     const id = publishedId(d._id);
     const pair = pairs.get(id) ?? { published: null, draft: null };
@@ -145,10 +146,10 @@ export const linkablePages = () => read<LinkPage[]>(`*[_type == "page" && !(_id 
 
 const fail = (status: 400 | 404 | 409, error: string, errors?: Record<string, string>): SaveResult => ({ ok: false, status, error, errors });
 
-/** One page per address, one brand per store. */
+/** One page or blog post per address, one brand per store. */
 async function clash(def: CollectionDef, values: Values, id: string): Promise<Record<string, string>> {
   const taken = (filter: string, value: unknown) => read<number>(`count(*[_type == $type && !(_id in $ids) && ${filter} == $value])`, { type: def.key, ids: [id, draftId(id)], value });
-  if (def.key === "page" && (await taken("slug.current", values.slug))) return { slug: "Another page (or a draft of one) already uses this address" };
+  if (def.drafts && (await taken("slug.current", values.slug))) return { slug: `Another ${def.singular.toLowerCase()} (or a draft of one) already uses this address` };
   if (def.key === "brand" && (await taken("storeKey", values.storeKey))) return { storeKey: "This store already has a brand. Edit that one instead." };
   return {};
 }

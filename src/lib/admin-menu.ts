@@ -57,6 +57,7 @@ export function adminMenu(user: Role, n: AdminMenuCounts): AdminMenuItem[] {
         { title: "Email dealers", href: "/admin/email-dealers", cap: "dealers.email" },
       ],
     },
+    { title: "Blog", icon: "icon-[lucide--newspaper]", pages: [{ title: "Blog", href: "/admin/blog", cap: "content.edit" }] },
     {
       title: "Pages",
       icon: "icon-[lucide--file-text]",
@@ -71,8 +72,7 @@ export function adminMenu(user: Role, n: AdminMenuCounts): AdminMenuItem[] {
       icon: "icon-[lucide--paintbrush]",
       pages: [
         { title: "Theme", href: "/admin/appearance/theme", cap: "content.edit" },
-        { title: "Header", href: "/admin/appearance/header", cap: "content.edit" },
-        { title: "Footer", href: "/admin/appearance/footer", cap: "content.edit" },
+        { title: "Menu", href: "/admin/appearance/menu", cap: "content.edit" },
       ],
     },
     { title: "Messages", icon: "icon-[lucide--inbox]", pages: [{ title: "Messages", href: "/admin/messages", cap: "content.edit", badge: n.newMessages, badgeLabel: "new" }] },

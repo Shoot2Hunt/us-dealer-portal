@@ -5,7 +5,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useConfirm } from "@/components/confirm-dialog";
 import { showToast } from "@/components/toaster";
 import { cleanValues, COLLECTIONS, type CollectionDef, type CollectionKey, type Field, type Section, type Values } from "@/lib/admin-data/defs";
-import { slugify, type LinkPage } from "@/lib/admin-data/content-defs";
+import { SITE_PATHS, slugify, type LinkPage } from "@/lib/admin-data/content-defs";
+import { isScheduled } from "@/lib/admin-data/list-view";
 import type { SaveMode } from "@/lib/admin-data/save-mode";
 import type { PickItem } from "@/lib/promotion-edit";
 import { TRASH_DAYS } from "@/lib/trash-shared";
@@ -90,8 +91,8 @@ function Editor({ collection, id, initial, base, items = [], categories, pages =
   const patch = (p: Values, clears: string[] = []) => {
     setV((cur) => {
       const next = { ...cur, ...p };
-      // A new page's address follows its title until someone types their own.
-      if (collection === "page" && id === null && typeof p.title === "string" && (cur.slug ?? "") === slugify(String(cur.title ?? ""))) next.slug = slugify(p.title);
+      // A new page or blog post's address follows its title until someone types their own.
+      if (def.drafts && id === null && typeof p.title === "string" && (cur.slug ?? "") === slugify(String(cur.title ?? ""))) next.slug = slugify(p.title);
       return next;
     });
     setError(null);
@@ -125,7 +126,7 @@ function Editor({ collection, id, initial, base, items = [], categories, pages =
   }
 
   async function unpublish() {
-    if (await confirm({ title: "Unpublish this page?", body: "Dealers can't open it until you publish it again. It's kept as a draft, with the changes on this screen.", confirmLabel: "Unpublish", icon: "icon-[lucide--eye-off]" })) await save(undefined, "unpublish");
+    if (await confirm({ title: `Unpublish this ${def.singular.toLowerCase()}?`, body: "Dealers can't open it until you publish it again. It's kept as a draft, with the changes on this screen.", confirmLabel: "Unpublish", icon: "icon-[lucide--eye-off]" })) await save(undefined, "unpublish");
   }
 
   async function send(values: Values, mode: SaveMode) {
@@ -138,7 +139,7 @@ function Editor({ collection, id, initial, base, items = [], categories, pages =
       setStale(r.status === 409);
       return setError(r.error);
     }
-    showToast(mode === "draft" ? "Draft saved." : mode === "discard" ? "Draft discarded." : mode === "unpublish" ? "Unpublished. It's now a draft." : def.drafts ? `${def.singular} published.` : `${def.singular} ${id === null ? "created" : "saved"}.`);
+    showToast(mode === "draft" ? "Draft saved." : mode === "discard" ? "Draft discarded." : mode === "unpublish" ? "Unpublished. It's now a draft." : def.drafts ? `${def.singular} ${isScheduled(r.data.record) ? "scheduled" : "published"}.` : `${def.singular} ${id === null ? "created" : "saved"}.`);
     if (id === null && base) {
       leaving.current = true;
       // A page usually takes a few more edits; other things go back to the list.
@@ -200,7 +201,7 @@ function Editor({ collection, id, initial, base, items = [], categories, pages =
   const draft = start.draft === true, published = start.published === true;
   const button = <button className="btn-accent" disabled={busy || uploads > 0}>{busy ? "Saving…" : uploads ? "Uploading…" : def.drafts ? (published && !draft ? "Update" : "Publish") : id === null ? `Create ${def.singular.toLowerCase()}` : "Save changes"}</button>;
 
-  // Drafts of anything but pages come from Studio.
+  // Drafts of anything but pages and blog posts come from Studio.
   const draftNote = draft && (
     <div className="space-y-1 rounded bg-amber-50 px-3 py-2 text-sm text-amber-900">
       <p>{!published ? "This is a draft: dealers can't see it yet." : def.drafts ? "This has unpublished changes. Dealers still see the published version." : "This has unpublished changes from Studio, shown here. Saving publishes them."}</p>
@@ -215,7 +216,7 @@ function Editor({ collection, id, initial, base, items = [], categories, pages =
     if (!fields.length) return null;
     return (
       <Box key={s.title ?? i} title={s.title ?? heading ?? (settings ? undefined : def.singular)} description={isScope(s) ? undefined : s.description}>
-        {isScope(s) ? <ScopeSection scope={scope} set={setScope} items={items} error={errors.scope} /> : settings ? fields.map(field) : collection === "page" && v.format === "html" && fields.some((f) => f.name === "html") ? (
+        {isScope(s) ? <ScopeSection scope={scope} set={setScope} items={items} error={errors.scope} /> : settings ? fields.map(field) : def.drafts && v.format === "html" && fields.some((f) => f.name === "html") ? (
           <div className="grid items-start gap-5 2xl:grid-cols-2">
             <div className="min-w-0 space-y-5">{fields.map(field)}</div>
             <div className="min-w-0 2xl:sticky 2xl:top-12"><HtmlPreview html={String(v.html ?? "")} css={String(v.css ?? "")} /></div>
@@ -248,6 +249,7 @@ function Editor({ collection, id, initial, base, items = [], categories, pages =
         <Box title={def.drafts ? "Publish" : id === null ? "Create" : "Save"}>
           {typeof start.updatedAt === "string" && <p className="text-xs text-muted">Last saved <LocalDate iso={start.updatedAt} time /></p>}
           {draftNote}
+          {isScheduled(start) && <p className="text-sm text-muted">Scheduled: dealers see it from <LocalDate iso={String(start.publishedAt)} time />.</p>}
           {message}
           {def.drafts ? (
             <>
@@ -258,8 +260,8 @@ function Editor({ collection, id, initial, base, items = [], categories, pages =
               </div>
               {id && (
                 <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-sm">
-                  {draft && <a href={`/preview/page/${encodeURIComponent(id)}`} target="_blank" rel="noopener" className="text-accent hover:underline" title="The last saved draft, as dealers would see it">Preview</a>}
-                  {published && !draft && typeof start.slug === "string" && <a href={`/p/${start.slug}`} target="_blank" rel="noopener" className="text-accent hover:underline">View page</a>}
+                  {(draft || isScheduled(start)) && <a href={`/preview/${collection}/${encodeURIComponent(id)}`} target="_blank" rel="noopener" className="text-accent hover:underline" title="The last saved version, as dealers would see it">Preview</a>}
+                  {published && !draft && !isScheduled(start) && typeof start.slug === "string" && <a href={`${SITE_PATHS[collection]}${start.slug}`} target="_blank" rel="noopener" className="text-accent hover:underline">View {collection === "post" ? "post" : "page"}</a>}
                   {published && <button type="button" className="text-muted hover:underline" disabled={busy} onClick={unpublish}>Unpublish</button>}
                   {base && def.canDelete && <button type="button" className="text-red-700 hover:underline" disabled={busy} onClick={trash}>Move to Trash</button>}
                 </div>

@@ -5,9 +5,9 @@ import { getRecord } from "@/lib/admin-data/server";
 import { PageHead } from "./page-head";
 import { RecordForm } from "./record-form";
 
-type Props = { collection: "page" | "announcement" | "brand"; base: string };
+type Props = { collection: "page" | "post" | "announcement" | "brand"; base: string };
 
-/** Edit one page, announcement or brand. */
+/** Edit one page, blog post, announcement or brand. */
 export async function EditContentPage({ collection, base, params }: Props & { params: Promise<{ id: string }> }) {
   const [, { id }] = await Promise.all([requireCapability("content.edit"), params]);
   const def: CollectionDef = COLLECTIONS[collection];
@@ -28,7 +28,7 @@ export async function NewContentPage({ collection, base, searchParams }: Props &
   const def: CollectionDef = COLLECTIONS[collection];
   const source = def.canDuplicate && typeof sp?.from === "string" ? await getRecord(def, sp.from) : null;
   const initial: Values = { ...defaultValues(def), ...source };
-  if (source) Object.assign(initial, { title: `${String(source.title ?? "")} (copy)` }, collection === "page" ? { slug: source.slug ? `${String(source.slug)}-copy` : null, showInNav: false, showInFooter: false } : { active: false });
+  if (source) Object.assign(initial, { title: `${String(source.title ?? "")} (copy)` }, def.drafts ? { slug: source.slug ? `${String(source.slug)}-copy` : null } : { active: false }, collection === "page" ? { showInNav: false, showInFooter: false } : collection === "post" ? { publishedAt: null } : {});
   for (const k of ["id", "updatedAt", "createdAt", "published", "draft"]) delete initial[k];
   return (
     <div className="space-y-5">

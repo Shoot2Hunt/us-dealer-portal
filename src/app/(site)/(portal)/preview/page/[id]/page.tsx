@@ -3,7 +3,7 @@ import { getPageDraft } from "@/sanity/content";
 import { requireUser } from "@/lib/auth/session";
 import { can } from "@/lib/auth/roles";
 import { ContentPage } from "@/components/content-page";
-import { ReloadButton } from "./reload-button";
+import { PreviewBar } from "../../preview-bar";
 
 export const metadata = { title: "Page preview", robots: { index: false, follow: false } };
 
@@ -20,14 +20,7 @@ export default async function PagePreview({ params }: PageProps<"/preview/page/[
 
   return (
     <div className="space-y-6">
-      <div role="status" className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-        <span className="icon-[lucide--eye] h-5 w-5 shrink-0" aria-hidden="true" />
-        <p className="min-w-0 flex-1">
-          <span className="font-semibold">Preview.</span> This includes changes that aren&apos;t published yet. Only people who
-          can edit content can open this link. {raw.slug && <>Once published it&apos;s at <span className="font-mono">/p/{raw.slug}</span>.</>}
-        </p>
-        <ReloadButton />
-      </div>
+      <PreviewBar path={raw.slug && `/p/${raw.slug}`} />
       <ContentPage raw={raw} admin preview />
     </div>
   );

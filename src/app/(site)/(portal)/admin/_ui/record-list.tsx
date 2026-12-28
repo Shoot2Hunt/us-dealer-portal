@@ -7,7 +7,8 @@ import { useConfirm } from "@/components/confirm-dialog";
 import { showToast } from "@/components/toaster";
 import { COLLECTIONS, type CollectionDef, type CollectionKey, type Values } from "@/lib/admin-data/defs";
 import type { ListPage } from "@/lib/admin-data/list-view";
-import { liveStatus, runStatus } from "@/lib/admin-data/list-view";
+import { isScheduled, liveStatus, runStatus } from "@/lib/admin-data/list-view";
+import { SITE_PATHS } from "@/lib/admin-data/content-defs";
 import { BRAND_OPTIONS } from "@/lib/brands";
 import { CONTACT_TOPICS } from "@/lib/contact";
 import { usd } from "@/lib/money";
@@ -142,6 +143,29 @@ const COLUMNS: Partial<Record<CollectionKey, { name: Column; rest: Column[] }>> 
       { title: "Status", cell: (v) => <Badge of={PAGE[liveStatus(v)]} /> },
     ],
   },
+  post: {
+    name: {
+      title: "Title",
+      cell: (v) => (
+        <span className="flex items-center gap-3">
+          <span className="flex h-10 w-16 shrink-0 items-center justify-center overflow-hidden rounded bg-ink">
+            {v.cover ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={thumb(str(v.cover), 160)} alt="" className="h-full w-full object-cover" />
+            ) : (
+              <span className="icon-[lucide--newspaper] h-4 w-4 text-white/40" aria-hidden="true" />
+            )}
+          </span>
+          <span>{str(v.title) || "Untitled"}</span>
+        </span>
+      ),
+    },
+    rest: [
+      { title: "Author", cell: (v) => str(v.author) || <Muted>—</Muted>, className: narrow },
+      { title: "Date", cell: (v) => (v.publishedAt || v.published === true ? <LocalDate iso={str(v.publishedAt) || str(v.createdAt)} /> : <Muted>When published</Muted>), className: narrow },
+      { title: "Status", cell: (v) => <Badge of={isScheduled(v) ? RUN.scheduled : PAGE[liveStatus(v)]} /> },
+    ],
+  },
   contactMessages: {
     name: { title: "From", cell: (v) => str(v.name) || str(v.email) || "Unknown" },
     rest: [
@@ -262,7 +286,7 @@ export function RecordList({ collection, base, list, trash }: { collection: Coll
                     {collection === "contactMessages" && <span className="block text-xs text-muted">{[str(r.company), str(r.email)].filter(Boolean).join(" · ")}</span>}
                     <div className={rowActions}>
                       <Link href={href} className="text-accent hover:underline">{collection === "contactMessages" ? "View" : "Edit"}</Link>
-                      {collection === "page" && (r.published === true ? <a href={`/p/${str(r.slug)}`} className="text-accent hover:underline">View</a> : <a href={`/preview/page/${encodeURIComponent(id)}`} className="text-accent hover:underline">Preview</a>)}
+                      {def.drafts && ((collection === "post" ? liveStatus(r) === "published" && !isScheduled(r) : r.published === true) ? <a href={`${SITE_PATHS[collection]}${str(r.slug)}`} className="text-accent hover:underline">View</a> : <a href={`/preview/${collection}/${encodeURIComponent(id)}`} className="text-accent hover:underline">Preview</a>)}
                       {quick.map((b) => <span key={b.id}><button type="button" disabled={busy} className="text-accent hover:underline" onClick={() => run([r], b.id)}>{b.title}</button></span>)}
                       {def.canDuplicate && <Link href={`${base}/new?from=${encodeURIComponent(id)}`} className="text-accent hover:underline">Copy</Link>}
                       {def.canDelete && <span><button type="button" disabled={busy} className="text-red-700 hover:underline" onClick={() => run([r], "delete")}>Trash</button></span>}

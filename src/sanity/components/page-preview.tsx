@@ -11,7 +11,7 @@ import { themeCss, type ThemeSettings } from "../../lib/theme";
  * Live preview of a Studio page written with HTML & CSS, updated as you type. Rendered in a
  * sandboxed frame: scripts can't run, and its CSS can't touch Studio.
  */
-function PagePreview({ html, css, slug }: { html: string; css: string; slug: string }) {
+function PagePreview({ html, css, path }: { html: string; css: string; path: string }) {
   const client = useClient({ apiVersion: "2026-11-01" });
 
   const [theme, setTheme] = useState("");
@@ -86,10 +86,10 @@ function PagePreview({ html, css, slug }: { html: string; css: string; slug: str
       </Card>
       <Text size={1} muted>
         Shows your unsaved changes, in the portal&apos;s theme colors. Fonts may differ slightly from the portal.
-        {slug && (
+        {path && (
           <>
             {" "}
-            <a href={`/p/${slug}`} target="_blank" rel="noreferrer">
+            <a href={path} target="_blank" rel="noreferrer">
               Open the published page
             </a>
           </>
@@ -105,7 +105,7 @@ type PageDoc = { format?: string; html?: string; css?: string; slug?: { current?
 const TWO_COLUMN_MIN = 900;
 
 /**
- * The whole Page form. For pages written with HTML & CSS it becomes two columns: the fields on
+ * The whole Page (or Blog post) form. For ones written with HTML & CSS it becomes two columns: the fields on
  * the left and a live preview on the right, which stays in view while you scroll the fields.
  * Studio normally caps the form at ~640px; that cap is lifted while this layout is shown.
  */
@@ -148,7 +148,7 @@ export function PageFormInput(props: ObjectInputProps) {
     >
       <div style={{ minWidth: 0 }}>{props.renderDefault(props)}</div>
       <div style={wide ? { position: "sticky", top: 16, maxHeight: "calc(100vh - 140px)", overflowY: "auto" } : undefined}>
-        <PagePreview html={doc.html ?? ""} css={doc.css ?? ""} slug={doc.slug?.current ?? ""} />
+        <PagePreview html={doc.html ?? ""} css={doc.css ?? ""} path={doc.slug?.current ? `${props.schemaType.name === "post" ? "/blog/" : "/p/"}${doc.slug.current}` : ""} />
       </div>
     </div>
   );

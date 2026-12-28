@@ -41,7 +41,7 @@ const fake = {
   fetch: async (query: string, p: { type: string; ids?: string[]; id?: string }) => (query.startsWith("count(") ? count : structuredClone(docs.filter((d) => d._type === p.type && (!p.ids || p.ids.includes(d._id))))),
   transaction,
 };
-let brand: CollectionDef, headerSettings: CollectionDef, page: CollectionDef;
+let brand: CollectionDef, headerSettings: CollectionDef, page: CollectionDef, post: CollectionDef;
 type Records = typeof import("@/lib/admin-data/content-records");
 let records: Records;
 const getContent: Records["getContent"] = (...a) => records.getContent(...a);
@@ -59,7 +59,7 @@ before(async () => {
   const { sanity } = await import("@/sanity/content");
   (sanity as unknown as { withConfig: () => unknown }).withConfig = () => fake;
   records = await import("@/lib/admin-data/content-records");
-  ({ brand, headerSettings, page } = await import("@/lib/admin-data/content-defs"));
+  ({ brand, headerSettings, page, post } = await import("@/lib/admin-data/content-defs"));
 });
 const user = { id: "u1", email: "a@example.com" } as never;
 
@@ -115,6 +115,18 @@ test("a page can be drafted, published, unpublished and have its draft thrown aw
 
   assert.ok((await saveContent(user, page, id, back.record, "t2", "unpublish")).ok);
   assert.deepEqual(docs.map((d) => d._id), [`drafts.${id}`]);
+});
+
+test("a blog post keeps its picture and date, and its address is checked", async () => {
+  const cover = "https://cdn.sanity.io/images/abc123/production/0123456789abcdef-1200x600.jpg";
+  const made = await saveContent(user, post, null, { title: "News", slug: "news", cover, publishedAt: "2026-12-01T15:00:00.000Z", author: "Sales" });
+  assert.ok(made.ok);
+  assert.equal(docs[0]!._type, "post");
+  assert.deepEqual(docs[0]!.cover, { _type: "image", asset: { _type: "reference", _ref: "image-0123456789abcdef-1200x600-jpg" } });
+  assert.deepEqual([made.record.cover, made.record.publishedAt, made.record.published], [cover, "2026-12-01T15:00:00.000Z", true]);
+  count = 1;
+  const taken = await saveContent(user, post, null, { title: "Other", slug: "news" });
+  assert.ok(!taken.ok && /blog post/.test(taken.errors?.slug ?? ""));
 });
 
 test("someone else's save and a taken address are refused", async () => {

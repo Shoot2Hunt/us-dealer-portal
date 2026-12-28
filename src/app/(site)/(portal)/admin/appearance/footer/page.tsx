@@ -1,17 +1,6 @@
-import { requireCapability } from "@/lib/auth/session";
-import { footerSettings as def } from "@/lib/admin-data/content-defs";
-import { getSettingsForStudio } from "@/lib/admin-data/server";
-import { PageHead } from "../../_ui/page-head";
-import { RecordForm } from "../../_ui/record-form";
+import { redirect } from "next/navigation";
 
-export const metadata = { title: "Footer · Admin" };
-
-export default async function FooterPage() {
-  await requireCapability("content.edit");
-  return (
-    <div className="space-y-5">
-      <PageHead title="Footer">The links and text at the bottom of every page.</PageHead>
-      <RecordForm collection="footerSettings" initial={await getSettingsForStudio(def)} />
-    </div>
-  );
+/** Now a tab of Appearance → Menu. */
+export default function FooterPage() {
+  redirect("/admin/appearance/menu?tab=footer");
 }

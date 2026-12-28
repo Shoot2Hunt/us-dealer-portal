@@ -49,7 +49,7 @@ export const CAPABILITIES = {
   "dealers.email": "Email dealers announcements, maintenance notices, promotions and policy updates",
   "emails.view": "See and retry the email log",
   "logs.view": "See the error log and access log (sign-ins, with IP addresses)",
-  "content.edit": "Edit pages, announcements, brands, the look of the portal, promotions, discount codes, product prices, messages and trash",
+  "content.edit": "Edit pages, blog posts, announcements, brands, the look of the portal, promotions, discount codes, product prices, messages and trash",
   "settings.manage": "Edit payment, security and site settings (analytics, cookie banner, maintenance mode, catalog)",
   "cache.purge": "Purge the site cache",
 } as const;

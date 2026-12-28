@@ -13,6 +13,7 @@ const ADMIN = ["/admin"];
 const NEW_ITEMS: { label: string; href: string; icon: string }[] = [
   { label: "Dealer price", href: "/admin/product-settings/new", icon: "icon-[lucide--tag]" },
   { label: "Page", href: "/admin/pages/new", icon: "icon-[lucide--file-text]" },
+  { label: "Blog post", href: "/admin/blog/new", icon: "icon-[lucide--newspaper]" },
   { label: "Announcement", href: "/admin/announcements/new", icon: "icon-[lucide--megaphone]" },
   { label: "Promotion", href: "/admin/promotions/new", icon: "icon-[lucide--sparkles]" },
   { label: "Discount code", href: "/admin/discount-codes/new", icon: "icon-[lucide--ticket-percent]" },

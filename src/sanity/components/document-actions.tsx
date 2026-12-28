@@ -148,6 +148,7 @@ function headerAction(kind: "delete" | "duplicate"): DocumentFieldAction {
 /** Document types with a Preview button, and where their preview lives in the portal. */
 const PREVIEW_PATHS: Record<string, (id: string) => string> = {
   page: (id) => `/preview/page/${encodeURIComponent(id)}`,
+  post: (id) => `/preview/post/${encodeURIComponent(id)}`,
 };
 
 /**

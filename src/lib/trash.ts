@@ -79,7 +79,7 @@ export async function trashSanityDocument(user: User, doc: { type: string; docum
  */
 async function recreateInSanity(snapshot: SanitySnapshot): Promise<string | null> {
   const token = process.env.SANITY_API_WRITE_TOKEN;
-  if (!token) return "Pages and announcements can't be restored from here on this site yet (SANITY_API_WRITE_TOKEN is missing). Restore it from Trash in Studio.";
+  if (!token) return "Pages, blog posts and announcements can't be restored from here on this site yet (SANITY_API_WRITE_TOKEN is missing). Restore it from Trash in Studio.";
   try {
     const tx = sanity.withConfig({ token, useCdn: false }).transaction();
     for (const half of [snapshot.published, snapshot.draft]) {
