@@ -12,6 +12,7 @@ test("the menu only lists what a role may open", () => {
   assert.ok(brand.includes("/admin/discount-codes"));
   assert.ok(brand.includes("/admin/messages"));
   assert.ok(brand.includes("/admin/pages"));
+  assert.ok(brand.includes("/admin/analytics"));
   assert.deepEqual([...new Set(brand.filter((h) => h.startsWith("/admin/settings")))], ["/admin/settings/general"], "brand admins only get the general settings");
   assert.ok(hrefs("admin").includes("/admin/settings/security"));
   assert.ok(!hrefs("admin").includes("/admin/settings/errors"));

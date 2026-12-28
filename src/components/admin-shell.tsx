@@ -84,8 +84,7 @@ export function AdminShell({ items, role, startFolded, children }: { items: Admi
           <button type="button" onClick={fold} aria-pressed={folded} title={folded ? "Expand menu" : undefined} className="mt-2 flex w-full items-center gap-2.5 px-4 py-2 text-white/60 hover:text-white max-lg:hidden">
             <span className={`${folded ? "icon-[lucide--panel-left-open]" : "icon-[lucide--panel-left-close]"} h-4 w-4 shrink-0`} aria-hidden="true" />
             <span className={folded ? "sr-only" : ""}>{folded ? "Expand menu" : "Collapse menu"}</span>
-          </button>
-          <p className={`px-4 pt-3 text-xs text-white/45 ${folded ? "lg:hidden" : ""}`}>{role}</p>
+          </button>          
         </nav>
       </aside>
       <div className="min-w-0 flex-1 space-y-5 px-4 py-6 lg:px-6">{children}</div>

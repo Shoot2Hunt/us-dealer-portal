@@ -234,23 +234,32 @@ function Editor({ collection, id, initial, base, items = [], categories, pages =
         <Box title={def.drafts ? "Publish" : id === null ? "Create" : "Save"}>
           {typeof start.updatedAt === "string" && <p className="text-xs text-muted">Last saved <LocalDate iso={start.updatedAt} time /></p>}
           {draftNote}
-          {def.drafts && (
-            <div className="flex flex-wrap gap-2">
-              {/* Dealers see no difference until it's published. */}
-              <button type="button" className="btn-ghost" disabled={busy || uploads > 0} onClick={() => save(undefined, "draft")}>Save draft</button>
-              {id && draft && <a href={`/preview/page/${encodeURIComponent(id)}`} target="_blank" rel="noopener" className="btn-ghost" title="The last saved draft, as dealers would see it">Preview</a>}
-              {id && published && !draft && typeof start.slug === "string" && <a href={`/p/${start.slug}`} target="_blank" rel="noopener" className="btn-ghost">View page</a>}
-            </div>
-          )}
           {email && (
             <a href={`mailto:${email}`} className="btn-ghost w-full"><span className="icon-[lucide--reply] h-4 w-4" aria-hidden="true" /> Reply by email</a>
           )}
           {message}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            {button}
-            {id && base && def.canDelete && <button type="button" className="text-sm text-red-700 hover:underline" disabled={busy} onClick={trash}>Move to Trash</button>}
-          </div>
-          {def.drafts && id && published && <button type="button" className="text-sm text-muted hover:underline" disabled={busy} onClick={unpublish}>Unpublish</button>}
+          {def.drafts ? (
+            <>
+              <div className="flex flex-wrap items-center justify-center gap-3">
+                {/* Dealers see no difference until it's published. */}
+                <button type="button" className="btn-ghost py-2" disabled={busy || uploads > 0} onClick={() => save(undefined, "draft")}>Save draft</button>
+                {button}
+              </div>
+              {id && (
+                <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-sm">
+                  {draft && <a href={`/preview/page/${encodeURIComponent(id)}`} target="_blank" rel="noopener" className="text-accent hover:underline" title="The last saved draft, as dealers would see it">Preview</a>}
+                  {published && !draft && typeof start.slug === "string" && <a href={`/p/${start.slug}`} target="_blank" rel="noopener" className="text-accent hover:underline">View page</a>}
+                  {published && <button type="button" className="text-muted hover:underline" disabled={busy} onClick={unpublish}>Unpublish</button>}
+                  {base && def.canDelete && <button type="button" className="text-red-700 hover:underline" disabled={busy} onClick={trash}>Move to Trash</button>}
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              {button}
+              {id && base && def.canDelete && <button type="button" className="text-sm text-red-700 hover:underline" disabled={busy} onClick={trash}>Move to Trash</button>}
+            </div>
+          )}
         </Box>
       </aside>
     </form>

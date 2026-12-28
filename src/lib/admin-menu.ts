@@ -29,6 +29,7 @@ export const SETTINGS_PAGES: { href: string; title: string; cap: Capability }[] 
 /** Everything this role may open. A group's own link and badge come from the pages left in it. */
 export function adminMenu(user: Role, n: AdminMenuCounts): AdminMenuItem[] {
   const groups: { title: string; icon: string; pages: Entry[] }[] = [
+    { title: "Analytics", icon: "icon-[lucide--chart-column]", pages: [{ title: "Analytics", href: "/admin/analytics", cap: "orders.view" }] },
     {
       title: "Orders",
       icon: "icon-[lucide--receipt-text]",
