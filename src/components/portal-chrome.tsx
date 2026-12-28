@@ -198,7 +198,7 @@ export async function PortalChrome({ user, children, keepContentInMaintenance = 
       </header>
       <HeaderSections {...sectionProps} position="below" />
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8">
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 has-[[data-wide-page]]:max-w-screen-2xl has-[[data-wide-page]]:lg:px-6">
         {blocked && !keepContentInMaintenance ? <MaintenanceNotice {...maintenance} /> : <PageTransition>{children}</PageTransition>}
       </main>
       <SiteFooter />

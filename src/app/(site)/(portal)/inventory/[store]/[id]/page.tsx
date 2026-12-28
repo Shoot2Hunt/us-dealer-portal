@@ -71,7 +71,8 @@ export default async function ProductPage({ params, searchParams }: PageProps<"/
 
   return (
     <SavedListsProvider initial={saved}>
-    <div className="space-y-10">
+    {/* data-wide-page: PortalChrome widens <main> to line up with the header and footer. */}
+    <div data-wide-page className="space-y-10">
       <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm">
         <Link href="/inventory" transitionTypes={["nav-back"]} className="font-nav text-accent underline-offset-2 hover:underline">
           Inventory
