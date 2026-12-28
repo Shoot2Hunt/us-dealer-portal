@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { startTransition, useActionState } from "react";
 import { Captcha } from "@/components/captcha";
 import { REMEMBER_DAYS } from "@/lib/auth/token";
 import { login } from "../actions";
@@ -9,7 +9,18 @@ import { login } from "../actions";
 export function LoginForm({ next, captchaKey }: { next: string; captchaKey: string | null }) {
   const [state, action, pending] = useActionState(login, undefined);
   return (
-    <form action={action} className="mt-5 space-y-4">
+    <form
+      action={action}
+      // Sent by hand: a plain form action clears every field after a wrong password, which also
+      // unticked "Remember me" without anyone noticing. `action` still covers a submit before
+      // this script has loaded.
+      onSubmit={(e) => {
+        e.preventDefault();
+        const data = new FormData(e.currentTarget);
+        startTransition(() => action(data));
+      }}
+      className="mt-5 space-y-4"
+    >
       <Captcha siteKey={captchaKey} action="login" />
       <input type="hidden" name="next" value={next} />
       <div>

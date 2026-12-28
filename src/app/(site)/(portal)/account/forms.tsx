@@ -576,11 +576,10 @@ export type NotificationPrefs = Record<"alertNewSignIn" | "alertLockout" | "noti
 /** One optional email in a category, with its switch. Required emails (security, billing, policy) aren't listed. */
 type NotificationItem = { title: string; description: string; pref: keyof NotificationPrefs };
 
-const NOTIFICATION_GROUPS: { title: string; icon: string; description: string; badge?: string; items: NotificationItem[] }[] = [
+const NOTIFICATION_GROUPS: { title: string; icon: string; badge?: string; items: NotificationItem[] }[] = [
   {
     title: "Account & security",
     icon: "icon-[lucide--shield-check]",
-    description: "Alerts that help keep your account safe.",
     items: [
       { title: "New sign-in alerts", description: "A device or network we haven't seen in 90 days signs in to your account.", pref: "alertNewSignIn" },
       { title: "Account locked", description: "Too many wrong passwords locked your account for a while.", pref: "alertLockout" },
@@ -589,7 +588,6 @@ const NOTIFICATION_GROUPS: { title: string; icon: string; description: string; b
   {
     title: "Orders & billing",
     icon: "icon-[lucide--receipt-text]",
-    description: "Where your orders are.",
     items: [
       { title: "Order confirmations", description: "When you place an order, with its total and any invoice due date.", pref: "notifyOrders" },
       { title: "Shipping updates", description: "When each brand ships its part of your order, with tracking.", pref: "notifyShipping" },
@@ -598,7 +596,6 @@ const NOTIFICATION_GROUPS: { title: string; icon: string; description: string; b
   {
     title: "Products & announcements",
     icon: "icon-[lucide--megaphone]",
-    description: "What's new in the portal and on the shelves.",
     items: [
       { title: "Back in stock", description: "Items you asked us to watch with Notify me.", pref: "notifyProducts" },
       { title: "Portal announcements", description: "New features, tips and how-tos, and planned maintenance.", pref: "notifyAnnouncements" },
@@ -607,7 +604,6 @@ const NOTIFICATION_GROUPS: { title: string; icon: string; description: string; b
   {
     title: "Marketing & promotions",
     icon: "icon-[lucide--badge-percent]",
-    description: "Only if you opt in.",
     badge: "Opt-in",
     items: [{ title: "Offers and newsletters", description: "Special dealer pricing, seasonal sales and our newsletter.", pref: "notifyPromotions" }],
   },
@@ -620,11 +616,10 @@ export function NotificationsForm({ prefs }: { prefs: NotificationPrefs }) {
     <form action={action} className="space-y-4 text-sm">
       {NOTIFICATION_GROUPS.map((g, i) => (
         <section key={g.title} className="card space-y-1" aria-labelledby={`notify-${i}`}>
-          <div className="flex items-start gap-3 border-b border-line pb-3">
-            <span className={`${g.icon} mt-0.5 h-5 w-5 shrink-0 text-accent`} aria-hidden="true" />
+          <div className="flex items-center gap-3 border-b border-line pb-3">
+            <span className={`${g.icon} h-5 w-5 shrink-0 text-accent`} aria-hidden="true" />
             <div className="min-w-0 flex-1">
               <h2 id={`notify-${i}`} className="font-semibold">{g.title}</h2>
-              <p className="text-xs text-muted">{g.description}</p>
             </div>
             {g.badge && <span className="shrink-0 rounded-full border border-line px-2 py-0.5 text-xs text-muted">{g.badge}</span>}
           </div>

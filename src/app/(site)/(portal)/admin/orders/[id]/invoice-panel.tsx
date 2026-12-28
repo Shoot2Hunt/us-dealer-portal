@@ -97,7 +97,7 @@ function AutoDebitStatus({ info, owed }: { info: Awaited<ReturnType<typeof autoD
         : !info.terms
           ? line("icon-[lucide--info]", "Not a net-terms order, so it isn't auto-debited on a schedule. Use Charge now to collect it.")
           : !info.enabled
-            ? line("icon-[lucide--power-off]", "Auto-debit is off in Studio → Payment settings.", "text-amber-700")
+            ? line("icon-[lucide--power-off]", "Auto-debit is off in Settings → Payment options.", "text-amber-700")
             : info.paused
               ? line("icon-[lucide--pause]", "Skipped for this order.", "text-amber-700")
               : info.gaveUp

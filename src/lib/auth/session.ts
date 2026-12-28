@@ -33,7 +33,10 @@ export async function startSession(user: User, { remember = false }: { remember?
   jar.delete(TWO_FACTOR_COOKIE);
 }
 
-/** Signed in with "Remember me" (no inactivity timeout, so no idle warning either). */
+/**
+ * Signed in with "Remember me" (no inactivity timeout, so no idle warning either). Pass it to
+ * startSession when replacing this browser's session, so the choice carries over.
+ */
 export async function isRememberedSession(): Promise<boolean> {
   const session = await readSession((await cookies()).get(SESSION_COOKIE)?.value);
   return !!session?.rm;

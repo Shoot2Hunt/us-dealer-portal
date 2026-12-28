@@ -49,8 +49,8 @@ export const CAPABILITIES = {
   "dealers.email": "Email dealers announcements, maintenance notices, promotions and policy updates",
   "emails.view": "See and retry the email log",
   "logs.view": "See the error log and access log (sign-ins, with IP addresses)",
-  "content.edit": "Edit content in Sanity Studio",
-  "settings.manage": "Edit payment, security and site settings (analytics, cookie banner, maintenance mode) in Studio, and catalog settings in Admin → Settings",
+  "content.edit": "Edit promotions, discount codes, product prices, messages and trash, and content in Sanity Studio",
+  "settings.manage": "Edit payment, security and site settings (analytics, cookie banner, maintenance mode, catalog)",
   "cache.purge": "Purge the site cache",
 } as const;
 export type Capability = keyof typeof CAPABILITIES;

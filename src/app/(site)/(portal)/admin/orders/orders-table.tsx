@@ -98,7 +98,7 @@ export function OrdersTable({ rows, canManage }: { rows: AdminOrderRow[]; canMan
       {canManage && (
         <form
           onSubmit={submit}
-          className={`sticky top-20 z-10 flex flex-wrap items-center gap-3 rounded-lg border px-4 py-3 text-sm shadow-sm transition-colors ${visible.length ? "border-accent bg-accent-soft" : "border-line bg-surface"}`}
+          className={`sticky top-10 z-10 flex flex-wrap items-center gap-3 rounded-lg border px-4 py-3 text-sm shadow-sm transition-colors ${visible.length ? "border-accent bg-accent-soft" : "border-line bg-surface"}`}
         >
           {visible.map((r) => <input key={r.id} type="hidden" name="ids" value={r.id} />)}
           <span className="font-medium">{visible.length ? `${visible.length} selected` : "Select orders to change them"}</span>
@@ -127,7 +127,7 @@ export function OrdersTable({ rows, canManage }: { rows: AdminOrderRow[]; canMan
         </form>
       )}
 
-      <div className="overflow-x-auto rounded-lg border border-line">
+      <div className="overflow-x-auto rounded-lg border border-line bg-surface">
         <table className="w-full text-sm">
           <thead className="bg-panel text-left text-xs uppercase tracking-wide text-muted">
             <tr>

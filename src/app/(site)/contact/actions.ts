@@ -111,7 +111,7 @@ export async function sendContactMessage(_: ContactState, form: FormData): Promi
         "",
         m.message,
         "",
-        savedId ? `Manage it in Studio → Inbox: ${appUrl("/studio")}` : "",
+        savedId ? `Manage it in the portal: ${appUrl(`/admin/messages/${savedId}`)}` : "",
       ].join("\n"),
     }).catch((err) => {
       reportError("contact form email", err);

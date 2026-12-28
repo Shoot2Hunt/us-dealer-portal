@@ -9,6 +9,7 @@ import { CartDrawer } from "@/components/cart-drawer";
 import { CartLink } from "@/components/cart-link";
 import { HeaderSearch } from "@/components/header-search";
 import { NavLink } from "@/components/nav-link";
+import { HideOnPaths } from "@/components/hide-on-paths";
 import { PageTransition } from "@/components/page-transition";
 import { IdleTimer } from "@/components/idle-timer";
 import { IDLE_MINUTES } from "@/lib/auth/token";
@@ -100,6 +101,8 @@ function HeaderDropdown({ link }: { link: NavItem }) {
   );
 }
 
+const ADMIN = ["/admin"];
+
 /**
  * The signed-in portal around a page: header with the Studio-managed menu and sections, cart,
  * account menu and footer. Used by the portal layout, and by pages outside it
@@ -133,75 +136,78 @@ export async function PortalChrome({ user, children, keepContentInMaintenance = 
       {/* WordPress-style admin bar: admins only, above everything. */}
       {admin && <AdminBar user={user} maintenance={maintenance.enabled} portalName={s.portalName ?? "Dealer Portal"} />}
       {/* Studio → Content → Announcements, on every page at the very top. */}
-      {!blocked && <AnnouncementBars announcements={announcements} />}
-      <HeaderSections {...sectionProps} position="above" />
-      <header
-        style={{ viewTransitionName: "site-header" }}
-        className={`${header.sticky ? "sticky top-0" : "relative"} z-40 border-b-2 ${HEADER_STYLE[header.style]} text-white shadow-md shadow-ink/10`}
-      >
-        {/* Wider than the page content. Wide screens: logo left, menu centered, brand logos + icons right. */}
-        <div className="mx-auto flex max-w-screen-2xl flex-wrap items-center justify-between gap-x-8 gap-y-3 px-4 py-4 lg:grid lg:grid-cols-[1fr_auto_1fr] lg:px-6">
-            <Link href="/" className="group flex items-center gap-2.5 justify-self-start font-display text-lg font-bold tracking-tight">
-              {header.showLogo && !s.logoUrl ? (
-                // The brand's wordmark (src/lib/branding.ts) stands in for the name, unless Studio has a logo uploaded.
-                <span className="flex flex-col items-center gap-1.5">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={BRANDING.wordmark}
-                    alt={s.portalName ?? BRANDING.portalName}
-                    width={300}
-                    height={65}
-                    className="h-9 w-auto transition-transform duration-300 group-hover:scale-105"
-                  />
-                  <span className="transition-colors group-hover:text-white block text-center font-nav text-[10px] font-bold uppercase leading-none tracking-[0.35em] text-white/70">Dealer Portal</span>
-                </span>
-              ) : (
-                <>
-                  {header.showLogo && (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={s.logoUrl} alt="" className="h-9 rounded-md bg-white px-1.5 py-1 transition-transform duration-300 group-hover:scale-105" />
-                    
-                  )}
-                  <span className="transition-colors group-hover:text-accent-light">{s.portalName ?? "Dealer Portal"}</span>
-             
-                </>
-              )}
-            </Link>
-            {/* Own row below the logo + icons on small screens. */}
-            <nav aria-label="Main" className="order-last flex w-full flex-wrap items-center justify-center gap-x-10 gap-y-2 lg:order-none lg:w-auto">
-
-              {!blocked &&
-                links.map((l) =>
-                  l.href === BILLING_LINK.href && billing && billing.pastDue > 0 ? (
-                    <span key="billing" className="relative inline-flex items-center">
-                      <HeaderLink link={l} />
-                      <span
-                        className="ml-1.5 animate-pop-in rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white"
-                        title={`${billing.pastDue.toFixed(2)} past due`}
-                      >
-                        Past due
-                      </span>
-                    </span>
-                  ) : (
-                    <HeaderLink key={`${l.href}-${l.label}`} link={l} />
-                  ),
+      {/* The admin area is its own full-width screen, without the dealer header and footer. */}
+      <HideOnPaths paths={ADMIN}>
+        {!blocked && <AnnouncementBars announcements={announcements} />}
+        <HeaderSections {...sectionProps} position="above" />
+        <header
+          style={{ viewTransitionName: "site-header" }}
+          className={`${header.sticky ? "sticky top-0" : "relative"} z-40 border-b-2 ${HEADER_STYLE[header.style]} text-white shadow-md shadow-ink/10`}
+        >
+          {/* Wider than the page content. Wide screens: logo left, menu centered, brand logos + icons right. */}
+          <div className="mx-auto flex max-w-screen-2xl flex-wrap items-center justify-between gap-x-8 gap-y-3 px-4 py-4 lg:grid lg:grid-cols-[1fr_auto_1fr] lg:px-6">
+              <Link href="/" className="group flex items-center gap-2.5 justify-self-start font-display text-lg font-bold tracking-tight">
+                {header.showLogo && !s.logoUrl ? (
+                  // The brand's wordmark (src/lib/branding.ts) stands in for the name, unless Studio has a logo uploaded.
+                  <span className="flex flex-col items-center gap-1.5">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={BRANDING.wordmark}
+                      alt={s.portalName ?? BRANDING.portalName}
+                      width={300}
+                      height={65}
+                      className="h-9 w-auto transition-transform duration-300 group-hover:scale-105"
+                    />
+                    <span className="transition-colors group-hover:text-white block text-center font-nav text-[10px] font-bold uppercase leading-none tracking-[0.35em] text-white/70">Dealer Portal</span>
+                  </span>
+                ) : (
+                  <>
+                    {header.showLogo && (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={s.logoUrl} alt="" className="h-9 rounded-md bg-white px-1.5 py-1 transition-transform duration-300 group-hover:scale-105" />
+                      
+                    )}
+                    <span className="transition-colors group-hover:text-accent-light">{s.portalName ?? "Dealer Portal"}</span>
+               
+                  </>
                 )}
-            </nav>
-          <div className="flex items-center justify-end gap-2 text-sm lg:col-start-3">
-            {/* The brands' logos, linking to their sites (multi-brand portals only). */}
-            <BrandLogos className="mr-4" />
-            {!blocked && <HeaderSearch />}
-            <UserMenu user={user} twoFactorOn={twoFactorEnabled(user)} />
-            {!blocked && <CartLink />}
-          </div>
-        </div>
-      </header>
-      <HeaderSections {...sectionProps} position="below" />
+              </Link>
+              {/* Own row below the logo + icons on small screens. */}
+              <nav aria-label="Main" className="order-last flex w-full flex-wrap items-center justify-center gap-x-10 gap-y-2 lg:order-none lg:w-auto">
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 has-[[data-wide-page]]:max-w-screen-2xl has-[[data-wide-page]]:lg:px-6">
+                {!blocked &&
+                  links.map((l) =>
+                    l.href === BILLING_LINK.href && billing && billing.pastDue > 0 ? (
+                      <span key="billing" className="relative inline-flex items-center">
+                        <HeaderLink link={l} />
+                        <span
+                          className="ml-1.5 animate-pop-in rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white"
+                          title={`${billing.pastDue.toFixed(2)} past due`}
+                        >
+                          Past due
+                        </span>
+                      </span>
+                    ) : (
+                      <HeaderLink key={`${l.href}-${l.label}`} link={l} />
+                    ),
+                  )}
+              </nav>
+            <div className="flex items-center justify-end gap-2 text-sm lg:col-start-3">
+              {/* The brands' logos, linking to their sites (multi-brand portals only). */}
+              <BrandLogos className="mr-4" />
+              {!blocked && <HeaderSearch />}
+              <UserMenu user={user} twoFactorOn={twoFactorEnabled(user)} />
+              {!blocked && <CartLink />}
+            </div>
+          </div>
+        </header>
+        <HeaderSections {...sectionProps} position="below" />
+      </HideOnPaths>
+
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 has-[[data-wide-page]]:max-w-screen-2xl has-[[data-wide-page]]:lg:px-6 has-[[data-admin-shell]]:max-w-none has-[[data-admin-shell]]:p-0">
         {blocked && !keepContentInMaintenance ? <MaintenanceNotice {...maintenance} /> : <PageTransition>{children}</PageTransition>}
       </main>
-      <SiteFooter />
+      <HideOnPaths paths={ADMIN}><SiteFooter /></HideOnPaths>
       {!blocked && <CartDrawer />}
       <Toaster />
       {!remembered && <IdleTimer idleMinutes={IDLE_MINUTES} />}

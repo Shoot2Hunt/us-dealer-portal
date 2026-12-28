@@ -1,8 +1,11 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
+import { revalidateTag } from "next/cache";
 import { and, count, desc, eq, gt, inArray, lte } from "drizzle-orm";
 import { db, trashItems, type User } from "@/lib/db";
 import { audit } from "@/lib/audit";
+import { reportError } from "@/lib/errors";
+import { sanity } from "@/sanity/content";
 import { restoreTrashedRecord } from "@/lib/admin-data/server";
 import { trashExpiry, type SanitySnapshot, type TrashItemView, type TrashResult } from "@/lib/trash-shared";
 
@@ -71,10 +74,36 @@ export async function trashSanityDocument(user: User, doc: { type: string; docum
 }
 
 /**
- * Restore these items. Postgres rows go back into their tables here. Sanity documents must
- * already be back in Sanity (Studio does that first), so they're only taken out of the trash.
+ * Put a deleted Sanity document back, draft and published halves together. createIfNotExists:
+ * trying again after a half-finished restore is safe, and never overwrites a newer version.
  */
-export async function restoreTrash(user: User, ids: string[]): Promise<TrashResult[]> {
+async function recreateInSanity(snapshot: SanitySnapshot): Promise<string | null> {
+  const token = process.env.SANITY_API_WRITE_TOKEN;
+  if (!token) return "Pages and announcements can't be restored from here on this site yet (SANITY_API_WRITE_TOKEN is missing). Restore it from Trash in Studio.";
+  try {
+    const tx = sanity.withConfig({ token, useCdn: false }).transaction();
+    for (const half of [snapshot.published, snapshot.draft]) {
+      if (!half) continue;
+      const doc = { ...half };
+      // Sanity sets these itself.
+      delete doc._rev;
+      delete doc._updatedAt;
+      tx.createIfNotExists(doc as { _id: string; _type: string });
+    }
+    await tx.commit({ visibility: "sync" });
+    revalidateTag("sanity", { expire: 0 });
+    return null;
+  } catch (err) {
+    return `Sanity refused it (ref ${reportError("trash restore sanity", err)}). It's still in the trash.`;
+  }
+}
+
+/**
+ * Restore these items. Postgres rows go back into their tables here. Sanity documents must
+ * already be back in Sanity (Studio does that first), so they're only taken out of the trash,
+ * unless `recreate` asks for them to be put back from here too (the portal's Trash page).
+ */
+export async function restoreTrash(user: User, ids: string[], recreate = false): Promise<TrashResult[]> {
   await purgeExpiredTrash();
   const rows = ids.length ? await db().select().from(trashItems).where(inArray(trashItems.id, ids)) : [];
   const byId = new Map(rows.map((r) => [r.id, r]));
@@ -88,6 +117,13 @@ export async function restoreTrash(user: User, ids: string[]): Promise<TrashResu
     if (item.source === "data") {
       results.push(await restoreTrashedRecord(user, item));
       continue;
+    }
+    if (recreate) {
+      const error = await recreateInSanity(item.data as SanitySnapshot);
+      if (error) {
+        results.push({ id, ok: false, error });
+        continue;
+      }
     }
     await db().delete(trashItems).where(eq(trashItems.id, id));
     await audit(user, "sanity.restore", `${item.kind}:${item.itemId}`, { summary: item.title });

@@ -33,7 +33,7 @@ export default async function AccessLogPage({ searchParams }: PageProps<"/admin/
   return (
     <div className="space-y-4">
       <div>
-        <h2 className="text-xl font-semibold tracking-tight">Access log</h2>
+        <h1 className="text-2xl font-semibold tracking-tight">Access log</h1>
         <p className="text-sm text-muted">
           {view === "signins"
             ? "The last 200 sign-ins, sign-outs and failed attempts, newest first. Kept for 180 days."

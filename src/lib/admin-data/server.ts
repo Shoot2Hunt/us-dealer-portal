@@ -100,7 +100,7 @@ async function uniqueErrors(def: CollectionDef, values: Values, id: string | nul
   if (def.key === "productSettings" && typeof values.productId === "number") {
     const c = cols(productSettings);
     const where = and(eq(c.store!, String(values.store)), eq(c.productId!, values.productId), eq(c.variationId!, Number(values.variationId ?? 0)), notThis(c));
-    if (await taken(productSettings, where)) return { product: "This product already has settings. Open them from Catalog → Products." };
+    if (await taken(productSettings, where)) return { product: "This product already has settings. Edit those instead." };
   }
   return {};
 }
@@ -216,7 +216,7 @@ export async function restoreTrashedRecord(user: User, item: { id: string; kind:
   if (await getRecord(def, item.itemId)) return fail(`This ${noun} already exists again. Delete it from the trash instead.`);
   const clash = await uniqueErrors(def, item.data, item.itemId);
   if (clash.code) return fail(`Another discount code now uses “${String(item.data.code)}”. Change or delete that one first, then restore this.`);
-  if (clash.product) return fail("This product has newer settings. Delete those first (Catalog → Products), then restore these.");
+  if (clash.product) return fail("This product has newer settings. Delete those first, then restore these.");
 
   const { table } = tableOf(def);
   await db().batch([

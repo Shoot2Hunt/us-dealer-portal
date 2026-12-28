@@ -22,7 +22,7 @@ export default async function ErrorLogPage({ searchParams }: PageProps<"/admin/s
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-xl font-semibold tracking-tight">Error log</h2>
+          <h1 className="text-2xl font-semibold tracking-tight">Error log</h1>
           <p className="text-sm text-muted">
             The last 200 unexpected server errors, newest first. When someone quotes a reference code (like 7KQ2-M9XD), search for it here.
             Kept for 90 days.

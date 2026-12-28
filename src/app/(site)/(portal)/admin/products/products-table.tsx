@@ -87,7 +87,7 @@ export function ProductsTable({ rows, total, filters }: { rows: ProductRow[]; to
         </p>
       )}
 
-      <div className={`sticky top-20 z-10 flex flex-wrap items-center gap-3 rounded-lg border px-4 py-3 text-sm shadow-sm transition-colors ${count ? "border-accent bg-accent-soft" : "border-line bg-surface"}`}>
+      <div className={`sticky top-10 z-10 flex flex-wrap items-center gap-3 rounded-lg border px-4 py-3 text-sm shadow-sm transition-colors ${count ? "border-accent bg-accent-soft" : "border-line bg-surface"}`}>
         <span className="font-medium">{count ? `${count.toLocaleString()} selected` : "Tick products to choose what dealers see"}</span>
         <button type="button" className="btn-accent" disabled={!count || pending} onClick={() => apply(true)}>
           <span className="icon-[lucide--eye] h-4 w-4" aria-hidden="true" /> Show to dealers
@@ -108,7 +108,7 @@ export function ProductsTable({ rows, total, filters }: { rows: ProductRow[]; to
         )}
       </div>
 
-      <div className="overflow-x-auto rounded-lg border border-line">
+      <div className="overflow-x-auto rounded-lg border border-line bg-surface">
         <table className="w-full text-sm">
           <thead className="bg-panel text-left text-xs uppercase tracking-wide text-muted">
             <tr>

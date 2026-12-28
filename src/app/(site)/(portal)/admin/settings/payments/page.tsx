@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { requireCapability } from "@/lib/auth/session";
 import { authnetEnv, checkMerchant, merchantEnvNames, merchantSetup, type MerchantCheck } from "@/lib/authnet";
 import { getBrands } from "@/sanity/content";
@@ -5,7 +6,7 @@ import { getPaymentSettings, type PaymentSettings } from "@/lib/portal-data";
 import { storeName, STORES } from "@/lib/woo/stores";
 import { feeLabel } from "@/lib/card-fee";
 
-export const metadata = { title: "Payments setup" };
+export const metadata = { title: "Payment accounts" };
 
 /** Plain-English hints for the Authorize.net errors people actually hit during setup. */
 const HINTS: Record<string, string> = {
@@ -59,11 +60,11 @@ function accountChecks(setup: ReturnType<typeof merchantSetup>, names: ReturnTyp
         ok: settings.enableAch ? merchant.acceptsEcheck : merchant.acceptsEcheck || null,
         detail: !merchant.acceptsEcheck
           ? settings.enableAch
-            ? "ACH is turned on in Studio → Payment settings, but eCheck.Net isn't enabled on this account. Apply for it with Authorize.net, or turn ACH off in Studio."
-            : "Not enabled yet. ACH is off in Studio, so that's fine: apply for eCheck.Net with Authorize.net, then turn ACH on."
+            ? "ACH is turned on in Settings → Payment options, but eCheck.Net isn't enabled on this account. Apply for it with Authorize.net, or turn ACH off there."
+            : "Not enabled yet. ACH is off in Settings → Payment options, so that's fine: apply for eCheck.Net with Authorize.net, then turn ACH on."
           : settings.enableAch
             ? undefined
-            : "Ready. Turn ACH on in Studio → Payment settings when you want to offer it.",
+            : "Ready. Turn ACH on in Settings → Payment options when you want to offer it.",
       },
     );
   }
@@ -101,7 +102,7 @@ export default async function PaymentsSetupPage() {
   return (
     <div className="max-w-4xl space-y-6">
       <div className="flex flex-wrap items-center gap-3">
-        <h2 className="text-xl font-semibold tracking-tight">Payments setup</h2>
+        <h1 className="text-2xl font-semibold tracking-tight">Payment accounts</h1>
         <span className={`badge ${live ? "bg-green-100 text-green-800" : "bg-amber-100 text-amber-900"}`}>{live ? "LIVE: real charges" : "SANDBOX: test mode"}</span>
         <span className={`badge ${ready.length ? "bg-green-100 text-green-800" : "bg-red-100 text-red-800"}`}>
           {ready.length ? `${ready.length} of ${accounts.length} brands take card${settings.enableAch ? " & ACH" : ""}` : "No brand takes card payments yet"}
@@ -127,7 +128,7 @@ export default async function PaymentsSetupPage() {
           <p className="text-muted">ACH (eCheck)</p>
           <p className="font-semibold">{settings.enableAch ? "On" : "Off (ready to turn on)"}</p>
         </div>
-        <p className="text-xs text-muted sm:col-span-3">Change these in Studio → Settings → Payment settings.</p>
+        <p className="text-xs text-muted sm:col-span-3">Change these in <Link href="/admin/settings/payment-options" className="text-accent hover:underline">Payment options</Link>.</p>
       </section>
 
       {accounts.map((a) => (
@@ -193,8 +194,8 @@ export default async function PaymentsSetupPage() {
             Use sandbox keys for Preview/Development and live keys only for Production. Redeploy after changing them.
           </li>
           <li>
-            For ACH, each live account needs <strong>eCheck.Net</strong> enabled (an application through Authorize.net). Then turn ACH on in Studio →
-            Settings → Payment settings.
+            For ACH, each live account needs <strong>eCheck.Net</strong> enabled (an application through Authorize.net). Then turn ACH on in Settings →
+            Payment options.
           </li>
           <li>
             <strong>Card fee:</strong> before charging one, tell each brand&apos;s merchant provider. Card networks cap surcharges (Visa at 3%), don&apos;t

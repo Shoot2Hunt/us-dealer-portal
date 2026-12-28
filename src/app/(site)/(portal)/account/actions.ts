@@ -13,6 +13,7 @@ import {
 
   requireSignedIn,
   signOutOtherSessions,
+  isRememberedSession,
   startSession,
   twoFactorEnabled,
 } from "@/lib/auth/session";
@@ -116,7 +117,7 @@ export async function changePassword(_: AccountState, form: FormData): Promise<A
     }
     // Other devices are signed out; this browser gets a fresh session.
     const updated = await signOutOtherSessions(user.id, { passwordHash: await hashPassword(password), passwordChangedAt: new Date() });
-    await startSession(updated);
+    await startSession(updated, { remember: await isRememberedSession() });
   } catch (err) {
     return failure("change password", err);
   }
@@ -130,7 +131,7 @@ export async function changePassword(_: AccountState, form: FormData): Promise<A
 export async function signOutEverywhere(): Promise<void> {
   const user = await requireSignedIn();
   try {
-    await startSession(await signOutOtherSessions(user.id));
+    await startSession(await signOutOtherSessions(user.id), { remember: await isRememberedSession() });
   } catch (err) {
     reportError("sign out everywhere", err);
     throw err;

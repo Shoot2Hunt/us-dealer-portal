@@ -97,7 +97,7 @@ function ItemsOrdered({
       {[...byStore].map(([store, items]) => {
         const so = storeOrders.find((s) => s.store === store);
         return (
-          <div key={store} className="overflow-x-auto rounded-lg border border-line">
+          <div key={store} className="overflow-x-auto rounded-lg border border-line bg-surface">
             <div className="flex items-center justify-between bg-panel px-3 py-2 text-sm">
               <span className="font-medium">{storeName(store)}</span>
               {so?.wooOrderId && (

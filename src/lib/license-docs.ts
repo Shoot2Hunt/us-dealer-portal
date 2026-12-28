@@ -37,7 +37,7 @@ const metaColumns = {
 };
 
 /** Work out the real file type from its first bytes. The browser's type is not trusted. */
-function sniffType(b: Uint8Array): string | null {
+export function sniffType(b: Uint8Array): string | null {
   const ascii = (start: number, end: number) => String.fromCharCode(...b.subarray(start, end));
   if (ascii(0, 4) === "%PDF") return "application/pdf";
   if (b[0] === 0x89 && ascii(1, 4) === "PNG") return "image/png";

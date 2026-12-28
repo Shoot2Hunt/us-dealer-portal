@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { NextRequest } from "next/server";
 import { proxy } from "@/proxy";
-import { IDLE_MS, SESSION_COOKIE, signSession } from "@/lib/auth/token";
+import { IDLE_MS, readSession, REMEMBER_DAYS, SESSION_COOKIE, signSession } from "@/lib/auth/token";
 import type { Role } from "@/lib/auth/roles";
 
 const SITE = "https://portal.example.com";
@@ -53,6 +53,20 @@ describe("proxy: sign-in gate", () => {
     assert.match(res.headers.get("set-cookie") ?? "", new RegExp(`${SESSION_COOKIE}=;`));
     const page = await request("/inventory", { role: "admin", seen: Date.now() - IDLE_MS - 60_000 });
     assert.equal(new URL(page.headers.get("location")!).searchParams.get("reason"), "idle");
+  });
+
+  it("keeps a remembered session signed in for its full 90 days, however long it's idle", async () => {
+    const DAY = 864e5;
+    const exp = Math.floor((Date.now() + 5 * DAY) / 1000); // signed in 85 days ago
+    const cookie = await signSession({ sub: "user-1", role: "dealer", rm: true, seen: Date.now() - (REMEMBER_DAYS - 5) * DAY, exp });
+    const res = await request("/inventory", { cookie });
+    assert.ok(passedThrough(res));
+    // The refreshed cookie is still a remembered one, with the same end date.
+    const setCookie = res.headers.get("set-cookie") ?? "";
+    const refreshed = await readSession(new RegExp(`${SESSION_COOKIE}=([^;]+)`).exec(setCookie)?.[1]);
+    assert.equal(refreshed?.rm, true);
+    assert.equal(refreshed?.exp, exp);
+    assert.ok(Number(/Max-Age=(\d+)/i.exec(setCookie)?.[1]) > 4 * 86_400);
   });
 
   it("leaves public pages open", async () => {

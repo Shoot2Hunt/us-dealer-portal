@@ -2,20 +2,19 @@ import "server-only";
 import { cache } from "react";
 import { and, count, eq, gt, sql, type SQL } from "drizzle-orm";
 import { accessRequests, db, emailLog, orders, storeOrders, syncState, users, type User } from "@/lib/db";
-import { allBrands, can, type Capability } from "@/lib/auth/roles";
+import { allBrands, can } from "@/lib/auth/roles";
+import { newMessageCount } from "@/lib/admin-data/server";
+import { adminMenu } from "@/lib/admin-menu";
 import { getStore, STORES } from "@/lib/woo/stores";
 import { newProductCount } from "@/lib/product-listings";
 
 /**
- * Numbers and areas for the admin home page and the admin sidebar, scoped to what this
+ * Numbers for the admin home page, and the admin menu with its badges, scoped to what this
  * admin can see (src/lib/auth/roles.ts). Cached per request: the layout and page share it.
  */
 
 /** A store counts as needing a look if its last sync errored or nothing came in for this long. */
 const STALE_MINUTES = 30;
-
-/** `cap`: who sees the area; a list means anyone with any of them. */
-export type AdminArea = { href: string; title: string; description: string; icon: string; cap: Capability | Capability[]; count?: number; countLabel?: string; alert?: boolean };
 
 /** Never break the dashboard over a number. */
 const safe = <T,>(p: Promise<T>, fallback: T) => p.catch(() => fallback);
@@ -31,7 +30,7 @@ async function dashboardData(admin: User) {
     : sql`exists (select 1 from ${storeOrders} where ${storeOrders.orderId} = ${orders.id} and ${storeOrders.store} = ${brand})`;
   const weekAgo = new Date(Date.now() - 7 * 864e5);
 
-  const [pending, dealers, ordersWeek, needAttention, failedEmails, syncRows, newProducts, toApprove] = await Promise.all([
+  const [pending, dealers, ordersWeek, needAttention, failedEmails, syncRows, newProducts, toApprove, newMessages] = await Promise.all([
     can(admin, "requests.manage")
       ? safe(db().select({ n: count() }).from(accessRequests).where(and(eq(accessRequests.status, "pending"), everyBrand ? undefined : eq(accessRequests.brandSlug, brand))).then(n), 0)
       : 0,
@@ -44,6 +43,7 @@ async function dashboardData(admin: User) {
     can(admin, "stores.sync") ? safe(db().select().from(syncState), []) : [],
     can(admin, "catalog.manage") ? safe(newProductCount(admin), 0) : 0,
     can(admin, "orders.approve") ? safe(db().select({ n: count() }).from(orders).where(eq(orders.status, "pending_approval")).then(n), 0) : 0,
+    can(admin, "content.edit") ? safe(newMessageCount(), 0) : 0,
   ]);
 
   const staleBefore = new Date(Date.now() - STALE_MINUTES * 60_000);
@@ -56,29 +56,10 @@ async function dashboardData(admin: User) {
       })
     : [];
 
-  return { everyBrand, brand, pending, dealers, ordersWeek, needAttention, failedEmails, storesNeedingLook, newProducts, toApprove };
+  return { everyBrand, brand, pending, dealers, ordersWeek, needAttention, failedEmails, storesNeedingLook, newProducts, toApprove, newMessages };
 }
 
 export const getAdminDashboard = cache(async (admin: User) => {
   const data = await dashboardData(admin);
-  const { dealers, needAttention, failedEmails, storesNeedingLook, newProducts } = data;
-  const areas: AdminArea[] = [
-    { href: "/admin/dealers", title: "Dealers & admins", description: "Dealer licences, brands, terms and status, access requests, dealer tiers, and admins.", icon: "icon-[lucide--users]", cap: "dealers.view", count: dealers, countLabel: "active dealers" },
-    { href: "/admin/orders", title: "Orders", description: "Search, filter and manage orders, payments and shipping.", icon: "icon-[lucide--receipt-text]", cap: "orders.view", count: needAttention, countLabel: "need attention", alert: needAttention > 0 },
-    { href: "/admin/products", title: "Products", description: "Choose which products from the stores dealers see.", icon: "icon-[lucide--package-check]", cap: "catalog.manage", count: newProducts, countLabel: newProducts === 1 ? "new product to review" : "new products to review" },
-    { href: "/admin/email-dealers", title: "Email dealers", description: "Send announcements, maintenance notices, promotions and policy updates.", icon: "icon-[lucide--megaphone]", cap: "dealers.email" },
-    // Store sync, Payments, Email log, Error log and Access log, as tabs. The badge: stores needing a look plus failed emails.
-    {
-      href: "/admin/settings",
-      title: "Settings",
-      description: "Store sync, payment setup, and the email, error and access logs.",
-      icon: "icon-[lucide--settings]",
-      cap: ["stores.sync", "payments.view", "emails.view", "logs.view"],
-      count: storesNeedingLook.length + failedEmails,
-      countLabel: "need a look",
-      alert: storesNeedingLook.length + failedEmails > 0,
-    },
-  ];
-  const myAreas = areas.filter((a) => (Array.isArray(a.cap) ? a.cap : [a.cap]).some((c) => can(admin, c)));
-  return { ...data, areas: myAreas };
+  return { ...data, menu: adminMenu(admin, { ...data, storesNeedingLook: data.storesNeedingLook.length }) };
 });

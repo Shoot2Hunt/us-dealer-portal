@@ -318,7 +318,7 @@ export const contactMessages: CollectionDef = {
     {
       fields: [
         { name: "status", title: "Status", type: "select", radio: true, options: CONTACT_STATUSES, default: "new", required: true },
-        { name: "internalNotes", title: "Internal notes", description: "Only visible here in Studio.", type: "text", rows: 3, max: 5000 },
+        { name: "internalNotes", title: "Internal notes", description: "Only admins see these.", type: "text", rows: 3, max: 5000 },
       ],
     },
     {
@@ -490,7 +490,7 @@ export const paymentSettings: CollectionDef = {
   sections: [
     {
       fields: [
-        { name: "enableCard", title: "Accept credit cards", description: "Only for brands with their own Authorize.net account set up (Admin → Payments). Other brands take checks and invoicing.", type: "boolean", default: true },
+        { name: "enableCard", title: "Accept credit cards", description: "Only for brands with their own Authorize.net account set up (Settings → Payment accounts). Other brands take checks and invoicing.", type: "boolean", default: true },
         {
           name: "cardFeePercent",
           title: "Card fee %",
@@ -501,10 +501,10 @@ export const paymentSettings: CollectionDef = {
           max: 10,
           default: 2,
         },
-        { name: "enableAch", title: "Accept ACH (eCheck)", description: "Turn on once eCheck.Net is approved on each brand's Authorize.net account (Admin → Payments shows which are).", type: "boolean", default: false },
+        { name: "enableAch", title: "Accept ACH (eCheck)", description: "Turn on once eCheck.Net is approved on each brand's Authorize.net account (Settings → Payment accounts shows which are).", type: "boolean", default: false },
         { name: "enableCheck", title: "Accept mailed checks", type: "boolean", default: true },
         { name: "allowSplit", title: "Let dealers pay each brand differently", description: "Each brand in an order is paid separately. On: e.g. card for one brand, check for another. Off: one method for the whole order.", type: "boolean", default: true },
-        { name: "enableTerms", title: "Allow invoicing (net terms)", description: "Only dealers given payment terms in Admin → Dealers see the Net terms option (e.g. \"Net 30\") at checkout.", type: "boolean", default: true },
+        { name: "enableTerms", title: "Allow invoicing (net terms)", description: "Only dealers given payment terms under Users → Dealers see the Net terms option (e.g. \"Net 30\") at checkout.", type: "boolean", default: true },
         {
           name: "autoDebitEnabled",
           title: "Auto-debit net-terms invoices",

@@ -165,7 +165,7 @@ export type DebitResult = {
 export async function runAutoDebit(opts: { orderId?: string; by?: string } = {}): Promise<{ skipped?: string; results: DebitResult[] }> {
   const settings = await getPaymentSettings();
   const now = opts.orderId !== undefined;
-  if (!now && !settings.autoDebitEnabled) return { skipped: "Auto-debit is off (Studio → Payment settings).", results: [] };
+  if (!now && !settings.autoDebitEnabled) return { skipped: "Auto-debit is off (Settings → Payment options).", results: [] };
 
   const due = await db()
     .select()

@@ -2,126 +2,79 @@ import Link from "next/link";
 import { requireAdmin } from "@/lib/auth/session";
 import { can } from "@/lib/auth/roles";
 import { getAdminDashboard } from "@/lib/admin-dashboard";
-import { storeName } from "@/lib/woo/stores";
-import { AdminBarPurge } from "@/components/admin-bar-purge";
+import { Box } from "./_ui/page-head";
 
-export const metadata = { title: "Admin" };
+export const metadata = { title: "Dashboard · Admin" };
 
-/**
- * The admin home page: a summary of what needs attention, then every admin area this role
- * can use. The sidebar comes from the admin layout.
- */
+/** The admin home page: what needs attention, the numbers, and shortcuts to the common jobs. */
 export default async function AdminHomePage() {
   const admin = await requireAdmin();
-  const { everyBrand, brand, pending, dealers, ordersWeek, needAttention, failedEmails, storesNeedingLook, toApprove, areas: myAreas } = await getAdminDashboard(admin);
+  const d = await getAdminDashboard(admin);
+  const many = (n: number, one: string, more: string) => `${n.toLocaleString()} ${n === 1 ? one : more}`;
+
+  const todo = [
+    { n: d.toApprove, text: many(d.toApprove, "order to approve", "orders to approve"), href: "/admin/orders?tab=approvals", icon: "icon-[lucide--clipboard-check]" },
+    { n: d.needAttention, text: many(d.needAttention, "order needs attention", "orders need attention"), href: "/admin/orders?status=failed", icon: "icon-[lucide--triangle-alert]" },
+    { n: d.pending, text: many(d.pending, "access request waiting", "access requests waiting"), href: "/admin/dealers?tab=requests", icon: "icon-[lucide--user-plus]" },
+    { n: d.newMessages, text: many(d.newMessages, "new message", "new messages"), href: "/admin/messages?view=new", icon: "icon-[lucide--inbox]" },
+    { n: d.newProducts, text: many(d.newProducts, "new product to review", "new products to review"), href: "/admin/products", icon: "icon-[lucide--package-check]" },
+    { n: d.failedEmails, text: `${many(d.failedEmails, "email", "emails")} failed to send`, href: "/admin/settings/emails?status=failed", icon: "icon-[lucide--mail-x]" },
+    { n: d.storesNeedingLook.length, text: `Stock sync needs a look: ${d.storesNeedingLook.map((s) => s.name).join(", ")}`, href: "/admin/settings/sync", icon: "icon-[lucide--refresh-cw]" },
+  ].filter((t) => t.n > 0);
+
+  const actions = [
+    { label: "New promotion", href: "/admin/promotions/new", icon: "icon-[lucide--badge-percent]", cap: "content.edit" },
+    { label: "New discount code", href: "/admin/discount-codes/new", icon: "icon-[lucide--ticket-percent]", cap: "content.edit" },
+    { label: "Set a dealer price", href: "/admin/product-settings/new", icon: "icon-[lucide--tag]", cap: "content.edit" },
+    { label: "Email dealers", href: "/admin/email-dealers", icon: "icon-[lucide--megaphone]", cap: "dealers.email" },
+  ] as const;
 
   return (
-      <div className="max-w-4xl space-y-8">
-        <section id="overview" className="scroll-mt-24 space-y-4">
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight">Overview</h1>
-            <p className="text-sm text-muted">Welcome back, {admin.name.split(/\s+/)[0]}.</p>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {can(admin, "orders.approve") && <Stat href="/admin/orders?tab=approvals" label="Orders to approve" value={toApprove} alert={toApprove > 0} icon="icon-[lucide--clipboard-check]" />}
-            {can(admin, "requests.manage") && <Stat href="/admin/dealers?tab=requests" label="Pending requests" value={pending} alert={pending > 0} icon="icon-[lucide--user-plus]" />}
-            <Stat href="/admin/orders" label="Orders this week" value={ordersWeek} icon="icon-[lucide--shopping-bag]" />
-            <Stat href="/admin/orders?status=failed" label="Orders needing attention" value={needAttention} alert={needAttention > 0} icon="icon-[lucide--triangle-alert]" />
-            {can(admin, "emails.view") ? (
-              <Stat href="/admin/settings/emails?status=failed" label="Failed emails (7 days)" value={failedEmails} alert={failedEmails > 0} icon="icon-[lucide--mail-x]" />
-            ) : (
-              <Stat href="/admin/dealers" label="Active dealers" value={dealers} icon="icon-[lucide--users]" />
-            )}
-          </div>
-          {storesNeedingLook.length > 0 && (
-            <p className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-              <span className="icon-[lucide--refresh-cw] mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>
-                Stock sync needs a look for {storesNeedingLook.map((s) => s.name).join(", ")}.{" "}
-                <Link href="/admin/settings/sync" className="font-medium underline">Open Store sync</Link>
-              </span>
-            </p>
+    <div className="space-y-5">
+      <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
+      <div className="grid max-w-5xl items-start gap-5 lg:grid-cols-2">
+        <Box title="Needs attention">
+          {todo.length ? (
+            <ul className="-my-2 divide-y divide-line text-sm">
+              {todo.map((t) => (
+                <li key={t.href}>
+                  <Link href={t.href} className="flex items-center gap-3 py-2.5 text-accent hover:underline">
+                    <span className={`${t.icon} h-4 w-4 shrink-0`} aria-hidden="true" /> {t.text}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="flex items-center gap-2 text-sm text-muted"><span className="icon-[lucide--circle-check] h-4 w-4 text-green-700" aria-hidden="true" /> Nothing is waiting on you.</p>
           )}
-        </section>
-
-        <section id="manage" className="scroll-mt-24 space-y-4">
-          <div>
-            <h2 className="text-lg font-semibold">Manage</h2>
-            <p className="text-sm text-muted">Everything your role can use. The admin bar at the top of every page has the same shortcuts.</p>
-          </div>
-          <ul className="grid gap-3 sm:grid-cols-2">
-            {myAreas.map((a) => (
-              <li key={a.href}>
-                <Link href={a.href} className="card group flex h-full items-start gap-4 transition hover:-translate-y-0.5 hover:border-accent/40 hover:shadow-md">
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent transition-colors group-hover:bg-accent group-hover:text-white">
-                    <span className={`${a.icon} h-5 w-5`} aria-hidden="true" />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="flex items-center gap-2 font-semibold">
-                      {a.title}
-                      <span className="icon-[lucide--arrow-right] h-4 w-4 text-muted opacity-0 transition group-hover:translate-x-0.5 group-hover:opacity-100" aria-hidden="true" />
-                    </span>
-                    <span className="mt-0.5 block text-sm text-muted">{a.description}</span>
-                    {a.count !== undefined && (
-                      <span className={`badge mt-2 ${a.alert ? "bg-red-100 text-red-800" : "bg-panel text-muted"}`}>
-                        {a.count.toLocaleString()} {a.countLabel}
-                      </span>
-                    )}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        {(can(admin, "content.edit") || can(admin, "cache.purge")) && (
-          <section id="content" className="scroll-mt-24 space-y-4">
-            <div>
-              <h2 className="text-lg font-semibold">Content &amp; tools</h2>
-              <p className="text-sm text-muted">Pages, prices, promotions and settings are edited in Sanity Studio, which opens in a new tab.</p>
-            </div>
-            <div className="card space-y-4 text-sm">
-              {can(admin, "content.edit") && (
-                <div className="flex flex-wrap gap-2">
-                  <a href="/studio" target="_blank" className="btn-accent">
-                    <span className="icon-[lucide--pencil-ruler] h-4 w-4" aria-hidden="true" /> Open Sanity Studio
-                  </a>
-                  {[
-                    ["/studio/intent/create/type=page/", "New page"],
-                    ["/studio/intent/create/type=announcement/", "New announcement"],
-                    ["/studio/structure/promotion;new", "New promotion"],
-                    ["/studio/structure/discountCode;new", "New discount code"],
-                  ].map(([href, label]) => (
-                    <a key={href} href={href} target="_blank" className="btn-ghost">
-                      <span className="icon-[lucide--plus] h-4 w-4" aria-hidden="true" /> {label}
-                    </a>
-                  ))}
+        </Box>
+        <div className="space-y-5">
+          <Box title="At a glance">
+            <dl className="grid grid-cols-2 gap-4">
+              {[
+                { label: "Orders this week", n: d.ordersWeek, href: "/admin/orders" },
+                { label: "Active dealers", n: d.dealers, href: "/admin/dealers" },
+              ].map((s) => (
+                <div key={s.label} className="flex flex-col-reverse">
+                  <dt className="text-sm text-muted">{s.label}</dt>
+                  <dd className="font-display text-3xl font-bold tabular-nums"><Link href={s.href} className="hover:text-accent">{s.n.toLocaleString()}</Link></dd>
                 </div>
-              )}
-              {can(admin, "cache.purge") && (
-                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
-                  <div>
-                    <p className="font-medium">Purge cache</p>
-                    <p className="text-xs text-muted">If a Studio change still looks out of date after a minute, this rebuilds every page with fresh content.</p>
-                  </div>
-                  <AdminBarPurge className="btn-ghost" iconClass="h-4 w-4" showLabel />
-                </div>
-              )}
-            </div>
-          </section>
-        )}
+              ))}
+            </dl>
+          </Box>
+          {can(admin, "content.edit") && (
+            <Box title="Quick actions">
+              <ul className="grid gap-x-4 gap-y-3 text-sm sm:grid-cols-2">
+                {actions.filter((a) => can(admin, a.cap)).map((a) => (
+                  <li key={a.href}>
+                    <Link href={a.href} className="flex items-center gap-2 text-accent hover:underline"><span className={`${a.icon} h-4 w-4 shrink-0`} aria-hidden="true" /> {a.label}</Link>
+                  </li>
+                ))}
+              </ul>
+            </Box>
+          )}
+        </div>
       </div>
-  );
-}
-
-function Stat({ href, label, value, icon, alert = false }: { href: string; label: string; value: number; icon: string; alert?: boolean }) {
-  return (
-    <Link href={href} className={`card group block transition hover:-translate-y-0.5 hover:shadow-md ${alert ? "border-red-200 bg-red-50/60" : ""}`}>
-      <span className="flex items-center justify-between text-xs text-muted">
-        {label}
-        <span className={`${icon} h-4 w-4 ${alert ? "text-red-600" : "text-accent"}`} aria-hidden="true" />
-      </span>
-      <span className={`mt-1 block font-display text-3xl font-bold tabular-nums ${alert ? "text-red-700" : ""}`}>{value.toLocaleString()}</span>
-    </Link>
+    </div>
   );
 }

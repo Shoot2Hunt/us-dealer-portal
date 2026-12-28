@@ -31,7 +31,7 @@ export default async function EmailLogPage({ searchParams }: PageProps<"/admin/s
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-xl font-semibold tracking-tight">Email log</h2>
+          <h1 className="text-2xl font-semibold tracking-tight">Email log</h1>
           <p className="text-sm text-muted">
             The last 200 emails the portal sent. Failed sends were retried 3 times automatically. Password-link emails can&apos;t be
             re-sent as-is; use &quot;Send password link&quot; on the Dealers page instead.

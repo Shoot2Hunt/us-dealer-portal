@@ -14,9 +14,11 @@ import { usePathname } from "next/navigation";
  */
 export function PageTransition({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  // The admin area is one screen: its menu stays put while the page beside it changes.
+  const key = pathname === "/admin" || pathname.startsWith("/admin/") ? "/admin" : pathname;
   const types = { "nav-forward": "nav-forward", "nav-back": "nav-back", default: "page-fade" };
   return (
-    <ViewTransition key={pathname} enter={types} exit={types} default="none">
+    <ViewTransition key={key} enter={types} exit={types} default="none">
       <div>{children}</div>
     </ViewTransition>
   );
