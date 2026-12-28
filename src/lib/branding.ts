@@ -14,6 +14,12 @@ export const BRANDING = {
   supportEmail: "sales@unknownsuppressors.com",
   /** Every email meant for staff: orders to approve, payment and sync problems, contact form messages. */
   staffEmail: "customerservice@unknownoutdoors.com",
+  /**
+   * Answers to emails sent from Admin → Messages come back into the portal, and this address is
+   * told about each one. Until MAILGUN_WEBHOOK_SIGNING_KEY is set, the answers go here instead.
+   * TESTING: set to "" to go back to staffEmail (and the support email from the portal settings).
+   */
+  contactReplyTo: "ben@unknownoutdoors.com" as string,
   /** New dealer access requests. */
   accessRequestEmail: "cory@unknownoutdoors.com",
   /** Round logo (red K on white, already cut to a circle): the header and the email footer. */

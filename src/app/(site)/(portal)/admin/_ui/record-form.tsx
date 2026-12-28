@@ -32,6 +32,8 @@ type Props = {
   pages?: LinkPage[];
   /** Title for the first untitled box, instead of the kind of record. */
   heading?: string;
+  /** Shown under the first box. It sits inside this form, so it can't hold a form of its own. */
+  children?: React.ReactNode;
 };
 
 /** Waits for the browser: dates are edited in its time zone, which the server doesn't know. */
@@ -44,7 +46,7 @@ const SCOPE = ["brands", "categories", "skus"];
 const isScope = (s: Section) => s.fields.every((f) => SCOPE.includes(f.name));
 const list = (v: unknown) => (Array.isArray(v) ? (v as string[]) : []);
 
-function Editor({ collection, id, initial, base, items = [], categories, pages = NO_PAGES, heading }: Props) {
+function Editor({ collection, id, initial, base, items = [], categories, pages = NO_PAGES, heading, children }: Props) {
   const router = useRouter();
   const def: CollectionDef = COLLECTIONS[collection];
   const settings = def.kind === "singleton";
@@ -63,6 +65,19 @@ function Editor({ collection, id, initial, base, items = [], categories, pages =
   const leaving = useRef(false);
   const linked = useLinkedProduct(collection === "productSettings" ? v : {});
   const dirty = JSON.stringify(v) !== JSON.stringify(start);
+
+  // Replying to a message can change its status: show that, keeping anything not saved here yet.
+  const [seen, setSeen] = useState(initial);
+  if (collection === "contactMessages" && initial !== seen) {
+    setSeen(initial);
+    const edited = (k: string) => JSON.stringify(v[k]) !== JSON.stringify(start[k]);
+    // Someone else changed the notes being edited here: saving says so, rather than undoing theirs.
+    const clash = edited("internalNotes") && initial.internalNotes !== start.internalNotes;
+    if (String(initial.updatedAt ?? "") > String(start.updatedAt ?? "") && !clash) {
+      setStart(initial);
+      setV({ ...initial, ...Object.fromEntries(Object.entries(v).filter(([k]) => edited(k))) });
+    }
+  }
 
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => {
@@ -225,18 +240,14 @@ function Editor({ collection, id, initial, base, items = [], categories, pages =
     );
   }
 
-  const email = collection === "contactMessages" && typeof v.email === "string" ? v.email : null;
   return (
     <form onSubmit={save} noValidate className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_18rem]">
       {confirmDialog}
-      <div className="min-w-0 space-y-5"><FormProvider value={context}>{body}</FormProvider></div>
+      <div className="min-w-0 space-y-5"><FormProvider value={context}>{body[0]}{children}{body.slice(1)}</FormProvider></div>
       <aside className="xl:sticky xl:top-12">
         <Box title={def.drafts ? "Publish" : id === null ? "Create" : "Save"}>
           {typeof start.updatedAt === "string" && <p className="text-xs text-muted">Last saved <LocalDate iso={start.updatedAt} time /></p>}
           {draftNote}
-          {email && (
-            <a href={`mailto:${email}`} className="btn-ghost w-full"><span className="icon-[lucide--reply] h-4 w-4" aria-hidden="true" /> Reply by email</a>
-          )}
           {message}
           {def.drafts ? (
             <>

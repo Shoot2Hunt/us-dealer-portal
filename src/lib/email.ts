@@ -1,6 +1,7 @@
 import "server-only";
 import { eq } from "drizzle-orm";
 import { db, emailLog } from "@/lib/db";
+import type { LoggedReply } from "@/lib/db/schema";
 import { BRANDING } from "@/lib/branding";
 import { errorMessage, reportError } from "@/lib/errors";
 
@@ -22,6 +23,8 @@ export type EmailMessage = {
   kind?: string;
   /** Contains a password link: don't store the body, and never resend it as-is. */
   sensitive?: boolean;
+  /** For answers to contact messages: kept in the email log, never sent (src/lib/contact-replies.ts). */
+  reply?: LoggedReply;
 };
 
 export type EmailResult = { ok: true; id?: string } | { ok: false; error: string };
@@ -160,7 +163,7 @@ export async function sendEmail(input: EmailMessage): Promise<EmailResult> {
       attempts: result.attempts,
       providerId: result.providerId,
       error: result.error,
-      body: msg.sensitive ? null : { text: msg.text, html: msg.html, replyTo: msg.replyTo, fromName: msg.fromName },
+      body: msg.sensitive ? null : { text: msg.text, html: msg.html, replyTo: msg.replyTo, fromName: msg.fromName, reply: msg.reply },
     });
   } catch (err) {
     // Logging must never be the reason an email "fails".

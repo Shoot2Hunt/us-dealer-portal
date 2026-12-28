@@ -17,7 +17,8 @@ type Block =
   | { button: { label: string; url: string } }
   | { details: [string, string | null | undefined][] }
   | { list: string[] }
-  | { note: string };
+  | { note: string }
+  | { quote: string };
 
 type Template = Omit<EmailMessage, "to" | "kind" | "sensitive">;
 
@@ -39,6 +40,7 @@ function render(s: SiteSettings, opts: { preheader: string; heading: string; blo
     .map((b) => {
       if ("p" in b) return `<p style="margin:0 0 16px;line-height:1.55">${esc(b.p).replace(/\n/g, "<br>")}</p>`;
       if ("note" in b) return `<p style="margin:0 0 16px;font-size:13px;color:${MUTED};line-height:1.5">${esc(b.note)}</p>`;
+      if ("quote" in b) return `<blockquote style="margin:0 0 16px;padding:2px 0 2px 14px;border-left:3px solid ${LINE};font-size:14px;color:${MUTED};line-height:1.5">${esc(b.quote).replace(/\n/g, "<br>")}</blockquote>`;
       if ("list" in b) return `<ul style="margin:0 0 16px;padding-left:20px;line-height:1.6">${b.list.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>`;
       if ("button" in b)
         return `<p style="margin:24px 0"><a href="${esc(b.button.url)}" style="display:inline-block;background:${INK};color:#ffffff;text-decoration:none;font-weight:600;padding:12px 20px;border-radius:6px">${esc(b.button.label)}</a></p>
@@ -86,6 +88,7 @@ ${contact ? `Questions? ${contact}<br>` : ""}
   const textBlocks = opts.blocks.map((b) => {
     if ("p" in b) return b.p;
     if ("note" in b) return b.note;
+    if ("quote" in b) return b.quote.split("\n").map((l) => `> ${l}`).join("\n");
     if ("list" in b) return b.list.map((i) => `- ${i}`).join("\n");
     if ("button" in b) return `${b.button.label}:\n${b.button.url}`;
     return b.details.filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`).join("\n");
@@ -654,6 +657,24 @@ export function orderShipped(p: { name: string; number: number; brandName: strin
   });
 }
 
+/** What an admin wrote to someone who used the contact form, with that person's message under it. */
+export function contactReply(p: { subject: string; message: string; original: string }) {
+  return build({
+    subject: p.subject,
+    preheader: p.message.split("\n")[0].slice(0, 120),
+    heading: "Support has replied to your message",
+    blocks: [{ p: "View the reply below." }, { note: "Our reply:" }, ...paragraphs(p.message), { note: "To answer, just reply to this email." }, { note: "Your message:" }, { quote: p.original }],
+  });
+}
+
+/** Text as typed, split into paragraphs at its blank lines. */
+const paragraphs = (text: string): Block[] =>
+  text
+    .split(/\n\s*\n/)
+    .map((para) => para.trim())
+    .filter(Boolean)
+    .map((para) => ({ p: para }));
+
 export function dealerBroadcast(p: { kind: BroadcastKind; subject: string; message: string; link?: { label: string; url: string } | null }) {
   const why = BROADCAST_KINDS[p.kind].why;
   return build({
@@ -661,11 +682,7 @@ export function dealerBroadcast(p: { kind: BroadcastKind; subject: string; messa
     preheader: p.message.split("\n")[0].slice(0, 120),
     heading: p.subject,
     blocks: [
-      ...p.message
-        .split(/\n\s*\n/)
-        .map((para) => para.trim())
-        .filter(Boolean)
-        .map((para) => ({ p: para })),
+      ...paragraphs(p.message),
       ...(p.link ? [{ button: p.link }] : []),
       {
         note:

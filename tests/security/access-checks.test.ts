@@ -20,7 +20,7 @@ const SIGNED_IN = /\b(requireCapability|requireAdmin|requireUser|requireSignedIn
 /** Checks that also limit the caller to admins with the right capability. */
 const ADMIN = /\b(requireCapability|requireAdmin|authorize)\s*\(|\bisAdmin\s*\(|\bcan\s*\(/;
 /** Server-to-server endpoints: a shared secret or signature instead of a session. */
-const SIGNED = /\b(isCronRequest|verifyWooSignature)\s*\(|isValidSignature/;
+const SIGNED = /\b(isCronRequest|verifyWooSignature|verifyMailgunSignature)\s*\(|isValidSignature/;
 
 /** Open on purpose. Key: path under src/app (forward slashes) → exported names that need no check. */
 const PUBLIC: Record<string, { names: string[]; why: string }> = {

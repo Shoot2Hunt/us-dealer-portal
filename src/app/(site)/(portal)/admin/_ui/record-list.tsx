@@ -154,7 +154,7 @@ const COLUMNS: Partial<Record<CollectionKey, { name: Column; rest: Column[] }>> 
           </span>
         ),
       },
-      { title: "Received", cell: (v) => (v.submittedAt ? <LocalDate iso={str(v.submittedAt)} time /> : null), className: narrow },
+      { title: "Received", cell: (v) => (v.submittedAt ? <><LocalDate iso={str(v.submittedAt)} time />{v.lastReplyAt ? <span className="block text-xs text-muted">They replied <LocalDate iso={str(v.lastReplyAt)} time /></span> : null}</> : null), className: narrow },
       { title: "Status", cell: (v) => <Badge of={MESSAGE[(v.status as keyof typeof MESSAGE) ?? "new"] ?? MESSAGE.new} /> },
     ],
   },

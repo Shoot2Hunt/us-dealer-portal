@@ -222,6 +222,9 @@ export const emailStatusEnum = pgEnum("email_status", [
   "logged", // no provider configured (development); printed to the console only
 ]);
 
+/** On emails that answer a contact message: which one, what was written, and by whom. */
+export type LoggedReply = { messageId: string; text: string; by: string };
+
 /** Every email the portal tries to send, so failures are visible and can be retried. */
 export const emailLog = pgTable("email_log", {
   id: serial("id").primaryKey(),
@@ -237,7 +240,7 @@ export const emailLog = pgTable("email_log", {
    * Stored so a failed email can be re-sent as-is. Null for emails that contain
    * a password link: those are re-sent by issuing a fresh link instead.
    */
-  body: jsonb("body").$type<{ text: string; html?: string; replyTo?: string; fromName?: string }>(),
+  body: jsonb("body").$type<{ text: string; html?: string; replyTo?: string; fromName?: string; reply?: LoggedReply }>(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -644,6 +647,27 @@ export const contactMessages = pgTable(
     ...editedTimestamps,
   },
   (t) => [index("contact_messages_submitted_at").on(t.submittedAt), index("contact_messages_ip_hash").on(t.ipHash, t.submittedAt)],
+);
+
+/** Emails people sent back after a reply from Admin → Messages (src/lib/contact-inbox.ts). */
+export const contactReplies = pgTable(
+  "contact_replies",
+  {
+    id: serial("id").primaryKey(),
+    /** The contact message this belongs to. No foreign key: that message may be in the trash, and be restored. */
+    messageId: text("message_id").notNull(),
+    fromEmail: text("from_email").notNull(),
+    subject: text("subject").notNull(),
+    text: text("text").notNull(),
+    /** File names only: the files themselves aren't kept. */
+    attachments: text("attachments").array().notNull().default([]),
+    /** An out-of-office or other automatic answer. */
+    auto: boolean("auto").notNull().default(false),
+    /** Identifies the email, so one that's delivered twice is saved once. */
+    emailKey: text("email_key").notNull().unique(),
+    receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("contact_replies_message_id").on(t.messageId)],
 );
 
 /** Private codes dealers type at checkout. `code` is stored upper-case. */
