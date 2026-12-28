@@ -63,6 +63,8 @@
   --font-display: var(--font-montserrat), var(--font-roboto), ui-sans-serif, system-ui, sans-serif;
   /* Header menu: uppercase, wide-tracked mono. */
   --font-nav: var(--font-spaceMono), ui-monospace, "Cascadia Mono", Consolas, monospace;
+  /* Product page title: heavy condensed poster type. */
+  --font-title: var(--font-anton), Impact, "Arial Narrow", sans-serif;
 }
 
 /* Indeterminate progress bar (Store sync). */

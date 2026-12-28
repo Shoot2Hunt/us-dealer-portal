@@ -72,16 +72,24 @@ export default async function ProductPage({ params, searchParams }: PageProps<"/
   return (
     <SavedListsProvider initial={saved}>
     <div className="space-y-10">
-      <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm text-muted">
-        <Link href="/inventory" transitionTypes={["nav-back"]} className="inline-flex items-center gap-1 transition-colors hover:text-accent">
-          <span className="icon-[lucide--boxes] h-4 w-4" aria-hidden="true" /> Inventory
+      <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm">
+        <Link href="/inventory" transitionTypes={["nav-back"]} className="font-nav text-accent underline-offset-2 hover:underline">
+          Inventory
         </Link>
-        <span className="icon-[lucide--chevron-right] h-3.5 w-3.5 opacity-50" aria-hidden="true" />
-        <Link href={`/inventory?brand=${encodeURIComponent(product.store)}`} transitionTypes={["nav-back"]} className="transition-colors hover:text-accent">
+        <span aria-hidden="true">/</span>
+        <Link href={`/inventory?brand=${encodeURIComponent(product.store)}`} transitionTypes={["nav-back"]} className="font-nav text-accent underline-offset-2 hover:underline">
           {product.brandName}
         </Link>
-        <span className="icon-[lucide--chevron-right] h-3.5 w-3.5 opacity-50" aria-hidden="true" />
-        <span className="truncate text-fg" aria-current="page">{product.name}</span>
+        <span aria-hidden="true">/</span>
+        {product.categories[0] && (
+          <>
+            <Link href={`/inventory?cat=${encodeURIComponent(product.categories[0])}`} transitionTypes={["nav-back"]} className="font-nav text-accent underline-offset-2 hover:underline">
+              {categoryLabel(product.categories[0])}
+            </Link>
+            <span aria-hidden="true">/</span>
+          </>
+        )}
+        <span aria-current="page">{product.name}</span>
       </nav>
 
       <ProductView

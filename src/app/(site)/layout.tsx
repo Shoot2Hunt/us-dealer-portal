@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Barlow_Condensed, Inter, Montserrat, Open_Sans, Oswald, Roboto, Roboto_Slab, Space_Mono } from "next/font/google";
+import { Anton, Barlow_Condensed, Inter, Montserrat, Open_Sans, Oswald, Roboto, Roboto_Slab, Space_Mono } from "next/font/google";
 import "./globals.css";
 import { getSiteSettings, getThemeSettings } from "@/sanity/content";
 import { getPluginSettings } from "@/lib/portal-data";
@@ -19,7 +19,9 @@ const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "sw
 const openSans = Open_Sans({ subsets: ["latin"], variable: "--font-openSans", display: "swap" });
 // The header menu's font (--font-nav in globals.css).
 const spaceMono = Space_Mono({ subsets: ["latin"], weight: ["400", "700"], variable: "--font-spaceMono", display: "swap" });
-const fontVars = [roboto, montserrat, oswald, barlowCondensed, robotoSlab, inter, openSans, spaceMono].map((f) => f.variable).join(" ");
+// Product page titles (--font-title in globals.css). Only used there, so not preloaded everywhere.
+const anton = Anton({ subsets: ["latin"], weight: "400", variable: "--font-anton", display: "swap", preload: false });
+const fontVars = [roboto, montserrat, oswald, barlowCondensed, robotoSlab, inter, openSans, spaceMono, anton].map((f) => f.variable).join(" ");
 
 export async function generateMetadata(): Promise<Metadata> {
   const s = await getSiteSettings();
