@@ -8,15 +8,9 @@ import { TrashList } from "./trash-list";
 
 export const metadata = { title: "Trash · Admin" };
 
-/** Kept in Studio, not in the portal's own database. */
-const STUDIO_KINDS: Record<string, { one: string; many: string }> = {
-  page: { one: "Page", many: "Pages" },
-  announcement: { one: "Announcement", many: "Announcements" },
-  brand: { one: "Brand", many: "Brands" },
-};
 const kindName = (kind: string) => {
   const def = getCollection(kind);
-  return def ? { one: def.singular, many: def.title } : (STUDIO_KINDS[kind] ?? { one: kind, many: kind });
+  return def ? { one: def.singular, many: def.title } : { one: kind, many: kind };
 };
 
 /** Everything deleted in the last 30 days, here or in Studio. */

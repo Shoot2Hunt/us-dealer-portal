@@ -9,11 +9,11 @@ import { ThemeToggle } from "./theme";
 
 const ADMIN = ["/admin"];
 
-/** Things the "+ New" menu can create: in the portal's own admin pages, or in Studio (a new tab). */
+/** Things the "+ New" menu can create. */
 const NEW_ITEMS: { label: string; href: string; icon: string }[] = [
   { label: "Dealer price", href: "/admin/product-settings/new", icon: "icon-[lucide--tag]" },
-  { label: "Page", href: "/studio/intent/create/type=page/", icon: "icon-[lucide--file-text]" },
-  { label: "Announcement", href: "/studio/intent/create/type=announcement/", icon: "icon-[lucide--megaphone]" },
+  { label: "Page", href: "/admin/pages/new", icon: "icon-[lucide--file-text]" },
+  { label: "Announcement", href: "/admin/announcements/new", icon: "icon-[lucide--megaphone]" },
   { label: "Promotion", href: "/admin/promotions/new", icon: "icon-[lucide--sparkles]" },
   { label: "Discount code", href: "/admin/discount-codes/new", icon: "icon-[lucide--ticket-percent]" },
 ];
@@ -79,7 +79,7 @@ export async function AdminBar({ user, maintenance, portalName }: { user: User; 
           </Link>
         </HideOnPaths>
         <ShowOnPaths paths={ADMIN}>
-          <Link href="/" className={`${item} font-semibold text-white`} title="Go to the dealer portal">
+          <Link href="/" className={`${item} font-semibold text-white`} title="Go to the dealer portal" target="_blank">
             <span className={`icon-[lucide--house] ${icon} text-accent-light`} aria-hidden="true" />
             <span>Visit portal</span>
           </Link>
@@ -113,19 +113,13 @@ export async function AdminBar({ user, maintenance, portalName }: { user: User; 
             <div className="invisible absolute left-0 top-full min-w-44 bg-[#2c3038] py-1 opacity-0 shadow-lg transition-opacity group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100">
               <div role="menu">
                 {NEW_ITEMS.map((n) => (
-                  <a key={n.href} role="menuitem" href={n.href} target={n.href.startsWith("/studio") ? "_blank" : undefined} className="flex items-center gap-2 px-3 py-1.5 text-white/80 hover:bg-accent hover:text-white focus:bg-accent focus:outline-none">
+                  <a key={n.href} role="menuitem" href={n.href} className="flex items-center gap-2 px-3 py-1.5 text-white/80 hover:bg-accent hover:text-white focus:bg-accent focus:outline-none">
                     <span className={`${n.icon} ${icon}`} aria-hidden="true" /> {n.label}
                   </a>
                 ))}
               </div>
             </div>
           </div>
-        )}
-
-        {can(user, "content.edit") && (
-          <a href="/studio" target="_blank" className={item} title="Edit content in Sanity Studio (opens in a new tab)">
-            <span className={`icon-[lucide--pencil-ruler] ${icon}`} aria-hidden="true" /> <span className="hidden sm:inline">Studio</span>
-          </a>
         )}
 
         {can(user, "cache.purge") && <AdminBarPurge className={item} iconClass={icon} />}

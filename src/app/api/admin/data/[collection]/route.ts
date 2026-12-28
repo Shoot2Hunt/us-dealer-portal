@@ -32,7 +32,7 @@ export async function POST(req: NextRequest, { params }: Ctx) {
   if (auth instanceof NextResponse) return auth;
   const body = await readBody(req);
   if (!body) return badBody();
-  return guard(`admin data create ${auth.def.key}`, async () => respond(await createRecord(auth.user, auth.def, body.values)));
+  return guard(`admin data create ${auth.def.key}`, async () => respond(await createRecord(auth.user, auth.def, body.values, body.mode)));
 }
 
 export async function PUT(req: NextRequest, { params }: Ctx) {
@@ -41,5 +41,5 @@ export async function PUT(req: NextRequest, { params }: Ctx) {
   if (auth.def.kind !== "singleton") return NextResponse.json({ error: "Save one record at /api/admin/data/<collection>/<id>" }, { status: 400 });
   const body = await readBody(req);
   if (!body) return badBody();
-  return guard(`admin data save ${auth.def.key}`, async () => respond(await saveSettingsRecord(auth.user, auth.def, body.values, body.baseUpdatedAt)));
+  return guard(`admin data save ${auth.def.key}`, async () => respond(await saveSettingsRecord(auth.user, auth.def, body.values, body.baseUpdatedAt, body.mode)));
 }

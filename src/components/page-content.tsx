@@ -1,11 +1,9 @@
 import "server-only";
 import { PortableText, type PortableTextBlock } from "next-sanity";
 import type { Page } from "@/sanity/content";
+import { RICH_TEXT } from "@/lib/rich-text";
 import { cleanPageCss, sanitizePageHtml } from "@/lib/sanitize";
 import { HtmlPage } from "./html-page";
-
-const RICH_TEXT =
-  "space-y-3 leading-relaxed [&_a]:text-accent [&_a]:underline [&_h2]:mt-6 [&_h2]:text-xl [&_h2]:font-semibold [&_ol]:list-decimal [&_ol]:pl-6 [&_ul]:list-disc [&_ul]:pl-6";
 
 /** A Studio page ready to render: whether it uses HTML & CSS, and whether there's anything in it. */
 export function preparePage(page: Page) {

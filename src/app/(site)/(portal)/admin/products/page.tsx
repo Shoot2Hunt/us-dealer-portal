@@ -50,14 +50,14 @@ export default async function AdminProductsPage({ searchParams }: PageProps<"/ad
         </p>
       </div>
 
-      {/* An inactive brand (Studio → Brands) hides all its products from dealers, ticked or not. */}
+      {/* An inactive brand (Products → Brands) hides all its products from dealers, ticked or not. */}
       {inactive.length > 0 && (
         <p role="alert" className="flex items-start gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900">
           <span className="icon-[lucide--eye-off] mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <span>
-            <strong>{inactive.map((b) => b.name).join(", ")}</strong> {inactive.length === 1 ? "is" : "are"} switched off in Studio → Brands, so dealers
-            don&apos;t see any of {inactive.length === 1 ? "its" : "their"} products, even ones shown here. Turn the brand&apos;s <em>Active</em> switch
-            back on in Studio to show them.
+            <strong>{inactive.map((b) => b.name).join(", ")}</strong> {inactive.length === 1 ? "is" : "are"} switched off in <Link href="/admin/brands" className="font-medium underline">Brands</Link>, so dealers
+            don&apos;t see any of {inactive.length === 1 ? "its" : "their"} products, even ones shown here. Turn the brand&apos;s <em>Show in portal</em> switch
+            back on there to show them.
           </span>
         </p>
       )}

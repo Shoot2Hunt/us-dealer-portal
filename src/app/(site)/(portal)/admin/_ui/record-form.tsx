@@ -1,14 +1,18 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useConfirm } from "@/components/confirm-dialog";
 import { showToast } from "@/components/toaster";
 import { cleanValues, COLLECTIONS, type CollectionDef, type CollectionKey, type Field, type Section, type Values } from "@/lib/admin-data/defs";
+import { slugify, type LinkPage } from "@/lib/admin-data/content-defs";
+import type { SaveMode } from "@/lib/admin-data/save-mode";
 import type { PickItem } from "@/lib/promotion-edit";
 import { TRASH_DAYS } from "@/lib/trash-shared";
 import { api, dataUrl, json } from "./api";
 import { FieldInput } from "./field-input";
+import { FormProvider } from "./form-context";
+import { HtmlPreview } from "./html-preview";
 import { LocalDate, useMounted } from "./local-date";
 import { Box } from "./page-head";
 import { PricePreview, ProductPicker, useLinkedProduct } from "./product-picker";
@@ -24,6 +28,8 @@ type Props = {
   /** Products, for picking what a discount code covers. */
   items?: PickItem[];
   categories?: string[];
+  /** Published pages, for menus and buttons to link to. */
+  pages?: LinkPage[];
   /** Title for the first untitled box, instead of the kind of record. */
   heading?: string;
 };
@@ -33,11 +39,12 @@ export function RecordForm(props: Props) {
   return useMounted() ? <Editor {...props} /> : <p className="py-10 text-sm text-muted">Loading…</p>;
 }
 
+const NO_PAGES: LinkPage[] = [];
 const SCOPE = ["brands", "categories", "skus"];
 const isScope = (s: Section) => s.fields.every((f) => SCOPE.includes(f.name));
 const list = (v: unknown) => (Array.isArray(v) ? (v as string[]) : []);
 
-function Editor({ collection, id, initial, base, items = [], categories, heading }: Props) {
+function Editor({ collection, id, initial, base, items = [], categories, pages = NO_PAGES, heading }: Props) {
   const router = useRouter();
   const def: CollectionDef = COLLECTIONS[collection];
   const settings = def.kind === "singleton";
@@ -49,6 +56,10 @@ function Editor({ collection, id, initial, base, items = [], categories, heading
   const [error, setError] = useState<string | null>(null);
   const [stale, setStale] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [uploads, setUploads] = useState(0);
+  // Goes up when a draft is thrown away, so editors that keep their own copy start over.
+  const [reset, setReset] = useState(0);
+  const context = useMemo(() => ({ pages, uploading: (by: 1 | -1) => setUploads((n) => n + by) }), [pages]);
   const leaving = useRef(false);
   const linked = useLinkedProduct(collection === "productSettings" ? v : {});
   const dirty = JSON.stringify(v) !== JSON.stringify(start);
@@ -62,7 +73,12 @@ function Editor({ collection, id, initial, base, items = [], categories, heading
   }, [dirty]);
 
   const patch = (p: Values, clears: string[] = []) => {
-    setV((cur) => ({ ...cur, ...p }));
+    setV((cur) => {
+      const next = { ...cur, ...p };
+      // A new page's address follows its title until someone types their own.
+      if (collection === "page" && id === null && typeof p.title === "string" && (cur.slug ?? "") === slugify(String(cur.title ?? ""))) next.slug = slugify(p.title);
+      return next;
+    });
     setError(null);
     setErrors((cur) => Object.fromEntries(Object.entries(cur).filter(([k]) => !(k in p) && !clears.includes(k))));
   };
@@ -73,9 +89,9 @@ function Editor({ collection, id, initial, base, items = [], categories, heading
   };
   const hasScope = def.sections.some(isScope);
 
-  async function save(e: React.FormEvent) {
-    e.preventDefault();
-    if (busy) return;
+  async function save(e?: React.FormEvent, mode: SaveMode = "publish") {
+    e?.preventDefault();
+    if (busy || uploads) return;
     const values: Values = { ...v, ...(hasScope ? savedScope(scope) : {}) };
     // The same checks the server runs, so mistakes show without a round trip.
     const found = { ...cleanValues(def, values, start).errors, ...(hasScope && nothingPicked(scope) ? { scope: NOTHING_PICKED } : {}) };
@@ -86,20 +102,34 @@ function Editor({ collection, id, initial, base, items = [], categories, heading
       const ok = await confirm({ title: "Turn on maintenance mode?", body: "Dealers can't see the portal or place orders until you turn it off again. Admins can still use everything.", confirmLabel: "Turn on", tone: "danger", icon: "icon-[lucide--wrench]" });
       if (!ok) return;
     }
+    await send(values, mode);
+  }
+
+  async function discard() {
+    if (await confirm({ title: "Discard the draft?", body: `The unpublished changes are deleted, and this goes back to what dealers see now.`, confirmLabel: "Discard draft", tone: "danger", icon: "icon-[lucide--undo-2]" })) await send({}, "discard");
+  }
+
+  async function unpublish() {
+    if (await confirm({ title: "Unpublish this page?", body: "Dealers can't open it until you publish it again. It's kept as a draft, with the changes on this screen.", confirmLabel: "Unpublish", icon: "icon-[lucide--eye-off]" })) await save(undefined, "unpublish");
+  }
+
+  async function send(values: Values, mode: SaveMode) {
     setBusy(true);
-    const body = { values, baseUpdatedAt: start.updatedAt };
-    const r = await api<{ record: Values }>(id === null ? dataUrl(collection) : dataUrl(collection, id), json(id === null ? "POST" : "PUT", body));
+    const body = { values, baseUpdatedAt: start.updatedAt, mode };
+    const r = await api<{ id: string; record: Values }>(id === null ? dataUrl(collection) : dataUrl(collection, id), json(id === null ? "POST" : "PUT", body));
     setBusy(false);
     if (!r.ok) {
       setErrors(r.errors ?? {});
       setStale(r.status === 409);
       return setError(r.error);
     }
-    showToast(`${def.singular} ${id === null ? "created" : "saved"}.`);
+    showToast(mode === "draft" ? "Draft saved." : mode === "discard" ? "Draft discarded." : mode === "unpublish" ? "Unpublished. It's now a draft." : def.drafts ? `${def.singular} published.` : `${def.singular} ${id === null ? "created" : "saved"}.`);
     if (id === null && base) {
       leaving.current = true;
-      router.push(base);
+      // A page usually takes a few more edits; other things go back to the list.
+      router.push(def.drafts ? `${base}/${encodeURIComponent(r.data.id)}` : base);
     } else {
+      if (mode === "discard") setReset((n) => n + 1);
       setStart(r.data.record);
       setV(r.data.record);
     }
@@ -130,7 +160,7 @@ function Editor({ collection, id, initial, base, items = [], categories, heading
       </div>
     ) : (
       <div key={f.name} className={f.half || settings ? "" : "sm:col-span-2"}>
-        <FieldInput field={f} side={settings} value={v[f.name]} error={errors[f.name]} categories={categories} onChange={(x) => patch({ [f.name]: x })} after={f.type === "number" && f.ui === "dealerPrice" ? <PricePreview values={v} linked={linked} /> : undefined} />
+        <FieldInput key={reset} field={f} values={v} side={settings} value={v[f.name]} error={errors[f.name]} categories={categories} onChange={(x) => patch({ [f.name]: x })} after={f.type === "number" && f.ui === "dealerPrice" ? <PricePreview values={v} linked={linked} /> : undefined} />
       </div>
     );
   // What someone wrote comes before what we note about it.
@@ -152,7 +182,16 @@ function Editor({ collection, id, initial, base, items = [], categories, heading
       )}
     </div>
   );
-  const button = <button className="btn-accent" disabled={busy}>{busy ? "Saving…" : id === null ? `Create ${def.singular.toLowerCase()}` : "Save changes"}</button>;
+  const draft = start.draft === true, published = start.published === true;
+  const button = <button className="btn-accent" disabled={busy || uploads > 0}>{busy ? "Saving…" : uploads ? "Uploading…" : def.drafts ? (published && !draft ? "Update" : "Publish") : id === null ? `Create ${def.singular.toLowerCase()}` : "Save changes"}</button>;
+
+  // Drafts of anything but pages come from Studio.
+  const draftNote = draft && (
+    <div className="space-y-1 rounded bg-amber-50 px-3 py-2 text-sm text-amber-900">
+      <p>{!published ? "This is a draft: dealers can't see it yet." : def.drafts ? "This has unpublished changes. Dealers still see the published version." : "This has unpublished changes from Studio, shown here. Saving publishes them."}</p>
+      {published && <button type="button" className="font-medium underline" disabled={busy} onClick={discard}>Discard draft</button>}
+    </div>
+  );
 
   const body = sections.map((s, i) => {
     const visible = s.fields.filter(shown);
@@ -161,7 +200,12 @@ function Editor({ collection, id, initial, base, items = [], categories, heading
     if (!fields.length) return null;
     return (
       <Box key={s.title ?? i} title={s.title ?? heading ?? (settings ? undefined : def.singular)} description={isScope(s) ? undefined : s.description}>
-        {isScope(s) ? <ScopeSection scope={scope} set={setScope} items={items} error={errors.scope} /> : settings ? fields.map(field) : <div className={`grid gap-x-4 sm:grid-cols-2 ${fields.every((f) => f.readOnly) ? "gap-y-2.5" : "gap-y-5"}`}>{fields.map(field)}</div>}
+        {isScope(s) ? <ScopeSection scope={scope} set={setScope} items={items} error={errors.scope} /> : settings ? fields.map(field) : collection === "page" && v.format === "html" && fields.some((f) => f.name === "html") ? (
+          <div className="grid items-start gap-5 2xl:grid-cols-2">
+            <div className="min-w-0 space-y-5">{fields.map(field)}</div>
+            <div className="min-w-0 2xl:sticky 2xl:top-12"><HtmlPreview html={String(v.html ?? "")} css={String(v.css ?? "")} /></div>
+          </div>
+        ) : <div className={`grid gap-x-4 sm:grid-cols-2 ${fields.every((f) => f.readOnly) ? "gap-y-2.5" : "gap-y-5"}`}>{fields.map(field)}</div>}
       </Box>
     );
   });
@@ -170,7 +214,8 @@ function Editor({ collection, id, initial, base, items = [], categories, heading
     return (
       <form onSubmit={save} noValidate className="max-w-4xl space-y-5">
         {confirmDialog}
-        {body}
+        {draftNote}
+        <FormProvider value={context}>{body}</FormProvider>
         <div className="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center gap-3 border-t border-line bg-panel px-1 py-3">
           {button}
           <span className="text-sm text-muted">{dirty ? "You have unsaved changes." : typeof start.updatedAt === "string" ? <>Last saved <LocalDate iso={start.updatedAt} time /></> : null}</span>
@@ -184,10 +229,19 @@ function Editor({ collection, id, initial, base, items = [], categories, heading
   return (
     <form onSubmit={save} noValidate className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_18rem]">
       {confirmDialog}
-      <div className="min-w-0 space-y-5">{body}</div>
+      <div className="min-w-0 space-y-5"><FormProvider value={context}>{body}</FormProvider></div>
       <aside className="xl:sticky xl:top-12">
-        <Box title={id === null ? "Create" : "Save"}>
+        <Box title={def.drafts ? "Publish" : id === null ? "Create" : "Save"}>
           {typeof start.updatedAt === "string" && <p className="text-xs text-muted">Last saved <LocalDate iso={start.updatedAt} time /></p>}
+          {draftNote}
+          {def.drafts && (
+            <div className="flex flex-wrap gap-2">
+              {/* Dealers see no difference until it's published. */}
+              <button type="button" className="btn-ghost" disabled={busy || uploads > 0} onClick={() => save(undefined, "draft")}>Save draft</button>
+              {id && draft && <a href={`/preview/page/${encodeURIComponent(id)}`} target="_blank" rel="noopener" className="btn-ghost" title="The last saved draft, as dealers would see it">Preview</a>}
+              {id && published && !draft && typeof start.slug === "string" && <a href={`/p/${start.slug}`} target="_blank" rel="noopener" className="btn-ghost">View page</a>}
+            </div>
+          )}
           {email && (
             <a href={`mailto:${email}`} className="btn-ghost w-full"><span className="icon-[lucide--reply] h-4 w-4" aria-hidden="true" /> Reply by email</a>
           )}
@@ -196,6 +250,7 @@ function Editor({ collection, id, initial, base, items = [], categories, heading
             {button}
             {id && base && def.canDelete && <button type="button" className="text-sm text-red-700 hover:underline" disabled={busy} onClick={trash}>Move to Trash</button>}
           </div>
+          {def.drafts && id && published && <button type="button" className="text-sm text-muted hover:underline" disabled={busy} onClick={unpublish}>Unpublish</button>}
         </Box>
       </aside>
     </form>

@@ -209,6 +209,10 @@ export function FieldInput(props: Props) {
     case "image":
       return <ImageInput {...props} />;
 
+    // Only used by content that Studio edits with its own forms.
+    case "custom":
+      return null;
+
     case "rows":
       return <RowsInput {...props} field={field} />;
   }

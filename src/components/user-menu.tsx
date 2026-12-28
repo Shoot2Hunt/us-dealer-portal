@@ -30,10 +30,9 @@ export function UserMenu({ user, twoFactorOn }: { user: User; twoFactorOn: boole
                 <span className={`icon-[lucide--shield-check] ${icon} opacity-100`} aria-hidden="true" />Admin dashboard
               </Link>
               {can(user, "content.edit") && (
-                <a href="/studio" target="_blank" role="menuitem" className={item}>
-                  <span className={`icon-[lucide--pencil-ruler] ${icon}`} aria-hidden="true" />Edit content in Studio
-                  <span className={`icon-[lucide--external-link] ml-auto h-3.5 w-3.5 opacity-50`} aria-hidden="true" />
-                </a>
+                <Link href="/admin/pages" role="menuitem" className={item}>
+                  <span className={`icon-[lucide--file-text] ${icon}`} aria-hidden="true" />Edit pages
+                </Link>
               )}
             </div>
           )}

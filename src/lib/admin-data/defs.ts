@@ -9,6 +9,7 @@
  */
 import { BRAND_OPTIONS, BRANDS, MULTI_BRAND } from "../brands";
 import { CONTACT_TOPICS } from "../contact";
+import { CONTENT_COLLECTIONS, type CleanField } from "./content-defs";
 import { ADMIN_ROLES, ROLE_INFO, type Capability } from "../auth/roles";
 
 export type Values = Record<string, unknown>;
@@ -29,7 +30,7 @@ type Base = {
 
 export type Field = Base &
   (
-    | { type: "string"; max?: number; min?: number; pattern?: RegExp; patternMessage?: string; upper?: boolean; lower?: boolean; placeholder?: string; email?: boolean }
+    | { type: "string"; max?: number; min?: number; pattern?: RegExp; patternMessage?: string; upper?: boolean; lower?: boolean; placeholder?: string; email?: boolean; ui?: "color" }
     | { type: "text"; rows?: number; max?: number; code?: boolean }
     /** A key or password: saved on the server, never sent back to the browser (see maskSecrets). */
     | { type: "secret"; pattern?: RegExp; patternMessage?: string }
@@ -38,11 +39,14 @@ export type Field = Base &
     | { type: "datetime" }
     /** A calendar day, saved as "YYYY-MM-DD" (e.g. a licence expiry). */
     | { type: "date" }
-    | { type: "select"; options: Option[]; default?: string | number; radio?: boolean }
+    | { type: "select"; options: Option[]; default?: string | number; radio?: boolean; ui?: "themes" }
     | { type: "multi"; options: Option[]; default?: string[] }
     | { type: "tags"; lower?: boolean; email?: boolean }
     | { type: "image" }
-    | { type: "rows"; fields: Field[]; itemTitle: (row: Values) => string }
+    /** `rowType`: what Sanity calls one row, for content kept there. */
+    | { type: "rows"; fields: Field[]; itemTitle: (row: Values) => string; max?: number; rowType?: string }
+    /** Has its own editor in the portal admin (menus, page text) and its own check. */
+    | { type: "custom"; ui: "link" | "menu" | "sections" | "body"; empty?: unknown; clean: (raw: unknown, cleanField: CleanField) => [unknown, string?] }
     /** No value of its own: the product finder for product settings. */
     | { type: "productPicker" }
   );
@@ -62,6 +66,10 @@ export type CollectionDef = {
   /** "list": many rows. "singleton": one settings object. "keyed": one row per fixed id (brands). */
   kind: "list" | "singleton" | "keyed";
   description?: string;
+  /** Where it's kept: Postgres unless it says Sanity (public content, see content-defs.ts). */
+  store?: "sanity";
+  /** Can be saved as a draft before dealers see it (Sanity only). */
+  drafts?: boolean;
   /** Who may read and save it (src/lib/auth/roles.ts). Default: content.edit. */
   capability?: Capability;
   sections: Section[];
@@ -659,6 +667,7 @@ export const COLLECTIONS = {
   paymentSettings,
   securitySettings,
   pluginSettings,
+  ...CONTENT_COLLECTIONS,
 } satisfies Record<string, CollectionDef>;
 export type CollectionKey = keyof typeof COLLECTIONS;
 
@@ -682,6 +691,8 @@ function fieldDefault(f: Field): unknown {
     case "tags":
     case "rows":
       return [];
+    case "custom":
+      return f.empty ?? null;
     default:
       return null;
   }
@@ -774,7 +785,8 @@ function cleanField(f: Field, raw: unknown): [unknown, string?] {
     }
     case "rows": {
       if (!Array.isArray(raw)) return [[]];
-      if (raw.length > 100) return [raw.slice(0, 100), "At most 100 rows"];
+      const most = f.max ?? 100;
+      if (raw.length > most) return [raw, `At most ${most}`];
       let err: string | undefined;
       const rows = raw.map((r, i) => {
         const obj = r && typeof r === "object" ? (r as Values) : {};
@@ -787,6 +799,10 @@ function cleanField(f: Field, raw: unknown): [unknown, string?] {
         return out;
       });
       return [rows, err];
+    }
+    case "custom": {
+      const [v, e] = f.clean(raw, cleanField);
+      return [v, e ?? (f.required && (v === null || v === undefined) ? "Required" : undefined)];
     }
     case "productPicker":
       return [undefined];

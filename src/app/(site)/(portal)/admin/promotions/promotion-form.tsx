@@ -9,6 +9,7 @@ import { showToast } from "@/components/toaster";
 import { fromLocalInput, toLocalInput, type PickItem, type PromotionRecord } from "@/lib/promotion-edit";
 import { PromoCard, promoTiming } from "../../promotions/promo-card";
 import { api, dataUrl, json } from "../_ui/api";
+import { ImageField } from "../_ui/image-field";
 import { NOTHING_PICKED, nothingPicked, savedScope, ScopeSection } from "../_ui/scope-fields";
 
 type Props = { id: string | null; initial: PromotionRecord | null; items: PickItem[] };
@@ -129,7 +130,11 @@ function Editor({ id, initial, items }: Props) {
               <textarea className="input" id="summary" rows={3} maxLength={400} value={d.summary} onChange={(e) => set({ summary: e.target.value })} {...invalid("summary")} />
               <FieldError id="summary-error">{errors.summary}</FieldError>
             </div>
-            <BannerField url={d.imageUrl} onChange={(imageUrl) => set({ imageUrl })} busy={uploading} setBusy={setUploading} saveError={errors.imageUrl} />
+            <div>
+              <p className="label">Banner image <span className="font-normal text-muted">(optional)</span></p>
+              <ImageField id="imageUrl" label="Banner image" url={d.imageUrl} onChange={(imageUrl) => set({ imageUrl })} onBusy={setUploading} error={errors.imageUrl} />
+              <p className="mt-1 text-xs text-muted">Wide photos work best.</p>
+            </div>
           </section>
 
           <section className="card rounded space-y-4">
@@ -197,63 +202,5 @@ function Editor({ id, initial, items }: Props) {
         </aside>
       </div>
     </form>
-  );
-}
-
-const MAX_UPLOAD = 4 * 1024 * 1024;
-
-/** Photos straight off a phone or camera are over the upload limit: shrink those to banner size first. */
-async function fitForUpload(file: File): Promise<File> {
-  if (file.size <= MAX_UPLOAD) return file;
-  const img = await createImageBitmap(file);
-  const scale = Math.min(1, 2400 / Math.max(img.width, img.height));
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.round(img.width * scale);
-  canvas.height = Math.round(img.height * scale);
-  canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height);
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
-  return blob ? new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" }) : file;
-}
-
-function BannerField({ url, onChange, busy, setBusy, saveError }: { url: string | null; onChange: (url: string | null) => void; busy: boolean; setBusy: (b: boolean) => void; saveError?: string }) {
-  const input = useRef<HTMLInputElement>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  async function upload(file: File) {
-    setBusy(true);
-    setError(null);
-    try {
-      const body = new FormData();
-      body.set("file", await fitForUpload(file));
-      const r = await api<{ url: string }>("/api/admin/promotion-image", { method: "POST", body });
-      if (r.ok) onChange(r.data.url);
-      else setError(r.error);
-    } catch {
-      setError("That image couldn't be read. Use a JPG, PNG or WebP.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <div>
-      <p className="label">Banner image <span className="font-normal text-muted">(optional)</span></p>
-      <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className="btn-ghost" disabled={busy} onClick={() => input.current?.click()}>
-          <span className={`${busy ? "icon-[lucide--loader-circle] animate-spin" : "icon-[lucide--image-up]"} h-4 w-4`} aria-hidden="true" /> {busy ? "Uploading…" : url ? "Replace image" : "Upload image"}
-        </button>
-        {url && !busy && <button type="button" className="btn-ghost text-red-700" onClick={() => onChange(null)}>Remove</button>}
-        <span className="text-xs text-muted">Wide photos work best. JPG, PNG or WebP.</span>
-      </div>
-      <input
-        ref={input} type="file" accept="image/jpeg,image/png,image/webp" hidden aria-label="Banner image"
-        onChange={(e) => {
-          const f = e.currentTarget.files?.[0];
-          e.currentTarget.value = "";
-          if (f) void upload(f);
-        }}
-      />
-      <FieldError id="imageUrl-error">{error ?? saveError}</FieldError>
-    </div>
   );
 }

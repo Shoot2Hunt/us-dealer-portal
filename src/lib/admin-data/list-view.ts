@@ -19,6 +19,9 @@ const RUN_VIEWS: ListViewDef[] = [
   { id: "off", title: "Off", match: (v) => runStatus(v) === "off" },
 ];
 
+/** Whether dealers see it, for content that can have a draft. */
+export const liveStatus = (v: Values): "published" | "changed" | "draft" => (v.published !== true ? "draft" : v.draft === true ? "changed" : "published");
+
 export const LIST_VIEWS: Partial<Record<CollectionKey, ListViewDef[]>> = {
   promotions: RUN_VIEWS,
   discountCodes: RUN_VIEWS,
@@ -26,6 +29,11 @@ export const LIST_VIEWS: Partial<Record<CollectionKey, ListViewDef[]>> = {
     { id: "priced", title: "With a dealer price", match: (v) => typeof v.dealerPrice === "number" },
     { id: "featured", title: "Featured", match: (v) => v.featured === true },
     { id: "hidden", title: "Hidden", match: (v) => v.hidden === true },
+  ],
+  announcement: RUN_VIEWS,
+  page: [
+    { id: "published", title: "Published", match: (v) => liveStatus(v) !== "draft" },
+    { id: "drafts", title: "Drafts", match: (v) => liveStatus(v) !== "published" },
   ],
   contactMessages: [
     { id: "new", title: "New", match: (v) => (v.status ?? "new") === "new" },

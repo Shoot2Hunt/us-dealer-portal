@@ -1,10 +1,18 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useState } from "react";
 import { FieldError } from "@/components/field-error";
 import { isSecretMarker, type Field, type Values } from "@/lib/admin-data/defs";
 import { fromLocalInput, toLocalInput } from "@/lib/promotion-edit";
+import { MenuEditor, SectionsEditor } from "./header-editors";
+import { ImageField } from "./image-field";
+import { LinkPicker } from "./link-picker";
 import { LocalDate } from "./local-date";
+import { ThemeCards } from "./theme-cards";
+
+/** Only pages have a text editor, and it's big: loaded when one is opened. */
+const RichText = dynamic(() => import("./rich-text").then((m) => m.RichText), { ssr: false, loading: () => <p className="py-10 text-sm text-muted">Loading the editor…</p> });
 
 type Props<F extends Field = Field> = {
   field: F;
@@ -17,6 +25,8 @@ type Props<F extends Field = Field> = {
   categories?: string[];
   /** Keeps ids unique inside repeated rows. */
   prefix?: string;
+  /** The whole record, for a field drawn from others (the custom color theme). */
+  values?: Values;
   /** Shown under the box (the price preview). */
   after?: React.ReactNode;
 };
@@ -26,12 +36,14 @@ const strings = (v: unknown) => (Array.isArray(v) ? (v as string[]) : []);
 
 /** One field of a record or settings page, drawn from its definition in src/lib/admin-data/defs.ts. */
 export function FieldInput(props: Props) {
-  const { field, value, onChange, error, side, categories, prefix = "", after } = props;
+  const { field, value, onChange, error, side, categories, prefix = "", values = {}, after } = props;
   const id = `f-${prefix}${field.name}`;
   const describedBy = [error ? `${id}-error` : "", field.description ? `${id}-help` : ""].filter(Boolean).join(" ") || undefined;
   const aria = { "aria-invalid": Boolean(error), "aria-describedby": describedBy };
   const help = field.description && <p id={`${id}-help`} className="mt-1 text-xs text-muted">{field.description}</p>;
-  const oneBox = !["boolean", "multi", "tags", "rows", "secret"].includes(field.type) && !(field.type === "select" && field.radio);
+  // These need the full width, and have a heading over them already.
+  const wide = (field.type === "custom" && field.ui !== "link") || (field.type === "select" && field.ui === "themes");
+  const oneBox = field.type === "custom" ? field.ui === "link" : !["boolean", "multi", "tags", "rows", "secret", "image"].includes(field.type) && !(field.type === "select" && (field.radio || field.ui));
 
   if (field.readOnly) return <ReadOnly field={field} value={value} />;
 
@@ -53,11 +65,12 @@ export function FieldInput(props: Props) {
   }
 
   return (
-    <div className={side ? "sm:grid sm:grid-cols-[13rem_minmax(0,1fr)] sm:gap-6" : ""}>
-      {oneBox ? <label htmlFor={id} className={`label ${field.required ? "is-required" : ""}`}>{field.title}</label> : <span id={`${id}-label`} className={`label ${field.required ? "is-required" : ""}`}>{field.title}</span>}
-      <div className={side ? "max-w-xl" : ""}>
+    <div className={side && !wide ? "sm:grid sm:grid-cols-[13rem_minmax(0,1fr)] sm:gap-6" : ""}>
+      {oneBox ? <label htmlFor={id} className={`label ${field.required ? "is-required" : ""}`}>{field.title}</label> : <span id={`${id}-label`} className={wide ? "sr-only" : `label ${field.required ? "is-required" : ""}`}>{field.title}</span>}
+      <div className={side && !wide ? "max-w-xl" : ""}>
         {control()}
-        <FieldError id={`${id}-error`}>{error}</FieldError>
+        {/* The image field shows its own, with upload errors. */}
+        {field.type !== "image" && <FieldError id={`${id}-error`}>{error}</FieldError>}
         {help}
         {after}
       </div>
@@ -68,6 +81,7 @@ export function FieldInput(props: Props) {
     const text = typeof value === "string" ? value : "";
     switch (field.type) {
       case "string":
+        if (field.ui === "color") return <ColorInput id={id} label={field.title} value={text} onChange={onChange} aria={aria} />;
         return (
           <>
             <input id={id} className="input" value={text} maxLength={field.max} placeholder={field.placeholder} list={isCategory(field) && categories?.length ? `${id}-list` : undefined} onChange={(e) => onChange(e.target.value)} {...aria} />
@@ -75,6 +89,7 @@ export function FieldInput(props: Props) {
           </>
         );
       case "text":
+        if (field.code) return <CodeInput id={id} rows={field.rows} value={text} onChange={onChange} aria={aria} />;
         return <textarea id={id} className="input" rows={field.rows ?? 3} maxLength={field.max} value={text} onChange={(e) => onChange(e.target.value)} {...aria} />;
       case "number":
         return <NumberInput id={id} value={value} step={field.integer ? 1 : "any"} min={field.min} max={field.max} onChange={onChange} aria={aria} />;
@@ -82,7 +97,15 @@ export function FieldInput(props: Props) {
         return <input id={id} type="datetime-local" className="input max-w-64" value={toLocalInput(text || null)} onChange={(e) => onChange(fromLocalInput(e.target.value))} {...aria} />;
       case "date":
         return <input id={id} type="date" className="input max-w-64" value={text} onChange={(e) => onChange(e.target.value || null)} {...aria} />;
+      case "image":
+        return <ImageField id={id} label={field.title} url={text || null} onChange={onChange} error={error} describedBy={describedBy} />;
+      case "custom":
+        if (field.ui === "link") return <LinkPicker id={id} value={value} onChange={onChange} aria={aria} />;
+        if (field.ui === "menu") return <MenuEditor value={value} onChange={onChange} />;
+        if (field.ui === "sections") return <SectionsEditor value={value} onChange={onChange} />;
+        return <RichText value={value} onChange={onChange} labelledBy={`${id}-label`} invalid={Boolean(error)} />;
       case "select": {
+        if (field.ui === "themes") return <ThemeCards value={value} values={values} onChange={onChange} labelledBy={`${id}-label`} />;
         if (field.radio) {
           return (
             <div role="radiogroup" aria-labelledby={`${id}-label`} aria-describedby={describedBy} className="space-y-2 text-sm">
@@ -123,6 +146,34 @@ export function FieldInput(props: Props) {
         return null;
     }
   }
+}
+
+/** A #rrggbb color: the browser's picker beside the code itself. */
+function ColorInput({ id, label, value, onChange, aria }: { id: string; label: string; value: string; onChange: (v: unknown) => void; aria: object }) {
+  return (
+    <div className="flex max-w-56 items-center gap-2">
+      <input type="color" aria-label={`Pick ${label.toLowerCase()}`} className="h-9 w-11 shrink-0 cursor-pointer rounded border border-line bg-surface p-1" value={/^#[0-9a-f]{6}$/i.test(value) ? value : "#888888"} onChange={(e) => onChange(e.target.value)} />
+      <input id={id} className="input font-mono" value={value} maxLength={7} placeholder="#rrggbb" onChange={(e) => onChange(e.target.value)} {...aria} />
+    </div>
+  );
+}
+
+/** HTML or CSS. Tab indents, as in a code editor; Esc then Tab moves on, so the keyboard isn't stuck here. */
+function CodeInput({ id, rows = 12, value, onChange, aria }: { id: string; rows?: number; value: string; onChange: (v: unknown) => void; aria: object }) {
+  const [leave, setLeave] = useState(false);
+  return (
+    <textarea
+      id={id} rows={rows} spellCheck={false} wrap="off" className="input font-mono text-[13px] leading-relaxed" value={value} onChange={(e) => onChange(e.target.value)} {...aria}
+      onBlur={() => setLeave(false)}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") return setLeave(true);
+        if (e.key !== "Tab" || e.shiftKey || leave) return;
+        e.preventDefault();
+        // Typed rather than set, so the browser's undo still works.
+        document.execCommand("insertText", false, "  ");
+      }}
+    />
+  );
 }
 
 function Suggestions({ id, options }: { id: string; options?: string[] }) {
@@ -240,25 +291,36 @@ function Secret({ id, value, onChange, aria }: { id: string; value: unknown; onC
   );
 }
 
-/** A list of small groups of fields: shipping restrictions. */
+/** A list of small groups of fields: shipping restrictions, footer links. In the order shown. */
 function Rows({ field, value, onChange, categories, id }: { field: Extract<Field, { type: "rows" }>; value: unknown; onChange: (v: unknown) => void; categories?: string[]; id: string }) {
   const rows = Array.isArray(value) ? (value as Values[]) : [];
+  const swap = (i: number, j: number) => onChange(rows.map((r, k) => (k === i ? rows[j]! : k === j ? rows[i]! : r)));
   return (
     <div className="space-y-3">
       {rows.map((row, i) => (
         <div key={i} className="space-y-4 rounded border border-line p-3">
           <div className="flex items-start justify-between gap-3 text-sm">
             <strong className="min-w-0 break-words">{field.itemTitle(row)}</strong>
-            <button type="button" className="shrink-0 text-red-700 hover:underline" onClick={() => onChange(rows.filter((_, j) => j !== i))}>Remove</button>
+            <span className="flex shrink-0 items-center gap-2">
+              {rows.length > 1 && (
+                <>
+                  <button type="button" className="flex h-6 w-6 items-center justify-center rounded text-muted hover:bg-panel disabled:opacity-30" aria-label={`Move ${field.itemTitle(row)} up`} disabled={i === 0} onClick={() => swap(i, i - 1)}><span className="icon-[lucide--arrow-up] h-4 w-4" aria-hidden="true" /></button>
+                  <button type="button" className="flex h-6 w-6 items-center justify-center rounded text-muted hover:bg-panel disabled:opacity-30" aria-label={`Move ${field.itemTitle(row)} down`} disabled={i === rows.length - 1} onClick={() => swap(i, i + 1)}><span className="icon-[lucide--arrow-down] h-4 w-4" aria-hidden="true" /></button>
+                </>
+              )}
+              <button type="button" className="text-red-700 hover:underline" onClick={() => onChange(rows.filter((_, j) => j !== i))}>Remove</button>
+            </span>
           </div>
           {field.fields.map((sub) => (
             <FieldInput key={sub.name} field={sub} prefix={`${id}-${i}-`} value={row[sub.name]} categories={categories} onChange={(v) => onChange(rows.map((r, j) => (j === i ? { ...r, [sub.name]: v } : r)))} />
           ))}
         </div>
       ))}
-      <button type="button" className="btn-ghost" onClick={() => onChange([...rows, Object.fromEntries(field.fields.map((f) => [f.name, f.type === "multi" ? [] : null]))])}>
-        <span className="icon-[lucide--plus] h-4 w-4" aria-hidden="true" /> Add
-      </button>
+      {rows.length < (field.max ?? 100) && (
+        <button type="button" className="btn-ghost" onClick={() => onChange([...rows, Object.fromEntries(field.fields.map((f) => [f.name, f.type === "multi" || f.type === "tags" || f.type === "rows" ? [] : null]))])}>
+          <span className="icon-[lucide--plus] h-4 w-4" aria-hidden="true" /> Add
+        </button>
+      )}
     </div>
   );
 }

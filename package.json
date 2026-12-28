@@ -18,6 +18,7 @@
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.1",
+    "@portabletext/editor": "8.2.5",
     "@sanity/icons": "^5.4.0",
     "@sanity/image-url": "^2.2.0",
     "@sanity/ui": "^4.4.12",

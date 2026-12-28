@@ -9,6 +9,8 @@ import { can } from "@/lib/auth/roles";
 import { PORTAL_DATA_TAG } from "@/lib/portal-data";
 import { trashExpiry, type TrashResult } from "@/lib/trash-shared";
 import { cleanValues, defaultValues, getCollection, maskSecrets, valueFields, type CollectionDef, type Values } from "./defs";
+import { deleteContent, getContent, getContentSettings, listContent, saveContent } from "./content-records";
+import type { SaveMode } from "./save-mode";
 import { createUser, getUser, isUserCollection, listUsers, sendWelcome, updateUser } from "./users";
 
 /**
@@ -63,6 +65,7 @@ function changed() {
 
 export async function listRecords(def: CollectionDef): Promise<Values[]> {
   if (isUserCollection(def)) return listUsers(def);
+  if (def.store === "sanity") return listContent(def);
   const { table, order, limit } = tableOf(def);
   const q = db().select().from(table).orderBy(...order(cols(table)));
   const rows = (await (limit ? q.limit(limit) : q)) as Record<string, unknown>[];
@@ -76,6 +79,7 @@ export async function listRecords(def: CollectionDef): Promise<Values[]> {
 
 export async function getRecord(def: CollectionDef, id: string): Promise<Values | null> {
   if (isUserCollection(def)) return getUser(def, id);
+  if (def.store === "sanity") return getContent(def, id);
   const { table } = tableOf(def);
   const [row] = (await db().select().from(table).where(eq(cols(table).id!, id)).limit(1)) as Record<string, unknown>[];
   if (row) {
@@ -107,9 +111,10 @@ async function uniqueErrors(def: CollectionDef, values: Values, id: string | nul
 
 const invalid = (errors: Record<string, string>): SaveResult => ({ ok: false, status: 400, error: Object.values(errors)[0] ?? "Check the form", errors });
 
-export async function createRecord(user: User, def: CollectionDef, input: Values): Promise<SaveResult> {
+export async function createRecord(user: User, def: CollectionDef, input: Values, mode?: SaveMode): Promise<SaveResult> {
   if (def.kind !== "list" || !def.canCreate) return { ok: false, status: 400, error: `New ${def.singular.toLowerCase()}s can't be created here` };
   if (isUserCollection(def)) return createUser(user, def, input);
+  if (def.store === "sanity") return saveContent(user, def, null, input, undefined, mode);
   const { values, errors } = cleanValues(def, input);
   if (Object.keys(errors).length) return invalid(errors);
   const unique = await uniqueErrors(def, values, null);
@@ -127,8 +132,9 @@ export async function createRecord(user: User, def: CollectionDef, input: Values
  * Save changes to one record. `baseUpdatedAt` is when the admin's copy was loaded: if someone
  * else saved since, nothing is written and they're asked to reload (409).
  */
-export async function updateRecord(user: User, def: CollectionDef, id: string, input: Values, baseUpdatedAt?: string): Promise<SaveResult> {
+export async function updateRecord(user: User, def: CollectionDef, id: string, input: Values, baseUpdatedAt?: string, mode?: SaveMode): Promise<SaveResult> {
   if (isUserCollection(def)) return updateUser(user, def, id, input);
+  if (def.store === "sanity") return saveContent(user, def, id, input, baseUpdatedAt, mode);
   const existing = await getRecord(def, id);
   if (!existing) return { ok: false, status: 404, error: `This ${def.singular.toLowerCase()} no longer exists` };
   const saved = typeof existing.updatedAt === "string";
@@ -164,6 +170,7 @@ export async function runRecordAction(user: User, def: CollectionDef, id: string
  */
 export async function deleteRecord(user: User, def: CollectionDef, id: string): Promise<SaveResult> {
   if (!def.canDelete) return { ok: false, status: 400, error: `${def.title} can't be deleted` };
+  if (def.store === "sanity") return deleteContent(user, def, id);
   const existing = await getRecord(def, id);
   if (!existing) return { ok: false, status: 404, error: `This ${def.singular.toLowerCase()} no longer exists` };
   const { table } = tableOf(def);
@@ -232,6 +239,7 @@ export async function restoreTrashedRecord(user: User, item: { id: string; kind:
 
 /** Settings as Studio sees them: secret fields show only whether they're saved (maskSecrets). */
 export async function getSettingsForStudio(def: CollectionDef): Promise<Values> {
+  if (def.store === "sanity") return getContentSettings(def);
   return maskSecrets(def, await getSettingsRecord(def));
 }
 
@@ -242,7 +250,8 @@ export async function getSettingsRecord(def: CollectionDef): Promise<Values> {
   return { ...defaultValues(def), ...(row?.value ?? {}), ...(row ? { updatedAt: row.updatedAt.toISOString() } : {}) };
 }
 
-export async function saveSettingsRecord(user: User, def: CollectionDef, input: Values, baseUpdatedAt?: string): Promise<SaveResult> {
+export async function saveSettingsRecord(user: User, def: CollectionDef, input: Values, baseUpdatedAt?: string, mode?: SaveMode): Promise<SaveResult> {
+  if (def.store === "sanity") return saveContent(user, def, def.key, input, baseUpdatedAt, mode);
   const existing = await getSettingsRecord(def);
   if (typeof existing.updatedAt === "string" && baseUpdatedAt && existing.updatedAt !== baseUpdatedAt) {
     return { ok: false, status: 409, error: "Someone else saved these settings since you opened them. Reload to see their changes, then make yours again." };

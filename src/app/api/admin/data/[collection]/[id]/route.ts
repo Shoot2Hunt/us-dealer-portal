@@ -35,7 +35,7 @@ export async function PUT(req: NextRequest, { params }: Ctx) {
   if (c instanceof NextResponse) return c;
   const body = await readBody(req);
   if (!body) return badBody();
-  return guard(`admin data update ${c.def.key}`, async () => respond(await updateRecord(c.user, c.def, c.id, body.values, body.baseUpdatedAt)));
+  return guard(`admin data update ${c.def.key}`, async () => respond(await updateRecord(c.user, c.def, c.id, body.values, body.baseUpdatedAt, body.mode)));
 }
 
 export async function POST(req: NextRequest, { params }: Ctx) {

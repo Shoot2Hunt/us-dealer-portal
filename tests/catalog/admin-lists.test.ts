@@ -11,7 +11,8 @@ test("the menu only lists what a role may open", () => {
   const brand = hrefs("brand_admin");
   assert.ok(brand.includes("/admin/discount-codes"));
   assert.ok(brand.includes("/admin/messages"));
-  assert.ok(!brand.some((h) => h.startsWith("/admin/settings")), "brand admins have no settings");
+  assert.ok(brand.includes("/admin/pages"));
+  assert.deepEqual([...new Set(brand.filter((h) => h.startsWith("/admin/settings")))], ["/admin/settings/general"], "brand admins only get the general settings");
   assert.ok(hrefs("admin").includes("/admin/settings/security"));
   assert.ok(!hrefs("admin").includes("/admin/settings/errors"));
   assert.ok(hrefs("super_admin").includes("/admin/settings/errors"));

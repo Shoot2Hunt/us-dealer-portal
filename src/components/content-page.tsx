@@ -1,17 +1,16 @@
 import type { Page } from "@/sanity/content";
 import { PageContent, preparePage } from "@/components/page-content";
 
-/** A Studio page (text editor or HTML & CSS), shared by /p/<slug> and the Studio preview. */
+/** A page admins wrote (text editor or HTML & CSS), shared by /p/<slug> and the draft preview. */
 export function ContentPage({ raw, admin, supportEmail, preview = false }: { raw: Page; admin: boolean; supportEmail?: string; preview?: boolean }) {
   const page = preparePage(raw);
-  // Opens this page's document in Studio, whichever list it sits in.
-  const editHref = `/studio/intent/edit/id=${encodeURIComponent(raw.id.replace(/^drafts\./, ""))};type=page/`;
+  const editHref = `/admin/pages/${encodeURIComponent(raw.id.replace(/^drafts\./, ""))}`;
   const editButton = (
-    <a href={editHref} target="_blank" rel="noopener noreferrer" className="btn-ghost inline-flex shrink-0 items-center gap-1.5 text-sm">
+    <a href={editHref} className="btn-ghost inline-flex shrink-0 items-center gap-1.5 text-sm">
       <span className="icon-[lucide--pencil] h-4 w-4" aria-hidden="true" /> Edit page
     </a>
   );
-  // In a preview the Studio tab is already open, so no edit button.
+  // In a preview the editor is already open, so no edit button.
   const showEdit = admin && !preview;
   // HTML pages get the full width so their own layout has room; text pages stay readable-width.
   const width = page.kind === "html" ? "max-w-7xl" : "max-w-3xl";
@@ -37,12 +36,12 @@ export function ContentPage({ raw, admin, supportEmail, preview = false }: { raw
           <p className="font-display text-lg font-semibold">This page is empty</p>
           <p className="max-w-sm text-sm text-muted">
             {preview
-              ? "Add content in Studio, then reload this tab to see it."
-              : <>Dealers see a &ldquo;nothing here yet&rdquo; message until you add content. Changes show here within about 30 seconds of publishing.</>}
+              ? "Add content and save the draft, then reload this tab to see it."
+              : <>Dealers see a &ldquo;nothing here yet&rdquo; message until you add content. Changes show here as soon as they&apos;re published.</>}
           </p>
           {!preview && (
-            <a href={editHref} target="_blank" rel="noopener noreferrer" className="btn-accent mt-1 inline-flex items-center gap-1.5">
-              <span className="icon-[lucide--pencil] h-4 w-4" aria-hidden="true" /> Add content in Studio
+            <a href={editHref} className="btn-accent mt-1 inline-flex items-center gap-1.5">
+              <span className="icon-[lucide--pencil] h-4 w-4" aria-hidden="true" /> Add content
             </a>
           )}
         </div>

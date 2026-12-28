@@ -14,6 +14,7 @@ type Entry = Omit<AdminMenuLink, "badge"> & { cap: Capability; badge?: number };
 
 /** Settings pages, in order, and who may open each. /admin/settings opens the first one allowed. */
 export const SETTINGS_PAGES: { href: string; title: string; cap: Capability }[] = [
+  { href: "/admin/settings/general", title: "General", cap: "content.edit" },
   { href: "/admin/settings/payment-options", title: "Payment options", cap: "settings.manage" },
   { href: "/admin/settings/payments", title: "Payment accounts", cap: "payments.view" },
   { href: "/admin/settings/catalog", title: "Catalog", cap: "settings.manage" },
@@ -42,6 +43,7 @@ export function adminMenu(user: Role, n: AdminMenuCounts): AdminMenuItem[] {
       pages: [
         { title: "Dealer catalog", href: "/admin/products", cap: "catalog.manage", badge: n.newProducts, badgeLabel: "new to review" },
         { title: "Prices & visibility", href: "/admin/product-settings", cap: "content.edit" },
+        { title: "Brands", href: "/admin/brands", cap: "content.edit" },
         { title: "Brand rules", href: "/admin/brand-rules", cap: "content.edit" },
       ],
     },
@@ -52,6 +54,24 @@ export function adminMenu(user: Role, n: AdminMenuCounts): AdminMenuItem[] {
         { title: "Promotions", href: "/admin/promotions", cap: "content.edit" },
         { title: "Discount codes", href: "/admin/discount-codes", cap: "content.edit" },
         { title: "Email dealers", href: "/admin/email-dealers", cap: "dealers.email" },
+      ],
+    },
+    {
+      title: "Pages",
+      icon: "icon-[lucide--file-text]",
+      pages: [
+        { title: "All pages", href: "/admin/pages", cap: "content.edit" },
+        { title: "Announcements", href: "/admin/announcements", cap: "content.edit" },
+      ],
+    },
+    { title: "Media", icon: "icon-[lucide--image]", pages: [{ title: "Media", href: "/admin/media", cap: "content.edit" }] },
+    {
+      title: "Appearance",
+      icon: "icon-[lucide--paintbrush]",
+      pages: [
+        { title: "Theme", href: "/admin/appearance/theme", cap: "content.edit" },
+        { title: "Header", href: "/admin/appearance/header", cap: "content.edit" },
+        { title: "Footer", href: "/admin/appearance/footer", cap: "content.edit" },
       ],
     },
     { title: "Messages", icon: "icon-[lucide--inbox]", pages: [{ title: "Messages", href: "/admin/messages", cap: "content.edit", badge: n.newMessages, badgeLabel: "new" }] },

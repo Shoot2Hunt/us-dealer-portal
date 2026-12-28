@@ -7,11 +7,13 @@ import { useConfirm } from "@/components/confirm-dialog";
 import { showToast } from "@/components/toaster";
 import { COLLECTIONS, type CollectionDef, type CollectionKey, type Values } from "@/lib/admin-data/defs";
 import type { ListPage } from "@/lib/admin-data/list-view";
-import { runStatus } from "@/lib/admin-data/list-view";
+import { liveStatus, runStatus } from "@/lib/admin-data/list-view";
+import { BRAND_OPTIONS } from "@/lib/brands";
 import { CONTACT_TOPICS } from "@/lib/contact";
 import { usd } from "@/lib/money";
 import { TRASH_DAYS, type TrashResult } from "@/lib/trash-shared";
 import { api, dataUrl, json } from "./api";
+import { thumb } from "./image-field";
 import { Pager, rowActions, ViewLinks } from "./list-parts";
 import { LocalDate } from "./local-date";
 
@@ -27,6 +29,10 @@ const RUN = {
 } as const;
 const MESSAGE = { new: ["New", "bg-red-100 text-red-800"], in_progress: ["In progress", "bg-amber-100 text-amber-900"], resolved: ["Resolved", "bg-green-100 text-green-800"] } as const;
 const Badge = ({ of: [text, cls] }: { of: readonly [string, string] }) => <span className={`badge whitespace-nowrap ${cls}`}>{text}</span>;
+
+const PAGE = { published: ["Published", "bg-green-100 text-green-800"], changed: ["Published, with unpublished changes", "bg-amber-100 text-amber-900"], draft: ["Draft", "bg-panel text-muted"] } as const;
+/** Changes made in Studio that aren't published yet. */
+const DraftMark = ({ v }: { v: Values }) => (liveStatus(v) === "changed" ? <span className="ml-2 text-xs font-normal text-muted">Unpublished changes</span> : null);
 
 function Dates({ from, to, none }: { from: unknown; to: unknown; none: string }) {
   const a = str(from), b = str(to);
@@ -96,6 +102,44 @@ const COLUMNS: Partial<Record<CollectionKey, { name: Column; rest: Column[] }>> 
           </span>
         ),
       },
+    ],
+  },
+  announcement: {
+    name: { title: "Title", cell: (v) => <>{str(v.title) || "Untitled"}<DraftMark v={v} /></> },
+    rest: [
+      { title: "Text", cell: (v) => <span className="line-clamp-2 max-w-xl text-muted">{str(v.body)}</span>, className: narrow },
+      { title: "Dates", cell: (v) => <Dates from={v.startsAt} to={v.endsAt} none="No end date" />, className: narrow },
+      { title: "Status", cell: (v) => (v.published === false ? <Badge of={PAGE.draft} /> : <Badge of={RUN[runStatus(v)]} />) },
+    ],
+  },
+  brand: {
+    name: {
+      title: "Brand",
+      cell: (v) => (
+        <span className="flex items-center gap-3">
+          {v.logo ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={thumb(str(v.logo), 160)} alt="" className="h-10 w-16 shrink-0 rounded bg-white object-contain p-1" />
+          ) : (
+            <span className="h-10 w-2 shrink-0 rounded bg-line" style={{ background: str(v.color) || undefined }} aria-hidden="true" />
+          )}
+          <span>{str(v.name) || "Brand"}<DraftMark v={v} /></span>
+        </span>
+      ),
+    },
+    rest: [
+      { title: "Store", cell: (v) => BRAND_OPTIONS.find((b) => b.value === v.storeKey)?.title ?? str(v.storeKey), className: narrow },
+      { title: "Website", cell: (v) => str(v.website).replace(/^https?:\/\//, "") || <Muted>Store address</Muted>, className: narrow },
+      { title: "In the portal", cell: (v) => <Badge of={v.published === false ? PAGE.draft : v.active === false ? ["Hidden", "bg-panel text-muted"] : ["Shown", "bg-green-100 text-green-800"]} /> },
+    ],
+  },
+  page: {
+    name: { title: "Title", cell: (v) => str(v.title) || "Untitled" },
+    rest: [
+      { title: "Address", cell: (v) => <span className="break-all">/p/{str(v.slug)}</span>, className: narrow },
+      { title: "Linked in", cell: (v) => [v.showInNav === true ? "Header" : "", v.showInFooter === true ? "Footer" : ""].filter(Boolean).join(", ") || <Muted>—</Muted>, className: narrow },
+      { title: "Last saved", cell: (v) => (v.updatedAt ? <LocalDate iso={str(v.updatedAt)} /> : null), className: narrow },
+      { title: "Status", cell: (v) => <Badge of={PAGE[liveStatus(v)]} /> },
     ],
   },
   contactMessages: {
@@ -218,6 +262,7 @@ export function RecordList({ collection, base, list, trash }: { collection: Coll
                     {collection === "contactMessages" && <span className="block text-xs text-muted">{[str(r.company), str(r.email)].filter(Boolean).join(" · ")}</span>}
                     <div className={rowActions}>
                       <Link href={href} className="text-accent hover:underline">{collection === "contactMessages" ? "View" : "Edit"}</Link>
+                      {collection === "page" && (r.published === true ? <a href={`/p/${str(r.slug)}`} className="text-accent hover:underline">View</a> : <a href={`/preview/page/${encodeURIComponent(id)}`} className="text-accent hover:underline">Preview</a>)}
                       {quick.map((b) => <span key={b.id}><button type="button" disabled={busy} className="text-accent hover:underline" onClick={() => run([r], b.id)}>{b.title}</button></span>)}
                       {def.canDuplicate && <Link href={`${base}/new?from=${encodeURIComponent(id)}`} className="text-accent hover:underline">Copy</Link>}
                       {def.canDelete && <span><button type="button" disabled={busy} className="text-red-700 hover:underline" onClick={() => run([r], "delete")}>Trash</button></span>}
