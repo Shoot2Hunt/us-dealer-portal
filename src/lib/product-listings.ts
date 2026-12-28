@@ -26,15 +26,20 @@ export const LISTING_LABEL: Record<ListingView, string> = {
   hidden: "Not for dealers"
 };
 
-/** `category` is a WooCommerce category slug. */
-export type ProductFilters = { view: ListingView; brand: string; category: string; q: string; stock: "" | "in" | "out" };
+const STOCK_FILTERS = ["in", "backorder", "out"] as const;
+
+/**
+ * `category` is a WooCommerce category slug. `stock`: "in" and "backorder" match a product with
+ * at least one such variation (so a mixed one matches both); "out" needs them all sold out.
+ */
+export type ProductFilters = { view: ListingView; brand: string; category: string; q: string; stock: "" | (typeof STOCK_FILTERS)[number] };
 
 /** Filters from a query string or form, scoped to this admin (brand admins: their brand only). */
 export function parseProductFilters(admin: User, get: (k: string) => string | null | undefined, fallbackView: ListingView): ProductFilters {
   const s = (k: string) => (get(k) ?? "").trim();
   const view = (LISTING_VIEWS as readonly string[]).includes(s("view")) ? (s("view") as ListingView) : fallbackView;
   const brand = allBrands(admin) ? (isStoreKey(s("brand")) ? s("brand") : "") : (admin.brandSlug ?? "__none__");
-  const stock = s("stock") === "in" || s("stock") === "out" ? (s("stock") as "in" | "out") : "";
+  const stock = STOCK_FILTERS.find((k) => k === s("stock")) ?? "";
   return { view, brand, category: s("category").slice(0, 100), q: s("q").slice(0, 80), stock };
 }
 
@@ -47,6 +52,9 @@ const statusSql = sql<ListingStatus>`case
   when ${arrivedLater} then 'new'
   else 'unreviewed' end`;
 
+const anyInStock = sql<boolean>`bool_or(${inventory.stockStatus} not in ('outofstock', 'onbackorder'))`;
+const anyOnBackorder = sql<boolean>`bool_or(${inventory.stockStatus} = 'onbackorder')`;
+
 /** One row per product (variations grouped), with its listing status, before the view filter. */
 function grouped(f: Omit<ProductFilters, "view">) {
   const having: SQL[] = [];
@@ -58,7 +66,8 @@ function grouped(f: Omit<ProductFilters, "view">) {
       sql`bool_or(${or(ilike(inventory.name, like), ilike(inventory.sku, like), ilike(inventory.parentName, like), ilike(sql`array_to_string(${inventory.categories}, ' ')`, slugLike))})`,
     );
   }
-  if (f.stock === "in") having.push(sql`bool_or(${inventory.stockStatus} <> 'outofstock')`);
+  if (f.stock === "in") having.push(anyInStock);
+  if (f.stock === "backorder") having.push(anyOnBackorder);
   if (f.stock === "out") having.push(sql`bool_and(${inventory.stockStatus} = 'outofstock')`);
 
   return db()
@@ -74,7 +83,8 @@ function grouped(f: Omit<ProductFilters, "view">) {
       variants: sql<number>`count(*) filter (where ${inventory.variationId} <> 0)`.mapWith(Number).as("variants"),
       minPrice: sql<string | null>`min(${inventory.retailPrice})`.as("min_price"),
       maxPrice: sql<string | null>`max(${inventory.retailPrice})`.as("max_price"),
-      inStock: sql<boolean>`bool_or(${inventory.stockStatus} <> 'outofstock')`.as("in_stock"),
+      inStock: anyInStock.as("in_stock"),
+      onBackorder: anyOnBackorder.as("on_backorder"),
       quantity: sql<number | null>`sum(${inventory.stockQuantity}) filter (where ${inventory.manageStock})`.mapWith((v) => (v === null ? null : Number(v))).as("quantity"),
       status: statusSql.as("status"),
     })
@@ -96,7 +106,10 @@ export type ListingRow = {
   variants: number;
   minPrice: number | null;
   maxPrice: number | null;
+  /** At least one variation in stock now (not counting backorder). */
   inStock: boolean;
+  /** At least one variation on backorder. */
+  onBackorder: boolean;
   quantity: number | null;
   status: ListingStatus;
 };
@@ -147,6 +160,7 @@ export async function listProducts(f: ProductFilters, page: number, size: number
       minPrice: r.minPrice === null ? null : Number(r.minPrice),
       maxPrice: r.maxPrice === null ? null : Number(r.maxPrice),
       inStock: r.inStock,
+      onBackorder: r.onBackorder,
       quantity: r.quantity,
       status: r.status,
     })),

@@ -1,8 +1,10 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth/session";
 import { can } from "@/lib/auth/roles";
 import { getAdminDashboard } from "@/lib/admin-dashboard";
 import { Box } from "./_ui/page-head";
+import { ActivitySection, SectionLoading, StatsSection } from "./dashboard-sections";
 
 export const metadata = { title: "Dashboard · Admin" };
 
@@ -32,7 +34,7 @@ export default async function AdminHomePage() {
   return (
     <div className="space-y-5">
       <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
-      <div className="grid max-w-5xl items-start gap-5 lg:grid-cols-2">
+      <div className="grid items-start gap-5 lg:grid-cols-2">
         <Box title="Needs attention">
           {todo.length ? (
             <ul className="-my-2 divide-y divide-line text-sm">
@@ -75,6 +77,13 @@ export default async function AdminHomePage() {
           )}
         </div>
       </div>
+      {/* Heavier queries: each part appears when it's ready, without holding up the to-do list. */}
+      {can(admin, "orders.view") && (
+        <>
+          <Suspense fallback={<SectionLoading label="Loading analytics…" />}><StatsSection admin={admin} /></Suspense>
+          <Suspense fallback={<SectionLoading label="Loading orders…" />}><ActivitySection admin={admin} /></Suspense>
+        </>
+      )}
     </div>
   );
 }

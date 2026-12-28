@@ -22,11 +22,16 @@ export function PageHead({ title, addHref, addLabel = "Add new", back, children 
   );
 }
 
-/** A titled box, like WordPress's. */
-export function Box({ title, description, children, className = "" }: { title?: string; description?: string; children: React.ReactNode; className?: string }) {
+/** A titled box, like WordPress's. `more`: a link at the right of the title. */
+export function Box({ title, description, more, children, className = "" }: { title?: string; description?: string; more?: { href: string; label: string }; children: React.ReactNode; className?: string }) {
   return (
     <section className={`rounded border border-line bg-surface ${className}`}>
-      {title && <h2 className="border-b border-line px-4 py-2.5 text-sm font-semibold">{title}</h2>}
+      {title && (
+        <div className="flex items-baseline justify-between gap-3 border-b border-line px-4 py-2.5 text-sm">
+          <h2 className="font-semibold">{title}</h2>
+          {more && <Link href={more.href} className="shrink-0 text-accent hover:underline">{more.label}</Link>}
+        </div>
+      )}
       <div className="space-y-5 p-4">
         {description && <p className="text-sm text-muted">{description}</p>}
         {children}

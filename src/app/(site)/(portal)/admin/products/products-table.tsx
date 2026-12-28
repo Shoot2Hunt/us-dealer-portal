@@ -22,6 +22,7 @@ export type ProductRow = {
   minPrice: number | null;
   maxPrice: number | null;
   inStock: boolean;
+  onBackorder: boolean;
   quantity: number | null;
   /** "unreviewed": undecided and already in the catalog before picking started; no badge. */
   status: "new" | "listed" | "hidden" | "unreviewed";
@@ -174,7 +175,9 @@ export function ProductsTable({ rows, total, filters }: { rows: ProductRow[]; to
                   <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{price}</td>
                   <td className="whitespace-nowrap px-3 py-2">
                     {r.inStock ? (
-                      <span className="text-green-700">In stock{r.quantity !== null && <span className="text-muted"> · {r.quantity}</span>}</span>
+                      <span className="text-green-700">In stock{r.quantity !== null && <span className="text-muted"> · {r.quantity}</span>}{r.onBackorder && <span className="block text-xs text-amber-700">Some on backorder</span>}</span>
+                    ) : r.onBackorder ? (
+                      <span className="text-amber-700">On backorder</span>
                     ) : (
                       <span className="text-red-700">Out of stock</span>
                     )}

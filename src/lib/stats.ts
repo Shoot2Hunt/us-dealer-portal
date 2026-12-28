@@ -7,7 +7,7 @@ import { STATS_RANGES, type Stats, type StatsRange } from "./stats-shared";
 /** Traffic and sales for Admin → Analytics and Studio → Statistics. */
 
 /** Orders that count toward revenue: paid, or waiting on a check/eCheck to clear. */
-const COUNTED = ["processing", "awaiting_payment"] as const;
+export const COUNTED = ["processing", "awaiting_payment"] as const;
 const DAY = 864e5;
 
 export const statsRange = (raw: unknown): StatsRange => STATS_RANGES.find((d) => String(d) === String(raw)) ?? 30;

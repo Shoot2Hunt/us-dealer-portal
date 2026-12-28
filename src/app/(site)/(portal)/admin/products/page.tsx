@@ -108,6 +108,7 @@ export default async function AdminProductsPage({ searchParams }: PageProps<"/ad
           <select id="stock" name="stock" defaultValue={f.stock} className="input">
             <option value="">Any</option>
             <option value="in">In stock</option>
+            <option value="backorder">On backorder</option>
             <option value="out">Out of stock</option>
           </select>
         </div>
