@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
-import { z } from "zod";
+import { emailField } from "@/lib/email-address";
 import { db, users } from "@/lib/db";
 import { requireUser } from "@/lib/auth/session";
 import { addressSchema } from "@/lib/orders";
@@ -39,8 +39,8 @@ export async function saveBillingDetails(_: BillingState, form: FormData): Promi
   }
 
   const emailRaw = String(form.get("billingEmail") ?? "").trim();
-  const email = emailRaw ? z.email().max(200).safeParse(emailRaw.toLowerCase()) : null;
-  if (email && !email.success) return { error: "Billing email: enter a valid email address, e.g. ap@yourstore.com." };
+  const email = emailRaw ? emailField.safeParse(emailRaw) : null;
+  if (email && !email.success) return { error: `Billing email: ${email.error.issues[0]?.message ?? "enter a valid email address."}` };
 
   // Only methods the dealer can actually use at checkout.
   const settings = await getPaymentSettings();

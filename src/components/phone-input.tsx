@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { FieldError } from "@/components/field-error";
 import { formatPhoneAsTyped, limitPhoneInput, parsePhone, PHONE_EXAMPLE } from "@/lib/phone";
 
 type Props = {
@@ -71,11 +72,7 @@ export function PhoneInput({ id, name, defaultValue = "", value, onChange, requi
         }}
         onInvalid={() => setTouched(true)}
       />
-      {touched && error && (
-        <p id={errorId} role="alert" className="mt-1 text-xs text-red-700">
-          {error}
-        </p>
-      )}
+      <FieldError id={errorId}>{touched ? error : null}</FieldError>
     </div>
   );
 }

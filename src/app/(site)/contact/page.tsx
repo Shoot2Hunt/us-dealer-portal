@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth/session";
 import type { User } from "@/lib/db";
-import { getSiteSettings, type SiteSettings } from "@/sanity/content";
+import { getSiteSettings } from "@/sanity/content";
 import { SiteFooter } from "@/components/site-footer";
 import { BrandLogos } from "@/components/brand-logos";
 import { PortalChrome } from "@/components/portal-chrome";
@@ -23,8 +23,8 @@ export default async function ContactPage() {
     return (
       // The form keeps working during maintenance mode: it's how dealers reach you then.
       <PortalChrome user={user} keepContentInMaintenance>
-        <div className="mx-auto max-w-5xl py-4">
-          <ContactContent user={user} s={s} stamp={stamp} captchaKey={captchaKey} />
+        <div className="py-4">
+          <ContactContent user={user} stamp={stamp} captchaKey={captchaKey} />
         </div>
       </PortalChrome>
     );
@@ -45,16 +45,16 @@ export default async function ContactPage() {
       </header>
 
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-12">
-        <ContactContent user={null} s={s} stamp={stamp} captchaKey={captchaKey} />
+        <ContactContent user={null} stamp={stamp} captchaKey={captchaKey} />
       </main>
       <SiteFooter />
     </>
   );
 }
 
-function ContactContent({ user, s, stamp, captchaKey }: { user: User | null; s: SiteSettings; stamp: string; captchaKey: string | null }) {
+function ContactContent({ user, stamp, captchaKey }: { user: User | null; stamp: string; captchaKey: string | null }) {
   return (
-    <div className="grid animate-fade-up gap-10 md:grid-cols-[1fr_18rem]">
+    <div className="mx-auto max-w-2xl animate-fade-up">
       <section className="card shadow-sm">
         <h1 className="text-3xl font-bold">Contact us</h1>
         <p className="mb-6 mt-2 text-sm text-muted">Questions about becoming a dealer, pricing or an order? Send us a message.</p>
@@ -64,34 +64,6 @@ function ContactContent({ user, s, stamp, captchaKey }: { user: User | null; s: 
           prefill={user ? { name: user.name, email: user.email, company: user.company ?? undefined, phone: user.phone ?? undefined } : {}}
         />
       </section>
-
-      {(s.supportEmail || s.supportPhone) && (
-        <aside className="space-y-4 text-sm">
-          <h2 className="font-display text-xs font-semibold uppercase tracking-widest text-muted">Other ways to reach us</h2>
-          {s.supportEmail && (
-            <a href={`mailto:${s.supportEmail}`} className="card flex items-center gap-3 p-4 transition hover:-translate-y-0.5 hover:shadow-md">
-              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-accent-soft text-accent">
-                <span className="icon-[lucide--mail] h-5 w-5" aria-hidden="true" />
-              </span>
-              <span className="min-w-0">
-                <span className="block font-medium">Email</span>
-                <span className="block truncate text-muted">{s.supportEmail}</span>
-              </span>
-            </a>
-          )}
-          {s.supportPhone && (
-            <a href={`tel:${s.supportPhone.replace(/[^\d+]/g, "")}`} className="card flex items-center gap-3 p-4 transition hover:-translate-y-0.5 hover:shadow-md">
-              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-accent-soft text-accent">
-                <span className="icon-[lucide--phone] h-5 w-5" aria-hidden="true" />
-              </span>
-              <span>
-                <span className="block font-medium">Phone</span>
-                <span className="block text-muted">{s.supportPhone}</span>
-              </span>
-            </a>
-          )}
-        </aside>
-      )}
     </div>
   );
 }

@@ -5,6 +5,7 @@ import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
+import { emailField } from "@/lib/email-address";
 import { phoneField } from "@/lib/phone";
 import { safeNext } from "@/lib/auth/safe-next";
 import { expiryProblem, type LicenseKind } from "@/lib/license-dates";
@@ -167,7 +168,7 @@ const expiryField = (kind: LicenseKind) =>
 
 const requestSchema = z.object({
   name: z.string().trim().min(2, "Enter your name").max(100, "Name is too long (100 characters max)"),
-  email: z.email("Enter a valid email address").max(200).transform((s) => s.toLowerCase()),
+  email: emailField,
   company: z.string().trim().min(2, "Enter your company").max(120, "Company name is too long (120 characters max)"),
   phone: phoneField,
   brandSlug: z.string().refine(isStoreKey, "Choose a brand"),

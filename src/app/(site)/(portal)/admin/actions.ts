@@ -19,6 +19,7 @@ import { createWooOrder } from "@/lib/woo/orders";
 import { isStoreKey, storeName } from "@/lib/woo/stores";
 import { syncStore } from "@/lib/woo/sync";
 import { z } from "zod";
+import { emailField, emailProblem } from "@/lib/email-address";
 import { audit } from "@/lib/audit";
 import { approvePendingDealer, closePendingDealer } from "@/lib/dealer-accounts";
 import { dealerDeleteBlockers, deleteDealerAccount } from "@/lib/dealer-delete";
@@ -106,7 +107,7 @@ export async function approveRequest(form: FormData) {
 /** A sign-in email from a form: trimmed, lower-case and valid, or null. */
 function formEmail(v: FormDataEntryValue | null): string | null {
   const s = String(v ?? "").trim().toLowerCase();
-  return s.length <= 200 && z.email().safeParse(s).success ? s : null;
+  return emailProblem(s) ? null : s;
 }
 
 /**
@@ -431,7 +432,7 @@ export async function resetTwoFactor(form: FormData) {
 }
 
 const newAdminSchema = z.object({
-  email: z.email().max(200).transform((s) => s.toLowerCase()),
+  email: emailField,
   name: z.string().trim().min(2).max(100),
 });
 

@@ -4,6 +4,7 @@ import { checkCaptcha } from "@/lib/recaptcha";
 import { headers } from "next/headers";
 import { sign, stampAge } from "./stamp";
 import { z } from "zod";
+import { emailField } from "@/lib/email-address";
 import { phoneField } from "@/lib/phone";
 import { getCurrentUser } from "@/lib/auth/session";
 import { CONTACT_TOPICS } from "@/lib/contact";
@@ -15,7 +16,7 @@ import { and, count, eq, gt } from "drizzle-orm";
 import { contactMessages, db } from "@/lib/db";
 import { rateLimit } from "@/lib/rate-limit";
 
-export type ContactState = { ok?: boolean; error?: string } | undefined;
+export type ContactState = { ok?: boolean; error?: string; /** The field the error is about, when it's about one. */ field?: string } | undefined;
 
 /** At most this many messages per network per hour. */
 const HOURLY_LIMIT = 5;
@@ -25,7 +26,7 @@ const MAX_FORM_AGE_MS = 24 * 60 * 60 * 1000;
 
 const schema = z.object({
   name: z.string().trim().min(2, "Enter your name").max(100),
-  email: z.email("Enter a valid email address").max(200).transform((s) => s.toLowerCase()),
+  email: emailField,
   company: z.string().trim().max(120).optional(),
   phone: phoneField,
   topic: z.enum(CONTACT_TOPICS.map((t) => t.value) as [string, ...string[]]),
@@ -49,7 +50,10 @@ export async function sendContactMessage(_: ContactState, form: FormData): Promi
     topic: form.get("topic"),
     message: form.get("message"),
   });
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the form and try again." };
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    return { error: issue?.message ?? "Check the form and try again.", field: issue?.path[0]?.toString() };
+  }
   const m = parsed.data;
 
   const h = await headers();

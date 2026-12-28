@@ -2,7 +2,7 @@
 
 import { refresh } from "next/cache";
 import { eq } from "drizzle-orm";
-import { z } from "zod";
+import { emailField } from "@/lib/email-address";
 import { db, users } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth/session";
 import { reportError } from "@/lib/errors";
@@ -11,8 +11,6 @@ import { subscribeToMailchimp } from "@/lib/mailchimp";
 
 export type SubscribeState = { ok: boolean; message: string } | undefined;
 
-const emailSchema = z.string().trim().toLowerCase().email().max(254);
-
 /**
  * The footer's "Never miss a drop" box: adds the email to the Mailchimp audience
  * (src/lib/mailchimp.ts). Open to anyone, so it's rate-limited per visitor. When a signed-in
@@ -20,8 +18,8 @@ const emailSchema = z.string().trim().toLowerCase().email().max(254);
  * (Account → Notifications) are turned on too.
  */
 export async function subscribeNewsletter(_: SubscribeState, form: FormData): Promise<SubscribeState> {
-  const parsed = emailSchema.safeParse(form.get("email"));
-  if (!parsed.success) return { ok: false, message: "Enter a valid email address." };
+  const parsed = emailField.safeParse(form.get("email") ?? "");
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Enter a valid email address." };
   const email = parsed.data;
 
   const limit = await rateLimit(`newsletter:${await clientKey()}`, 5, 60);

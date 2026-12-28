@@ -4,6 +4,7 @@ import { after } from "next/server";
 import { refresh } from "next/cache";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
+import { emailProblem } from "@/lib/email-address";
 import { phoneField } from "@/lib/phone";
 import { db, orders, users, type Address } from "@/lib/db";
 import {
@@ -314,7 +315,8 @@ export async function requestEmailChange(_: AccountState, form: FormData): Promi
   const user = await requireSignedIn();
   const email = String(form.get("email") ?? "").trim().toLowerCase();
   const password = String(form.get("password") ?? "");
-  if (email.length > 200 || !z.email().safeParse(email).success) return { error: "Enter a valid email address." };
+  const problem = emailProblem(email);
+  if (problem) return { error: problem };
   if (email === user.email.toLowerCase()) return { error: "That's already your email." };
   try {
     // Guessing the password from a signed-in browser: a handful of tries, then wait.
