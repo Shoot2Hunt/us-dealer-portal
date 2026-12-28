@@ -56,6 +56,10 @@ test("page text keeps what the editor makes and refuses what it can't save", () 
   assert.equal(error, undefined);
   assert.deepEqual((body as { children: { marks: string[] }[] }[])[0]!.children[0]!.marks, ["strong", "m1"]);
   assert.ok(cleanBody([block([span("x")], { markDefs: [{ _type: "link", _key: "m1", href: "javascript:alert(1)" }] })])[1]);
+  const colored = (color: unknown) => cleanBody([block([span("Hi", ["c1"])], { markDefs: [{ _type: "textColor", _key: "c1", color }] })]);
+  assert.equal(colored("#C62828")[1], undefined);
+  assert.deepEqual((colored("#C62828")[0] as Values[])[0]!.markDefs, [{ _type: "textColor", _key: "c1", color: "#C62828" }]);
+  for (const bad of ["red", "#fff", "#c62828;background:url(x)", undefined]) assert.ok(colored(bad)[1], String(bad));
   assert.ok(cleanBody([{ _type: "image", _key: "i" }])[1]);
   assert.deepEqual((cleanBody([block([span("a")], { listItem: "bullet" })])[0] as Values[])[0]!.level, 1);
 });

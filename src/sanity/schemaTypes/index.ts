@@ -3,6 +3,7 @@ import { footerSettings, headerSettings, menuLink, themeSettings } from "./site"
 import { BRAND_OPTIONS } from "../../lib/brands";
 import { CodeInput } from "../components/code-input";
 import { PageFormInput } from "../components/page-preview";
+import { TextColorAnnotation } from "../components/text-color";
 
 export const siteSettings = defineType({
   name: "siteSettings",
@@ -74,6 +75,28 @@ export const announcement = defineType({
   ],
 });
 
+/** Page text. Listing annotations replaces Sanity's built-in link, so it's spelled out here. */
+const pageText = defineArrayMember({
+  type: "block",
+  marks: {
+    annotations: [
+      {
+        name: "link",
+        title: "Link",
+        type: "object",
+        fields: [defineField({ name: "href", title: "Link", type: "url", validation: (r) => r.uri({ scheme: ["http", "https", "tel", "mailto"], allowRelative: true }) })],
+      },
+      {
+        name: "textColor",
+        title: "Text color",
+        type: "object",
+        components: { annotation: TextColorAnnotation },
+        fields: [defineField({ name: "color", title: "Color", description: "A 6-digit hex color, e.g. #b4532a", type: "string", validation: (r) => r.required().regex(/^#[0-9a-f]{6}$/i, { name: "hex color" }) })],
+      },
+    ],
+  },
+});
+
 export const page = defineType({
   name: "page",
   title: "Page",
@@ -102,7 +125,7 @@ export const page = defineType({
     defineField({ name: "showInNav", title: "Link in the header", type: "boolean", initialValue: false }),
     defineField({ name: "showInFooter", title: "Link in the footer", type: "boolean", initialValue: false }),
     defineField({ name: "description", title: "Search/preview description", type: "string", validation: (r) => r.max(160) }),
-    defineField({ name: "body", type: "array", of: [defineArrayMember({ type: "block" })], hidden: ({ parent }) => parent?.format === "html" }),
+    defineField({ name: "body", type: "array", of: [pageText], hidden: ({ parent }) => parent?.format === "html" }),
     defineField({
       name: "showTitle",
       title: "Show the page title above the content",

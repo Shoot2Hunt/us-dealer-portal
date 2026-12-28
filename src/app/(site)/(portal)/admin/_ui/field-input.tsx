@@ -5,6 +5,7 @@ import { useState } from "react";
 import { FieldError } from "@/components/field-error";
 import { isSecretMarker, type Field, type Values } from "@/lib/admin-data/defs";
 import { fromLocalInput, toLocalInput } from "@/lib/promotion-edit";
+import { ColorInput } from "./color-input";
 import { MenuEditor, SectionsEditor } from "./header-editors";
 import { ImageField } from "./image-field";
 import { LinkPicker } from "./link-picker";
@@ -146,16 +147,6 @@ export function FieldInput(props: Props) {
         return null;
     }
   }
-}
-
-/** A #rrggbb color: the browser's picker beside the code itself. */
-function ColorInput({ id, label, value, onChange, aria }: { id: string; label: string; value: string; onChange: (v: unknown) => void; aria: object }) {
-  return (
-    <div className="flex max-w-56 items-center gap-2">
-      <input type="color" aria-label={`Pick ${label.toLowerCase()}`} className="h-9 w-11 shrink-0 cursor-pointer rounded border border-line bg-surface p-1" value={/^#[0-9a-f]{6}$/i.test(value) ? value : "#888888"} onChange={(e) => onChange(e.target.value)} />
-      <input id={id} className="input font-mono" value={value} maxLength={7} placeholder="#rrggbb" onChange={(e) => onChange(e.target.value)} {...aria} />
-    </div>
-  );
 }
 
 /** HTML or CSS. Tab indents, as in a code editor; Esc then Tab moves on, so the keyboard isn't stuck here. */

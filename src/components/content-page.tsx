@@ -12,11 +12,9 @@ export function ContentPage({ raw, admin, supportEmail, preview = false }: { raw
   );
   // In a preview the editor is already open, so no edit button.
   const showEdit = admin && !preview;
-  // HTML pages get the full width so their own layout has room; text pages stay readable-width.
-  const width = page.kind === "html" ? "max-w-7xl" : "max-w-3xl";
 
   return (
-    <article className={`mx-auto ${width} space-y-4`}>
+    <article className="space-y-4">
       {(page.showTitle || !page.filled) ? (
         <div className="flex flex-wrap items-start justify-between gap-3">
           <h1 className="text-2xl font-semibold tracking-tight">{raw.title || "Untitled page"}</h1>

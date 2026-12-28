@@ -1,5 +1,6 @@
 import { BRAND_OPTIONS } from "../brands";
 import { NAV_ICONS } from "../nav-icons";
+import { isHexColor } from "../rich-text";
 import { BODY_FONTS, CORNER_STYLES, HEADING_FONTS, THEME_PRESETS } from "../theme";
 import type { CollectionDef, Field, Values } from "./defs";
 
@@ -184,6 +185,10 @@ export function cleanBody(raw: unknown): [unknown, string?] {
     const block = obj(b);
     if (block._type !== "block" || !Array.isArray(block.children)) error ??= "This page has something in it that can't be saved here. Edit it in Studio.";
     const markDefs = (Array.isArray(block.markDefs) ? block.markDefs.map(obj) : []).map((m) => {
+      if (m._type === "textColor") {
+        if (!isHexColor(m.color)) error ??= "A text color isn't valid. Use a 6-digit hex color, e.g. #b4532a";
+        return { _key: keyOf(m), _type: "textColor", color: m.color };
+      }
       if (m._type !== "link" || !isTextLink(m.href)) error ??= "A link's address isn't valid. Start it with https://, mailto:, tel: or /";
       return { _key: keyOf(m), _type: "link", href: m.href };
     });

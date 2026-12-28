@@ -90,14 +90,6 @@ export async function ActivitySection({ admin }: { admin: User }) {
           ) : <p className="text-sm text-muted">No messages yet.</p>}
         </Box>
       )}
-      {products ? (
-        <Ranked title={`Best sellers, last ${DAYS} days`} unit="Sales" format={dollars} empty="No sales in this period."
-          rows={products.map((p) => ({ key: p.key, label: p.name, n: p.revenue, note: `${num(p.units)} sold` }))} />
-      ) : <Box title="Best sellers"><Unavailable /></Box>}
-      {dealers ? (
-        <Ranked title={`Top dealers, last ${DAYS} days`} unit="Sales" format={dollars} empty="No sales in this period."
-          rows={dealers.map((d) => ({ key: d.id, label: d.dealer, n: d.revenue, href: `/admin/orders?q=${encodeURIComponent(d.email)}`, note: `${num(d.orders)} order${d.orders === 1 ? "" : "s"}` }))} />
-      ) : <Box title="Top dealers"><Unavailable /></Box>}
     </div>
   );
 }
