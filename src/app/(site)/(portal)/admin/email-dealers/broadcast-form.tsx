@@ -1,15 +1,13 @@
 "use client";
 
-import { useActionState, useState } from "react";
-import { useFormStatus } from "react-dom";
+import { startTransition, useActionState, useRef, useState } from "react";
 import { ConfirmButton } from "@/components/confirm-button";
 import { BROADCAST_KINDS, type BroadcastKind } from "@/lib/broadcast-kinds";
-import { emailDealers } from "./actions";
+import { emailDealers, type BroadcastState } from "./actions";
 
 const KINDS = Object.entries(BROADCAST_KINDS) as [BroadcastKind, (typeof BROADCAST_KINDS)[BroadcastKind]][];
 
-function Buttons({ count, kind }: { count: number; kind: BroadcastKind }) {
-  const { pending } = useFormStatus();
+function Buttons({ count, kind, pending }: { count: number; kind: BroadcastKind; pending: boolean }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
       <button name="test" value="1" className="btn-ghost" disabled={pending}>
@@ -31,10 +29,29 @@ function Buttons({ count, kind }: { count: number; kind: BroadcastKind }) {
 }
 
 export function BroadcastForm({ counts }: { counts: Record<BroadcastKind, number> }) {
-  const [state, action] = useActionState(emailDealers, undefined);
+  const formRef = useRef<HTMLFormElement>(null);
   const [kind, setKind] = useState<BroadcastKind>("announcement");
+  const [state, dispatch, pending] = useActionState(async (prev: BroadcastState, data: FormData) => {
+    const result = await emailDealers(prev, data);
+    // Only a real send clears the form. A test or an error keeps what was written.
+    if (result?.ok && !data.get("test")) {
+      formRef.current?.reset();
+      setKind("announcement");
+    }
+    return result;
+  }, undefined);
+
+  // Not <form action>: React empties the form after every action, tests and errors included.
+  function submit(e: React.SubmitEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (pending) return;
+    // The submitter carries test=1 when "Send me a test" was pressed.
+    const data = new FormData(e.currentTarget, e.nativeEvent.submitter);
+    startTransition(() => dispatch(data));
+  }
+
   return (
-    <form action={action} className="card space-y-5 text-sm">
+    <form ref={formRef} onSubmit={submit} className="card space-y-5 text-sm">
       <fieldset className="space-y-2">
         <legend className="label">What is it?</legend>
         <div className="grid gap-2 sm:grid-cols-2">
@@ -77,7 +94,7 @@ export function BroadcastForm({ counts }: { counts: Record<BroadcastKind, number
         <div aria-live="polite">
           {state && <p className={state.ok ? "text-green-700" : "text-red-700"} role={state.ok ? "status" : "alert"}>{state.message}</p>}
         </div>
-        <Buttons count={counts[kind]} kind={kind} />
+        <Buttons count={counts[kind]} kind={kind} pending={pending} />
       </div>
     </form>
   );
