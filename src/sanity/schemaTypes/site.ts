@@ -244,8 +244,7 @@ const announcementSection = defineArrayMember({
   fieldsets: sectionFieldsets,
   fields: [
     sectionShown,
-    defineField({ name: "message", type: "string", validation: (r) => r.required().max(140) }),
-    defineField({ name: "linkLabel", title: "Link text (optional)", description: "e.g. Shop now", type: "string", validation: (r) => r.max(30) }),
+    defineField({ name: "message", type: "string", validation: (r) => r.required().max(140) }),    
     defineField({ name: "link", type: "menuLink", hidden: ({ parent }) => !(parent as { linkLabel?: string } | undefined)?.linkLabel }),
     sectionColor("accent"),
     defineField({ name: "dismissible", title: "Dealers can close it", type: "boolean", initialValue: false }),

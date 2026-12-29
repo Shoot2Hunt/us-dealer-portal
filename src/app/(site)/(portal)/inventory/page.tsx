@@ -13,8 +13,9 @@ import { SavedListsProvider } from "@/components/saved-lists";
 import { WatchProvider } from "@/components/watch-button";
 import { watchedKeys } from "@/lib/stock-alerts";
 
-export default async function InventoryPage() {
-  const user = await requireUser();
+export default async function InventoryPage({ searchParams }: PageProps<"/inventory">) {
+  const [user, sp] = await Promise.all([requireUser(), searchParams]);
+  const query = new URLSearchParams(Object.entries(sp).flatMap(([k, v]) => (typeof v === "string" ? [[k, v]] : []))).toString();
   const [items, s, tier, promos, saved, watched, site] = await Promise.all([
     getCatalog(user),
     getSiteSettings(),
@@ -55,7 +56,7 @@ export default async function InventoryPage() {
       {tier && <TierProgress status={tier} />}
       <SavedListsProvider initial={saved}>
         <WatchProvider initial={watched}>
-          <InventoryTable initial={{ items, at: new Date().toISOString() }} savedView={savedView} hideBackorder={site.hideBackorder} />
+          <InventoryTable initial={{ items, at: new Date().toISOString() }} query={query} savedView={savedView} hideBackorder={site.hideBackorder} />
         </WatchProvider>
       </SavedListsProvider>
     </div>

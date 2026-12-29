@@ -631,6 +631,8 @@ export const contactMessages = pgTable(
   "contact_messages",
   {
     id: text("id").primaryKey(),
+    /** What staff call it: #1001 and up. An existing database gets it from scripts/number-messages.ts. */
+    number: integer("number").notNull().generatedByDefaultAsIdentity({ startWith: 1001 }),
     status: text("status").notNull().default("new"),
     internalNotes: text("internal_notes"),
     submittedAt: timestamp("submitted_at", { withTimezone: true }).notNull().defaultNow(),

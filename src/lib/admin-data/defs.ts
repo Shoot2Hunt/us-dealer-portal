@@ -30,7 +30,7 @@ type Base = {
 
 export type Field = Base &
   (
-    | { type: "string"; max?: number; min?: number; pattern?: RegExp; patternMessage?: string; upper?: boolean; lower?: boolean; placeholder?: string; email?: boolean; ui?: "color" }
+    | { type: "string"; max?: number; min?: number; pattern?: RegExp; patternMessage?: string; upper?: boolean; lower?: boolean; placeholder?: string; email?: boolean; /** "href": the link picker, kept as an address. */ ui?: "color" | "href" }
     | { type: "text"; rows?: number; max?: number; code?: boolean }
     /** A key or password: saved on the server, never sent back to the browser (see maskSecrets). */
     | { type: "secret"; pattern?: RegExp; patternMessage?: string }
@@ -326,7 +326,7 @@ export const contactMessages: CollectionDef = {
     {
       fields: [
         { name: "status", title: "Status", type: "select", radio: true, options: CONTACT_STATUSES, default: "new", required: true },
-        { name: "internalNotes", title: "Internal notes", description: "Only admins see these.", type: "text", rows: 3, max: 5000 },
+        { name: "internalNotes", title: "Notes", type: "text", rows: 3, max: 5000 },
       ],
     },
     {
@@ -348,7 +348,7 @@ export const contactMessages: CollectionDef = {
     title: `${v.status === "new" ? "● " : ""}${String(v.name ?? v.email ?? "Unknown")}`,
     subtitle: [CONTACT_TOPICS.find((t) => t.value === v.topic)?.title, typeof v.submittedAt === "string" ? new Date(v.submittedAt).toLocaleString() : null].filter(Boolean).join(" · "),
   }),
-  search: ["name", "email", "company", "message"],
+  search: ["number", "name", "email", "company", "message"],
   filters: {
     new: (v) => (v.status ?? "new") === "new",
     in_progress: (v) => v.status === "in_progress",

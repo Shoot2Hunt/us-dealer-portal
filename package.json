@@ -11,6 +11,7 @@
     "db:push": "drizzle-kit push",
     "db:generate": "drizzle-kit generate",
     "create-admin": "tsx scripts/create-admin.ts",
+    "number-messages": "tsx scripts/number-messages.ts",
     "move-private-data": "tsx scripts/move-private-data.ts",
     "test:security": "node --conditions=react-server --import tsx --test \"tests/security/*.test.ts\"",
     "test": "node --conditions=react-server --import tsx --test \"tests/**/*.test.ts\"",

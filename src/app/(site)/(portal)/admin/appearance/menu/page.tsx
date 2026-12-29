@@ -2,6 +2,7 @@ import { requireCapability } from "@/lib/auth/session";
 import { footerSettings, headerSettings } from "@/lib/admin-data/content-defs";
 import { linkablePages } from "@/lib/admin-data/content-records";
 import { getSettingsForStudio } from "@/lib/admin-data/server";
+import { listCategories } from "@/lib/product-listings";
 import { PageHead } from "../../_ui/page-head";
 import { RecordForm } from "../../_ui/record-form";
 
@@ -16,6 +17,8 @@ const TABS = [
 export default async function MenuPage({ searchParams }: PageProps<"/admin/appearance/menu">) {
   const [, sp] = await Promise.all([requireCapability("content.edit"), searchParams]);
   const footer = sp.tab === "footer";
+  const def = footer ? footerSettings : headerSettings;
+  const [initial, pages, categories] = await Promise.all([getSettingsForStudio(def), linkablePages(), listCategories("")]);
   return (
     <div className="space-y-5">
       <PageHead title="Menu">{footer ? "The links and text at the bottom of every page." : "The menu at the top of every page, and the bars above and below it."}</PageHead>
@@ -28,16 +31,7 @@ export default async function MenuPage({ searchParams }: PageProps<"/admin/appea
           );
         })}
       </nav>
-      {footer ? (
-        <RecordForm key="footer" collection="footerSettings" initial={await getSettingsForStudio(footerSettings)} />
-      ) : (
-        <HeaderForm key="header" />
-      )}
+      <RecordForm key={def.key} collection={footer ? "footerSettings" : "headerSettings"} initial={initial} pages={pages} categories={categories} />
     </div>
   );
-}
-
-async function HeaderForm() {
-  const [initial, pages] = await Promise.all([getSettingsForStudio(headerSettings), linkablePages()]);
-  return <RecordForm collection="headerSettings" initial={initial} pages={pages} />;
 }

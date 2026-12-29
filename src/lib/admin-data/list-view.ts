@@ -69,7 +69,8 @@ export function paginate<T>(rows: T[], page: number, size: number) {
 export function listPage(def: CollectionDef, records: Values[], query: ListQuery, size = 20): ListPage<Values> {
   const views = LIST_VIEWS[def.key as CollectionKey] ?? [];
   const view = views.find((v) => v.id === query.view);
-  const terms = query.q.toLowerCase().split(/\s+/).filter(Boolean);
+  // "#1001" finds message 1001.
+  const terms = query.q.toLowerCase().split(/\s+/).filter(Boolean).map((t) => t.replace(/^#(?=\d+$)/, ""));
   const found = records.filter((r) => {
     if (view && !view.match(r)) return false;
     const hay = (def.search ?? []).map((k) => String(r[k] ?? "")).join(" ").toLowerCase();

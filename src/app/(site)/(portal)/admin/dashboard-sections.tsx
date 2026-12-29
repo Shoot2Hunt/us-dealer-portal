@@ -77,7 +77,7 @@ export async function ActivitySection({ admin }: { admin: User }) {
               {messages.map((m) => (
                 <li key={m.id} className="py-2">
                   <div className="flex items-baseline justify-between gap-3">
-                    <Link href={`/admin/messages/${m.id}`} className="min-w-0 truncate font-medium text-accent hover:underline">{m.name}{m.company && ` · ${m.company}`}</Link>
+                    <Link href={`/admin/messages/${m.id}`} className="min-w-0 truncate font-medium text-accent hover:underline"><span className="font-normal text-muted">#{m.number}</span> {m.name}{m.company && ` · ${m.company}`}</Link>
                     <span className="flex shrink-0 items-center gap-2 text-xs text-muted">
                       {m.status === "new" && <span className="badge bg-sky-50 text-sky-800">New</span>}
                       {shortDate(m.submittedAt)}

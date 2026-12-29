@@ -27,17 +27,26 @@ function rememberView(view: ViewMode) {
 const CATEGORY_PREVIEW = 8;
 
 /** Polls every 10 seconds, so stock changes from any of the four stores show up live. */
-export function InventoryTable({ initial, savedView, hideBackorder = false }: { initial: Data; savedView: ViewMode; hideBackorder?: boolean }) {
+export function InventoryTable({ initial, query, savedView, hideBackorder = false }: { initial: Data; /** The address's filters, as the server saw them. */ query: string; savedView: ViewMode; hideBackorder?: boolean }) {
   const { data } = useSWR<Data>("/api/inventory", fetcher, { fallbackData: initial, refreshInterval: 10_000 });
   const items = useMemo(() => data?.items ?? [], [data]);
 
   const searchParams = useSearchParams();
-  const [filters, setFilters] = useState<Filters>(() => {
-    const params = new URLSearchParams(searchParams.toString());
+  const fromQuery = (q: string): Filters => {
+    const params = new URLSearchParams(q);
     // No view in the link: use the dealer's last choice.
     if (!params.has("view") && savedView === "grid") params.set("view", "grid");
     return filtersFromParams(params);
-  });
+  };
+  const [filters, setFilters] = useState<Filters>(() => fromQuery(searchParams.toString()));
+  // A menu link to another category, clicked while already here: the table stays, so follow the
+  // link. The page only comes back from the server on a link or a refresh, never on a filter change.
+  const [seen, setSeen] = useState(initial);
+  if (initial !== seen) {
+    setSeen(initial);
+    const next = fromQuery(query);
+    if (filtersToQuery(next) !== filtersToQuery(filters)) setFilters(next);
+  }
   const [showFilters, setShowFilters] = useState(false);
   const topRef = useRef<HTMLDivElement>(null);
 

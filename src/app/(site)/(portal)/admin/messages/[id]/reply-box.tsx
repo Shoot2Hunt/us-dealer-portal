@@ -98,9 +98,6 @@ export function ReplyBox({ id, to, subject: firstSubject, answersTo, replies }: 
         <button type="button" className="btn-accent" disabled={busy} onClick={send}>
           <span className="icon-[lucide--send] h-4 w-4" aria-hidden="true" /> {busy ? "Sending…" : "Send reply"}
         </button>
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" className="h-4 w-4 accent-accent" checked={resolve} disabled={busy} onChange={(e) => setResolve(e.target.checked)} /> Mark as resolved
-        </label>
       </div>
     </Box>
   );

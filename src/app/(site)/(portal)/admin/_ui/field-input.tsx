@@ -8,7 +8,7 @@ import { fromLocalInput, toLocalInput } from "@/lib/promotion-edit";
 import { ColorInput } from "./color-input";
 import { MenuEditor, SectionsEditor } from "./header-editors";
 import { ImageField } from "./image-field";
-import { LinkPicker } from "./link-picker";
+import { HrefPicker, LinkPicker } from "./link-picker";
 import { LocalDate } from "./local-date";
 import { ThemeCards } from "./theme-cards";
 
@@ -83,6 +83,7 @@ export function FieldInput(props: Props) {
     switch (field.type) {
       case "string":
         if (field.ui === "color") return <ColorInput id={id} label={field.title} value={text} onChange={onChange} aria={aria} />;
+        if (field.ui === "href") return <HrefPicker id={id} value={value} onChange={onChange} aria={aria} />;
         return (
           <>
             <input id={id} className="input" value={text} maxLength={field.max} placeholder={field.placeholder} list={isCategory(field) && categories?.length ? `${id}-list` : undefined} onChange={(e) => onChange(e.target.value)} {...aria} />

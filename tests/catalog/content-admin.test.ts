@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { assetIdFromUrl, cleanBody, cleanLink, headerSettings, page, slugify, urlFromAssetId } from "@/lib/admin-data/content-defs";
+import { assetIdFromUrl, categoryHref, categoryOf, cleanBody, cleanLink, headerSettings, hrefToLink, linkToHref, page, slugify, urlFromAssetId } from "@/lib/admin-data/content-defs";
 import { cleanValues, COLLECTIONS, defaultValues, type CollectionDef, type Values } from "@/lib/admin-data/defs";
 import { blockSize, moveBlock, stepBlock } from "@/lib/menu-order";
 
@@ -62,6 +62,20 @@ test("page text keeps what the editor makes and refuses what it can't save", () 
   for (const bad of ["red", "#fff", "#c62828;background:url(x)", undefined]) assert.ok(colored(bad)[1], String(bad));
   assert.ok(cleanBody([{ _type: "image", _key: "i" }])[1]);
   assert.deepEqual((cleanBody([block([span("a")], { listItem: "bullet" })])[0] as Values[])[0]!.level, 1);
+});
+
+test("links to categories, pages and custom addresses survive the picker", () => {
+  const pages = [{ id: "p1", title: "FAQ", slug: "faq" }];
+  assert.equal(categoryOf(categoryHref("ammo & more")), "ammo & more");
+  for (const other of ["/inventory", "/inventory?cat=a,b", "/inventory?cat=a&sale=1", "/inventory?cat=%E0%A4%A", null]) assert.equal(categoryOf(other), null, String(other));
+  // The header keeps a category as an address, which the portal already accepts.
+  assert.deepEqual(cleanLink({ kind: "url", url: categoryHref("ammo") }), [{ _type: "menuLink", kind: "url", url: "/inventory?cat=ammo" }]);
+  for (const [href, kind] of [["/orders", "portal"], ["/p/faq", "page"], ["/p/gone", "url"], ["/inventory?cat=ammo", "url"], ["mailto:a@example.com", "url"]] as const) {
+    const link = hrefToLink(href, pages);
+    assert.equal(link?.kind, kind);
+    assert.equal(linkToHref(link, pages), href);
+  }
+  assert.equal(linkToHref(hrefToLink("", pages), pages), "");
 });
 
 test("page addresses", () => {

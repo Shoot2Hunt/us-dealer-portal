@@ -60,7 +60,7 @@ export async function getDashboardActivity(admin: User, days: number) {
 
   const recentMessages = () =>
     d
-      .select({ id: contactMessages.id, name: contactMessages.name, company: contactMessages.company, message: contactMessages.message, status: contactMessages.status, submittedAt: contactMessages.submittedAt })
+      .select({ id: contactMessages.id, number: contactMessages.number, name: contactMessages.name, company: contactMessages.company, message: contactMessages.message, status: contactMessages.status, submittedAt: contactMessages.submittedAt })
       .from(contactMessages)
       .orderBy(desc(contactMessages.submittedAt))
       .limit(5);

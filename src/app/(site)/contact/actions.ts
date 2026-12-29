@@ -65,7 +65,7 @@ export async function sendContactMessage(_: ContactState, form: FormData): Promi
   const [user, settings] = await Promise.all([getCurrentUser(), getSiteSettings()]);
 
   // Saved in Postgres (Studio → Inbox), never in Sanity: the Sanity dataset is public.
-  let savedId: string | null = null;
+  let saved: { id: string; number: number } | null = null;
   try {
     const since = new Date(Date.now() - 60 * 60 * 1000);
     const [recent] = await db()
@@ -73,9 +73,8 @@ export async function sendContactMessage(_: ContactState, form: FormData): Promi
       .from(contactMessages)
       .where(and(eq(contactMessages.ipHash, ipHash), gt(contactMessages.submittedAt, since)));
     if ((recent?.n ?? 0) >= HOURLY_LIMIT) return { error: "You've sent several messages recently. Please wait a while, or email us directly." };
-    const id = randomUUID();
-    await db().insert(contactMessages).values({
-      id,
+    const [row] = await db().insert(contactMessages).values({
+      id: randomUUID(),
       status: "new",
       name: m.name,
       email: m.email,
@@ -86,8 +85,8 @@ export async function sendContactMessage(_: ContactState, form: FormData): Promi
       isDealer: Boolean(user),
       page: "/contact",
       ipHash,
-    });
-    savedId = id;
+    }).returning({ id: contactMessages.id, number: contactMessages.number });
+    saved = row ?? null;
   } catch (err) {
     reportError("contact form save", err);
   }
@@ -103,7 +102,7 @@ export async function sendContactMessage(_: ContactState, form: FormData): Promi
       replyTo: m.email,
       // Shows as "Jane Smith via Dealer Portal"; Reply goes to their address (replyTo).
       fromName: m.company ? `${m.name} (${m.company})` : m.name,
-      subject: `Contact form: ${topic} from ${m.name}`,
+      subject: `Contact form${saved ? ` #${saved.number}` : ""}: ${topic} from ${m.name}`,
       text: [
         `${m.name} <${m.email}>${m.company ? ` · ${m.company}` : ""}${m.phone ? ` · ${m.phone}` : ""}`,
         user ? `Signed-in ${user.role === "dealer" ? "dealer" : "admin"} account.` : "Not signed in.",
@@ -111,7 +110,7 @@ export async function sendContactMessage(_: ContactState, form: FormData): Promi
         "",
         m.message,
         "",
-        savedId ? `Manage it in the portal: ${appUrl(`/admin/messages/${savedId}`)}` : "",
+        saved ? `Manage it in the portal: ${appUrl(`/admin/messages/${saved.id}`)}` : "",
       ].join("\n"),
     }).catch((err) => {
       reportError("contact form email", err);
@@ -120,7 +119,7 @@ export async function sendContactMessage(_: ContactState, form: FormData): Promi
     emailed = result.ok;
   }
 
-  if (!savedId && !emailed) {
+  if (!saved && !emailed) {
     reportError("contact form", "Message could not be saved or emailed: check DATABASE_URL and the email provider");
     return { error: `We couldn't send your message right now.${settings.supportEmail ? ` Please email ${settings.supportEmail} instead.` : " Please try again later."}` };
   }

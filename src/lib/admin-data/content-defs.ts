@@ -37,7 +37,34 @@ export const LINK_PAGES = [
 ];
 
 /** One of the admin's own pages, for the link picker. */
-export type LinkPage = { id: string; title: string };
+export type LinkPage = { id: string; title: string; slug: string };
+
+/** A product category is linked as the inventory page filtered to it, kept as a plain address. */
+export const categoryHref = (slug: string) => `/inventory?cat=${encodeURIComponent(slug)}`;
+export function categoryOf(href: unknown): string | null {
+  const m = typeof href === "string" ? href.match(/^\/inventory\?cat=([^&,#]+)$/) : null;
+  try {
+    return m ? decodeURIComponent(m[1]!) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Footer links are kept as addresses: these turn one into what the link picker works with, and back. */
+export function hrefToLink(href: unknown, pages: LinkPage[]): Values | null {
+  if (typeof href !== "string" || !href) return null;
+  if (LINK_PAGES.some((p) => p.value === href)) return { kind: "portal", path: href };
+  const page = pages.find((p) => `/p/${p.slug}` === href);
+  return page ? { kind: "page", page: { _type: "reference", _ref: page.id } } : { kind: "url", url: href };
+}
+export function linkToHref(link: Values | null, pages: LinkPage[]): string {
+  if (link?.kind === "url") return String(link.url ?? "");
+  if (link?.kind === "page") {
+    const page = pages.find((p) => p.id === obj(link.page)._ref);
+    return page ? `/p/${page.slug}` : "";
+  }
+  return String(link?.path ?? "");
+}
 
 /** A link picker's value (Sanity's menuLink). Null when nothing is picked. */
 export function cleanLink(raw: unknown): [Values | null, string?] {
@@ -114,8 +141,7 @@ export const SECTION_TYPES: Record<string, { title: string; icon: string; name: 
     name: (v) => String(v.message ?? ""),
     fields: [
       shown,
-      { name: "message", title: "Message", type: "string", required: true, max: 140 },
-      { name: "linkLabel", title: "Link text", description: "Optional, e.g. Shop now.", type: "string", max: 30 },
+      { name: "message", title: "Message", type: "string", required: true, max: 140 },      
       linkField("Link", { hidden: (v) => !v.linkLabel }),
       color("accent"), position("above"),
       { name: "dismissible", title: "Dealers can close it", type: "boolean" },
@@ -388,7 +414,7 @@ const themeSettings = settings({
 
 const plainLink: Field[] = [
   { name: "label", title: "Label", type: "string", required: true, max: 40 },
-  { name: "href", title: "Link", description: "/inventory, /p/shipping or a full https:// address.", type: "string", required: true, max: 2000, pattern: LINK, patternMessage: "Start with /, https://, mailto: or tel:" },
+  { name: "href", title: "Link", type: "string", ui: "href", required: true, max: 2000, pattern: LINK, patternMessage: "Start with /, https://, mailto: or tel:" },
 ];
 const linkTitle = (r: Values) => `${text(r.label) || "New link"}${r.href ? ` → ${text(r.href)}` : ""}`;
 

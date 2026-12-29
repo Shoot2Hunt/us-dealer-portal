@@ -28,6 +28,7 @@ type Props = {
   base?: string;
   /** Products, for picking what a discount code covers. */
   items?: PickItem[];
+  /** Product categories, for suggestions and for menus and buttons to link to. */
   categories?: string[];
   /** Published pages, for menus and buttons to link to. */
   pages?: LinkPage[];
@@ -43,6 +44,7 @@ export function RecordForm(props: Props) {
 }
 
 const NO_PAGES: LinkPage[] = [];
+const NO_CATEGORIES: string[] = [];
 const SCOPE = ["brands", "categories", "skus"];
 const isScope = (s: Section) => s.fields.every((f) => SCOPE.includes(f.name));
 const list = (v: unknown) => (Array.isArray(v) ? (v as string[]) : []);
@@ -62,7 +64,7 @@ function Editor({ collection, id, initial, base, items = [], categories, pages =
   const [uploads, setUploads] = useState(0);
   // Goes up when a draft is thrown away, so editors that keep their own copy start over.
   const [reset, setReset] = useState(0);
-  const context = useMemo(() => ({ pages, uploading: (by: 1 | -1) => setUploads((n) => n + by) }), [pages]);
+  const context = useMemo(() => ({ pages, categories: categories ?? NO_CATEGORIES, uploading: (by: 1 | -1) => setUploads((n) => n + by) }), [pages, categories]);
   const leaving = useRef(false);
   const linked = useLinkedProduct(collection === "productSettings" ? v : {});
   const dirty = JSON.stringify(v) !== JSON.stringify(start);

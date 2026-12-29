@@ -140,7 +140,7 @@ export async function getContentSettings(def: CollectionDef): Promise<Values> {
 }
 
 /** Published pages, for the link picker. */
-export const linkablePages = () => read<LinkPage[]>(`*[_type == "page" && !(_id in path("drafts.**")) && defined(slug.current)] | order(title asc){"id": _id, "title": coalesce(title, slug.current)}`, {});
+export const linkablePages = () => read<LinkPage[]>(`*[_type == "page" && !(_id in path("drafts.**")) && defined(slug.current)] | order(title asc){"id": _id, "title": coalesce(title, slug.current), "slug": slug.current}`, {});
 
 // ---------------------------------------------------------------- Writes
 

@@ -76,3 +76,11 @@ test("a blog post dated later is scheduled once it's published, and a draft unti
   assert.deepEqual(ids("scheduled"), ["later"]);
   assert.deepEqual(ids("drafts"), ["draft", "edited"]);
 });
+
+test("messages are found by their number, with or without the #", () => {
+  const rows = [{ id: "a", number: 1001, name: "Pat" }, { id: "b", number: 1002, name: "Sam" }];
+  const found = (q: string) => listPage(contactMessages, rows, { view: "", q, page: 1 }).rows.map((r) => r.id);
+  assert.deepEqual(found("#1002"), ["b"]);
+  assert.deepEqual(found("1001"), ["a"]);
+  assert.deepEqual(found("#1003"), []);
+});

@@ -167,7 +167,7 @@ const COLUMNS: Partial<Record<CollectionKey, { name: Column; rest: Column[] }>> 
     ],
   },
   contactMessages: {
-    name: { title: "From", cell: (v) => str(v.name) || str(v.email) || "Unknown" },
+    name: { title: "From", cell: (v) => <>{typeof v.number === "number" && <span className="mr-1.5 font-normal text-muted">#{v.number}</span>}{str(v.name) || str(v.email) || "Unknown"}</> },
     rest: [
       {
         title: "Message",
