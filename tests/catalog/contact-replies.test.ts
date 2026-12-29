@@ -53,6 +53,7 @@ test("a reply goes to the address on the message, whatever the request says", as
   const m = mails[0]!;
   assert.equal(m.to, "pat@example.com");
   assert.equal(m.replyTo, BRANDING.contactReplyTo || "help@example.com");
+  assert.equal(m.replyToName, `${BRANDING.brandName} Support`);
   assert.equal(m.kind, "contact.reply");
   assert.deepEqual(m.reply, { messageId: "m1", text: good.message, by: "Sam" });
 });

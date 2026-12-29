@@ -240,7 +240,7 @@ export const emailLog = pgTable("email_log", {
    * Stored so a failed email can be re-sent as-is. Null for emails that contain
    * a password link: those are re-sent by issuing a fresh link instead.
    */
-  body: jsonb("body").$type<{ text: string; html?: string; replyTo?: string; fromName?: string; reply?: LoggedReply }>(),
+  body: jsonb("body").$type<{ text: string; html?: string; replyTo?: string; replyToName?: string; fromName?: string; reply?: LoggedReply }>(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

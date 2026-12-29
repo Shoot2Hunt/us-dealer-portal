@@ -46,7 +46,7 @@ export async function replyToMessage(user: User, id: string, input: Record<strin
   if (!limit.ok) return { ok: false, status: 429, error: `That's a lot of replies at once. Wait ${limit.retryMinutes} minute${limit.retryMinutes === 1 ? "" : "s"}, then try again.` };
 
   const mail = await contactReply({ subject: value.subject, message: value.message, original: String(record.message ?? "") });
-  const sent = await sendEmail({ ...mail, replyTo: replyAddress(id) ?? (BRANDING.contactReplyTo || mail.replyTo), to: record.email, kind: KIND, reply: { messageId: id, text: value.message, by: user.name || user.email } });
+  const sent = await sendEmail({ ...mail, replyTo: replyAddress(id) ?? (BRANDING.contactReplyTo || mail.replyTo), replyToName: `${BRANDING.brandName} Support`, to: record.email, kind: KIND, reply: { messageId: id, text: value.message, by: user.name || user.email } });
   await audit(user, "message.reply", `${def.key}:${id}`, { subject: value.subject, sent: sent.ok });
   if (!sent.ok) return { ok: false, status: 502, error: "The email couldn't be sent, so they haven't received it. Try again in a moment." };
   if (!emailProvider()) return { ok: true, message: "Not sent: this copy of the portal has no email provider set up." };

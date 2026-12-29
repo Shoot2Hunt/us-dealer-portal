@@ -12,6 +12,8 @@ export type EmailMessage = {
   html?: string;
   /** Where replies go (usually the support address from Sanity). */
   replyTo?: string;
+  /** The name mail apps show for replyTo in place of the bare address. */
+  replyToName?: string;
   /**
    * Who the email is on behalf of, shown as the sender's name: "Jane Smith via Dealer Portal".
    * Only the name changes; the address stays EMAIL_FROM's, because sending as someone else's
@@ -36,15 +38,23 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 type Delivery = { status: "sent" | "failed" | "logged"; attempts: number; providerId?: string; error?: string };
 
-type OutgoingMessage = Pick<EmailMessage, "subject" | "text" | "html" | "replyTo" | "fromName">;
+type OutgoingMessage = Pick<EmailMessage, "subject" | "text" | "html" | "replyTo" | "replyToName" | "fromName">;
 
 /**
- * The From header: EMAIL_FROM as-is, or with `fromName` as the display name. The name is
- * reduced to plain text (no quotes, angle brackets, @ or line breaks) so it can't add a
- * header or pass itself off as a different address.
+ * A display name reduced to plain text (no quotes, angle brackets, @ or line breaks) so it
+ * can't add a header or pass itself off as a different address.
  */
+const displayName = (name?: string) => name?.replace(/[\r\n\t"<>@\\]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 60);
+
+/** The Reply-To header: the address, with its name when it has one. */
+function replyToHeader(msg: Pick<EmailMessage, "replyTo" | "replyToName">): string | undefined {
+  const name = displayName(msg.replyToName);
+  return msg.replyTo && name ? `"${name}" <${msg.replyTo}>` : msg.replyTo || undefined;
+}
+
+/** The From header: EMAIL_FROM as-is, or with `fromName` as the display name. */
 function fromHeader(defaultFrom: string, fromName?: string): string {
-  const name = fromName?.replace(/[\r\n\t"<>@\\]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 60);
+  const name = displayName(fromName);
   if (!name) return defaultFrom;
   const m = defaultFrom.match(/^\s*(.*?)\s*<([^>]+)>\s*$/);
   const address = m ? m[2]! : defaultFrom.trim();
@@ -68,7 +78,8 @@ export function emailProvider(): { name: "mailgun" | "resend"; request: (to: str
         const body = new URLSearchParams({ from: fromHeader(from, msg.fromName), subject: msg.subject, text: msg.text });
         for (const addr of to) body.append("to", addr);
         if (msg.html) body.set("html", msg.html);
-        if (msg.replyTo) body.set("h:Reply-To", msg.replyTo);
+        const replyTo = replyToHeader(msg);
+        if (replyTo) body.set("h:Reply-To", replyTo);
         return new Request(`https://${host}/v3/${encodeURIComponent(mgDomain)}/messages`, {
           method: "POST",
           headers: { Authorization: `Basic ${Buffer.from(`api:${mgKey}`).toString("base64")}` },
@@ -91,7 +102,7 @@ export function emailProvider(): { name: "mailgun" | "resend"; request: (to: str
             subject: msg.subject,
             text: msg.text,
             html: msg.html,
-            reply_to: msg.replyTo || undefined,
+            reply_to: replyToHeader(msg),
           }),
         }),
     };
@@ -163,7 +174,7 @@ export async function sendEmail(input: EmailMessage): Promise<EmailResult> {
       attempts: result.attempts,
       providerId: result.providerId,
       error: result.error,
-      body: msg.sensitive ? null : { text: msg.text, html: msg.html, replyTo: msg.replyTo, fromName: msg.fromName, reply: msg.reply },
+      body: msg.sensitive ? null : { text: msg.text, html: msg.html, replyTo: msg.replyTo, replyToName: msg.replyToName, fromName: msg.fromName, reply: msg.reply },
     });
   } catch (err) {
     // Logging must never be the reason an email "fails".

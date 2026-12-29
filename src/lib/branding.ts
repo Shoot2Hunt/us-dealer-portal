@@ -17,9 +17,9 @@ export const BRANDING = {
   /**
    * Answers to emails sent from Admin → Messages come back into the portal, and this address is
    * told about each one. Until MAILGUN_WEBHOOK_SIGNING_KEY is set, the answers go here instead.
-   * TESTING: set to "" to go back to staffEmail (and the support email from the portal settings).
+   * Set to "" to use staffEmail for the notices and the support email from the portal settings for the answers.
    */
-  contactReplyTo: "ben@unknownoutdoors.com" as string,
+  contactReplyTo: "customerservice@unknownoutdoors.com" as string,
   /** New dealer access requests. */
   accessRequestEmail: "cory@unknownoutdoors.com",
   /** Round logo (red K on white, already cut to a circle): the header and the email footer. */
